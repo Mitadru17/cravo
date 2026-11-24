@@ -1,6 +1,6 @@
 from datetime import UTC, date, datetime
 
-from sqlalchemy import JSON, CheckConstraint, DateTime, ForeignKey, String, UniqueConstraint
+from sqlalchemy import JSON, CheckConstraint, DateTime, ForeignKey, String, UniqueConstraint, false
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
 
@@ -233,6 +233,7 @@ class PlannedMeal(Base):
     slot: Mapped[str] = mapped_column(String(12), primary_key=True)
     recipe_id: Mapped[str] = mapped_column(ForeignKey("recipes.id"))
     servings: Mapped[int]
+    locked: Mapped[bool] = mapped_column(default=False, server_default=false())
 
 
 class Reminder(Base):
@@ -279,3 +280,105 @@ class PersonalRecipe(Base):
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
     title: Mapped[str] = mapped_column(String(160))
     payload: Mapped[dict] = mapped_column(JSON)
+
+
+class IngredientVariant(Base):
+    __tablename__ = "ingredient_variants"
+    id: Mapped[str] = mapped_column(String(36), ForeignKey("ingredients.id"), primary_key=True)
+    base_id: Mapped[str] = mapped_column(ForeignKey("ingredients.id"), index=True)
+    label: Mapped[str] = mapped_column(String(90))
+
+
+class GroceryProduct(Base):
+    __tablename__ = "grocery_products"
+    id: Mapped[str] = mapped_column(String(32), primary_key=True)
+    name: Mapped[str] = mapped_column(String(150), index=True)
+    brand: Mapped[str] = mapped_column(String(100))
+    category: Mapped[str] = mapped_column(String(60))
+    ingredient_id: Mapped[str | None] = mapped_column(ForeignKey("ingredients.id"), index=True)
+
+
+class GroceryVariant(Base):
+    __tablename__ = "grocery_variants"
+    barcode: Mapped[str] = mapped_column(String(14), primary_key=True)
+    product_id: Mapped[str] = mapped_column(ForeignKey("grocery_products.id"), index=True)
+    pack: Mapped[str] = mapped_column(String(70))
+    quantity: Mapped[int | None]
+    unit: Mapped[str | None] = mapped_column(String(8))
+    details: Mapped[dict] = mapped_column(JSON)
+    observed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    product: Mapped[GroceryProduct] = relationship(lazy="joined")
+
+
+class RetailObservation(Base):
+    __tablename__ = "retail_observations"
+    provider: Mapped[str] = mapped_column(String(30), primary_key=True)
+    listing: Mapped[str] = mapped_column(String(80), primary_key=True)
+    pincode: Mapped[str] = mapped_column(String(6), primary_key=True)
+    observed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), primary_key=True, index=True)
+    barcode: Mapped[str | None] = mapped_column(ForeignKey("grocery_variants.barcode"))
+    attributes: Mapped[dict] = mapped_column(JSON)
+
+
+class PantryImport(Base):
+    __tablename__ = "pantry_imports"
+    __table_args__ = (UniqueConstraint("user_id", "request_key"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    request_key: Mapped[str] = mapped_column(String(36))
+    expense_id: Mapped[int | None] = mapped_column(ForeignKey("expenses.id", ondelete="SET NULL"))
+    method: Mapped[str] = mapped_column(String(16))
+    retailer: Mapped[str] = mapped_column(String(80))
+    purchased_on: Mapped[date | None]
+    food_total: Mapped[int]
+    stock_count: Mapped[int]
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
+class PantryImportKey(Base):
+    __tablename__ = "pantry_import_keys"
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    fingerprint: Mapped[str] = mapped_column(String(64), primary_key=True)
+    import_id: Mapped[int] = mapped_column(
+        ForeignKey("pantry_imports.id", ondelete="CASCADE"), index=True
+    )
+
+
+class PantryBatch(Base):
+    __tablename__ = "pantry_batches"
+    __table_args__ = (CheckConstraint("quantity >= 0"), CheckConstraint("unit in ('g','ml','each')"))
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    ingredient_id: Mapped[str | None] = mapped_column(ForeignKey("ingredients.id"), index=True)
+    barcode: Mapped[str | None] = mapped_column(ForeignKey("grocery_variants.barcode"))
+    import_id: Mapped[int | None] = mapped_column(ForeignKey("pantry_imports.id", ondelete="SET NULL"))
+    name: Mapped[str] = mapped_column(String(150))
+    quantity: Mapped[int]
+    unit: Mapped[str] = mapped_column(String(8))
+    expires_on: Mapped[date | None]
+    purchased_on: Mapped[date | None]
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
+class PantryMovement(Base):
+    __tablename__ = "pantry_movements"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    ingredient_id: Mapped[str | None] = mapped_column(ForeignKey("ingredients.id"))
+    batch_id: Mapped[int | None] = mapped_column(ForeignKey("pantry_batches.id", ondelete="SET NULL"))
+    meal_log_id: Mapped[int | None] = mapped_column(
+        ForeignKey("meal_logs.id", ondelete="CASCADE"), index=True
+    )
+    name: Mapped[str] = mapped_column(String(150))
+    delta: Mapped[int]
+    unit: Mapped[str] = mapped_column(String(8))
+    expires_on: Mapped[date | None]
+    action: Mapped[str] = mapped_column(String(10))
+    reversed: Mapped[bool] = mapped_column(default=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
+class PersonalTaste(Base):
+    __tablename__ = "personal_taste"
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    details: Mapped[dict] = mapped_column(JSON)

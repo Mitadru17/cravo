@@ -3,6 +3,7 @@
 import { ArrowRight, GitCompareArrows, Mic, SlidersHorizontal, Sparkles } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { useState } from "react";
 import { Alert, AsyncForm } from "./common";
 import { CompareResult, type Comparison } from "./comparison";
@@ -16,7 +17,12 @@ type Decision = {
 };
 
 export function MealIntent({ onMeal }: { onMeal: (meal: Meal) => void }) {
-  const [query, setQuery] = useState("");
+  const incoming = useSearchParams().get("q") ?? "";
+  return <MealIntentForm key={incoming} initial={incoming} onMeal={onMeal} />;
+}
+
+function MealIntentForm({ onMeal, initial }: { onMeal: (meal: Meal) => void; initial: string }) {
+  const [query, setQuery] = useState(initial);
   const [result, setResult] = useState<Decision | null>(null);
   const [pending, setPending] = useState(false);
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
@@ -48,7 +54,7 @@ export function MealIntent({ onMeal }: { onMeal: (meal: Meal) => void }) {
           </div>
           {message && <p role="status" className="intent-voice">{message}</p>}
           <div className="intent-suggestions">
-            {[["Quick and easy", "Something quick and easy"], ["Use my pantry", "Cook with ingredients I have"], ["Banana kettle oats", "Banana kettle oats"]].map(([label, prompt]) =>
+            {[["Quick and easy", "Something quick and easy"], ["Use my pantry", "What can I cook without spending anything?"], ["Banana kettle oats", "Banana kettle oats"]].map(([label, prompt]) =>
               <button type="button" key={label} onClick={() => setQuery(prompt)}>{label}</button>)}
           </div>
           {result?.question && <label className="intent-ask">{result.question}<input name="cap" inputMode="decimal" type="number"
@@ -129,6 +135,9 @@ export function EmbeddedComparison({ meal, servings }: { meal: Meal; servings: n
     {result?.servings === servings && <CompareResult result={result} compact />}
     {result?.servings !== servings && !busy && <button className="button secondary" onClick={() => void load()}>
       {error ? "Try again" : "Refresh for " + servings + " serving" + (servings === 1 ? "" : "s")}</button>}
+    {result?.ingredients.some(part => part.missing > 0) && <div className="form-actions">{result.ingredients.filter(part => part.missing > 0).slice(0, 4).map(part =>
+      <Link key={part.id} className="text-button" href={"/recipes?view=products&q=" + encodeURIComponent(part.name.split(" (")[0])}>
+        Check {part.name} packs <ArrowRight size={14} /></Link>)}</div>}
     <Link className="text-button" href={`/compare?recipe=${meal.id}&servings=${servings}`}>Add a shop or prepared-meal quote <ArrowRight size={15} /></Link>
   </details>;
 }

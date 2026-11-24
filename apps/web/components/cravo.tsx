@@ -2,7 +2,7 @@
 
 import {
   ArrowDownRight, ArrowRight, ArrowUpRight, Bell, BookOpen, CalendarDays, CircleCheck, Clock3, Compass,
-  House, Leaf, MapPin, Plus, Settings2, Wallet,
+  House, Leaf, MapPin, PackageOpen, Plus, Settings2, Wallet,
 } from "lucide-react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
@@ -23,7 +23,10 @@ const foodLoading = () => <p role="status">Loading meal tools…</p>;
 const Assistant = dynamic(() => import("./assistant").then(module => module.Assistant), { loading: foodLoading });
 const FloatingCompanion = dynamic(() => import("./assistant").then(module => module.FloatingCompanion));
 const ComparisonPage = dynamic(() => import("./comparison").then(module => module.ComparisonPage), { loading: foodLoading });
+const PermissionCenter = dynamic(() => import("./preferences-center").then(module => module.PermissionCenter));
+const TastePanel = dynamic(() => import("./preferences-center").then(module => module.TastePanel));
 const ContextSettings = dynamic(() => import("./kitchen").then(module => module.ContextSettings));
+const PantryImportPage = dynamic(() => import("./pantry-import").then(module => module.PantryImportPage), { loading: foodLoading });
 const PantryPage = dynamic(() => import("./kitchen").then(module => module.PantryPage), { loading: foodLoading });
 const PlanPage = dynamic(() => import("./kitchen").then(module => module.PlanPage), { loading: foodLoading });
 const ReminderPage = dynamic(() => import("./kitchen").then(module => module.ReminderPage), { loading: foodLoading });
@@ -37,6 +40,7 @@ const navigation = [
   { path: "/today", label: "Today", icon: House },
   { path: "/recipes", label: "Discover", icon: Compass },
   { path: "/plan", label: "Plan", icon: CalendarDays },
+  { path: "/pantry", label: "Pantry", icon: PackageOpen },
   { path: "/budget", label: "Food budget", icon: Wallet },
   { path: "/history", label: "History", icon: BookOpen },
 ];
@@ -44,11 +48,12 @@ const headings: Record<string, [string, string]> = {
   "/recipes": ["Discover", "Search dishes, browse ingredients and keep the recipes you want to make."],
   "/compare": ["Cook or order?", "Compare the cash you’ll need, what you’ll eat and how long it’ll take."],
   "/pantry": ["Pantry", "Use what you have before you shop for more."],
+  "/pantry/import": ["Add groceries", "Bring a receipt, scan a pack or choose foods to stock your kitchen."],
   "/plan": ["Meal plan", "Sort out the week and turn it into a shopping list."],
   "/reminders": ["Reminders", "Set a time for meals, planning or a budget check."],
   "/budget": ["Food budget", "See what you’ve spent and what’s left for food."],
   "/history": ["Meal history", "Review what you ate and spent, day by day."],
-  "/assistant": ["Ask Cravo", "Get meal ideas using your profile and available food budget."],
+  "/assistant": ["Ask Dadi", "Get meal ideas using your profile and available food budget."],
   "/settings": ["Settings", "Update your diet, kitchen and nutrition goals."],
   "/check-in": ["What works today?", "Tell us what you have time, money and equipment for."],
 };
@@ -232,7 +237,7 @@ export function Cravo() {
     <aside className="sidebar">
       <Link href="/today" aria-label="Cravo Today"><Brand /></Link>
       <nav aria-label="Main navigation">{navigation.map(({path, label, icon: Icon}) =>
-        <Link href={path} key={path} className={view === path || path === "/today" && view === "/check-in" ? "active" : ""}
+        <Link href={path} key={path} className={view === path || path === "/today" && view === "/check-in" || path === "/pantry" && view === "/pantry/import" ? "active" : ""}
           aria-current={view === path ? "page" : undefined}><Icon size={20} strokeWidth={1.75} />{label}</Link>)}</nav>
       <Link className="sidebar-account" href="/settings"><span className="avatar">{initials}</span>
         <span><strong>{profile.name}</strong><small>{viewer.demo ? "Demo account" : profile.city}</small></span><Settings2 size={17} /></Link>
@@ -256,9 +261,14 @@ export function Cravo() {
         {view === "/assistant" && <Assistant {...assistantProps} />}
         {view === "/compare" && <ComparisonPage city={profile.city} usualMinutes={profile.minutes} />}
         {view === "/pantry" && <PantryPage />}
+        {view === "/pantry/import" && <PantryImportPage onSaved={() => changed("Groceries saved.")} />}
         {view === "/plan" && <PlanPage />}
         {view === "/reminders" && <ReminderPage />}
         {view === "/settings" && <ContextSettings />}
+        {view === "/settings" && <TastePanel />}
+        {view === "/settings" && <PermissionCenter profile={profile} onCity={saved => {
+          setViewer({...viewer, profile: saved}); setResult(null);
+        }} />}
         {view === "/settings" && <ProfileForm viewer={{...viewer, profile}} onSaved={saved => {
           setViewer({...viewer, profile: saved}); setResult(null); setNotice("Preferences updated.");
         }} onLogout={() => void logout()} onDelete={() => setDialog({kind:"erase"})} />}
@@ -272,8 +282,8 @@ export function Cravo() {
         {view === "/history" && data && <HistoryPage history={data.history} expenses={data.expenses} today={today} />}
       </main>
     </div>
-    <nav className="mobile-tabs" aria-label="Mobile navigation">{[...navigation.slice(0,4), {path:"/settings", label:"Profile", icon:Settings2}].map(({path,label,icon:Icon}) =>
-      <Link href={path} key={path} aria-current={view === path ? "page" : undefined} className={view === path || path === "/today" && view === "/check-in" ? "active" : ""}>
+    <nav className="mobile-tabs" aria-label="Mobile navigation">{navigation.slice(0,5).map(({path,label,icon:Icon}) =>
+      <Link href={path} key={path} aria-current={view === path ? "page" : undefined} className={view === path || path === "/today" && view === "/check-in" || path === "/pantry" && view === "/pantry/import" ? "active" : ""}>
         <Icon size={21} strokeWidth={1.8} /><span>{path === "/budget" ? "Budget" : label}</span></Link>)}</nav>
     {view !== "/assistant" && !meal && !dialog && <FloatingCompanion {...assistantProps} />}
     {notice && <div className="toast" role="status"><CircleCheck size={18} />{notice}</div>}

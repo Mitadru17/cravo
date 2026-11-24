@@ -20,10 +20,10 @@ test("compare pantry and prepared-meal costs without recording a transaction", a
   const canteen = options.locator(".acquisition-row").filter({ hasText: "Demo campus canteen" });
   await expect(canteen).toContainText("Checkout cash₹42");
   await page.getByRole("button", { name: "Open Cravo companion" }).click();
-  const assistant = page.getByRole("dialog", { name: "Ask Cravo" });
+  const assistant = page.getByRole("dialog", { name: "Ask Dadi" });
   await assistant.getByRole("button", { name: "Use microphone" }).click();
   await expect(assistant.getByRole("status")).toContainText("Voice input is unavailable");
-  await assistant.getByRole("textbox", { name: "Ask Cravo" }).fill("Record expense ₹70");
+  await assistant.getByRole("textbox", { name: "Ask Dadi" }).fill("Record expense ₹70");
   await assistant.getByRole("button", { name: "Send request" }).click();
   await assistant.getByRole("button", { name: "Review expense" }).click();
   const expense = page.getByRole("dialog", { name: "Record an expense" });
@@ -53,9 +53,14 @@ test("mobile recipe tools, pantry and notification settings", async ({ page }) =
   await recipe.getByRole("button", { name: "Close dialog" }).click();
 
   await page.goto("/pantry");
-  await page.getByRole("combobox", { name: "Ingredient", exact: true }).selectOption("rice");
-  await page.getByLabel("Quantity (g)").fill("400");
-  await page.getByRole("button", { name: "Add ingredient" }).click();
+  await page.getByRole("link", { name: "Add groceries" }).click();
+  await page.getByRole("button", { name: "Search and add" }).click();
+  await page.getByRole("searchbox", { name: "Find an ingredient or product" }).fill("White rice");
+  await page.getByRole("button", { name: /White rice \(dry\)/ }).first().click();
+  await page.getByRole("button", { name: "Review 1 items" }).click();
+  await page.getByLabel("Quantity", { exact: true }).fill("400");
+  await page.getByRole("button", { name: "Continue" }).click();
+  await page.getByRole("button", { name: "Confirm import" }).click();
   await expect(page.locator(".pantry-list").getByText("400 g")).toBeVisible();
   await page.getByRole("navigation", { name: "Kitchen tools" }).getByRole("link", { name: "Reminders" }).click();
   await page.getByLabel("Reminder name").fill("Dinner on campus");

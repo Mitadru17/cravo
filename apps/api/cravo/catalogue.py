@@ -19,7 +19,7 @@ from .schemas import Diet, Input, Minutes, Tool
 
 router = APIRouter(prefix="/food/catalogue")
 PHOTO_IDS = frozenset(
-    "oats banana salt rice lentils egg tofu chicken-breast apple tomato carrot cucumber spinach onion peas paneer".split()
+    "oats banana salt rice lentils egg tofu chicken-breast apple tomato carrot cucumber spinach onion peas paneer okra brown-rice atta mustard-oil coconut raw-potato cauliflower cabbage ginger garlic cumin turmeric curd chickpeas rajma lemon".split()
 )
 ALIASES = {"dal": "lentils", "curd": "yogurt", "aubergine": "eggplant", "scallions": "spring onion"}
 EXTERNAL_TTL = timedelta(days=1)
@@ -257,7 +257,11 @@ def remember(db, rows):
 
 def get_source(db, key):
     row = db.get(RecipeSource, key)
-    if row and now() - acquisition.aware(row.fetched_at) <= EXTERNAL_TTL:
+    if (
+        row
+        and now() - acquisition.aware(row.fetched_at) <= EXTERNAL_TTL
+        and (row.key.startswith("wikibooks--") or row.payload.get("instructions"))
+    ):
         return row
     try:
         source, identifier = key.split("--", 1)
@@ -324,7 +328,16 @@ def catalogue(
         rows = []
         term = " ".join(words)
         try:
-            rows = discovery.discover(term, "name")
+            recognized_cuisine = term in {
+                "indian",
+                "thai",
+                "japanese",
+                "korean",
+                "italian",
+                "chinese",
+                "mexican",
+            }
+            rows = discovery.discover(term, "cuisine" if recognized_cuisine else "name")
             if not rows and len(words) == 1:
                 rows = discovery.discover(term, "ingredient")
         except HTTPException:

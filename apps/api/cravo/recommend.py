@@ -8,7 +8,8 @@ import httpx
 from sqlalchemy import select
 
 from .config import today
-from .models import Feedback, MealLog, PantryItem, Price, Recipe
+from .inventory import totals as inventory_totals
+from .models import Feedback, MealLog, Price, Recipe
 from .schemas import CheckInInput
 
 KEYS = ("calories", "protein", "carbs", "fat", "fibre")
@@ -334,11 +335,7 @@ def recommend(db, user_id, profile, checkin: CheckInInput, balance, use_model=Tr
         exclusions=sorted(excluded),
         unknown_exclusions=unknown,
     )
-    pantry = {
-        item.ingredient_id: item.grams
-        for item in db.scalars(select(PantryItem).where(PantryItem.user_id == user_id))
-        if item.expires_on is None or item.expires_on >= today()
-    }
+    pantry = inventory_totals(db, user_id, today())
     if pantry:
         context["pantry_grams"] = pantry
     rejected = Counter()
@@ -431,6 +428,10 @@ def recommend(db, user_id, profile, checkin: CheckInInput, balance, use_model=Tr
 def parse_request(message):
     text = message.casefold()
     context = {}
+    zero_spend = r"\b(?:without spending(?: anything)?|no extra spend(?:ing)?|zero checkout|cook for free|pantry[ -]only)\b"
+    if re.search(zero_spend, text):
+        context["cap"] = 0
+        text = re.sub(zero_spend, " ", text)
     cap = re.search(
         r"(?:₹|\brs\.?\s*|\binr\s*|\bunder\s+|\bbelow\s+|\bonly\s+)"
         r"(\d{1,3}(?:,\d{3})+(?:\.\d{1,2})?|\d+(?:\.\d{1,2})?)(?![\d,]|\.\d|\s*min)",

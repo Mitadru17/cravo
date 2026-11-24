@@ -5,7 +5,16 @@ from typing import Annotated, Literal
 from fastapi import APIRouter, HTTPException, Query
 from sqlalchemy import delete, select
 
-from . import acquisition, catalogue, discovery, grocery_provider, ledger, planning
+from . import (
+    acquisition,
+    catalogue,
+    discovery,
+    food_graph,
+    grocery_provider,
+    inventory,
+    ledger,
+    planning,
+)
 from .auth import DB, Account
 from .config import today
 from .models import (
@@ -15,6 +24,7 @@ from .models import (
     PantryItem,
     PlannedMeal,
     Recipe,
+    RecipeIngredient,
     Reminder,
     SavedRecipe,
     ShopQuote,
@@ -30,6 +40,7 @@ from .phase3_schema import (
     Slot,
 )
 from .profile import require_profile
+from .recommend import IMAGES
 
 router = APIRouter(prefix="/food", tags=["Food intelligence"])
 
@@ -65,7 +76,11 @@ def save_context(body: ContextInput, db: DB, user: Account):
 def ingredients(db: DB, user: Account):
     return [
         {"id": row.id, "name": row.name}
-        for row in db.scalars(select(Ingredient).order_by(Ingredient.name))
+        for row in db.scalars(
+            select(Ingredient)
+            .where(Ingredient.id.in_(select(RecipeIngredient.ingredient_id)))
+            .order_by(Ingredient.name)
+        )
     ]
 
 
@@ -81,6 +96,8 @@ def pantry(db: DB, user: Account):
         dict(
             id=row.ingredient_id,
             name=name,
+            image=catalogue.image_for(row.ingredient_id),
+            category=food_graph.category(name),
             grams=row.grams,
             expires_on=row.expires_on,
             expired=bool(row.expires_on and row.expires_on < today()),
@@ -94,7 +111,7 @@ def set_pantry(ingredient_id: str, body: PantryInput, db: DB, user: Account):
     if not db.get(Ingredient, ingredient_id):
         raise HTTPException(404, "Ingredient not found.")
     ledger.lock_account(db, user.id)
-    db.merge(PantryItem(user_id=user.id, ingredient_id=ingredient_id, **body.model_dump()))
+    inventory.set_legacy(db, user.id, ingredient_id, body.model_dump())
     db.commit()
     return {"id": ingredient_id}
 
@@ -102,11 +119,7 @@ def set_pantry(ingredient_id: str, body: PantryInput, db: DB, user: Account):
 @router.delete("/pantry/{ingredient_id}", status_code=204)
 def remove_pantry(ingredient_id: str, db: DB, user: Account):
     ledger.lock_account(db, user.id)
-    db.execute(
-        delete(PantryItem).where(
-            PantryItem.user_id == user.id, PantryItem.ingredient_id == ingredient_id
-        )
-    )
+    inventory.set_legacy(db, user.id, ingredient_id, None)
     db.commit()
 
 
@@ -230,21 +243,17 @@ def remove_saved(key: str, db: DB, user: Account):
 
 
 @router.get("/plan")
-def plan(db: DB, user: Account, start: date | None = None):
+def plan(db: DB, user: Account, start: date | None = None, days: Annotated[int, Query(ge=1, le=31)] = 7):
     start = start or today()
-    end = start + timedelta(days=6)
+    end = start + timedelta(days=days - 1)
     meals = []
     shopping = {}
-    owned = {
-        row.ingredient_id: row
-        for row in db.scalars(select(PantryItem).where(PantryItem.user_id == user.id))
-    }
-    stock = {key: row.grams for key, row in owned.items()}
+    stock = inventory.portions(db, user.id)
     rows = db.execute(
         select(PlannedMeal, Recipe)
         .join(Recipe)
         .where(PlannedMeal.user_id == user.id, PlannedMeal.day >= start, PlannedMeal.day <= end)
-        .order_by(PlannedMeal.day)
+        .order_by(PlannedMeal.day, PlannedMeal.slot)
     )
     for row, recipe in rows:
         meals.append(
@@ -254,6 +263,8 @@ def plan(db: DB, user: Account, start: date | None = None):
                 recipe_id=row.recipe_id,
                 name=recipe.name,
                 servings=row.servings,
+                locked=row.locked,
+                image=f"/food/{recipe.id}.webp" if recipe.id in IMAGES else None,
             )
         )
         for part in recipe.ingredients:
@@ -262,12 +273,9 @@ def plan(db: DB, user: Account, start: date | None = None):
                 key, {"id": key, "name": part.ingredient.name, "grams": 0, "missing": 0}
             )
             grams = acquisition.ceil_div(part.grams * row.servings, recipe.servings)
-            expiry = owned[key].expires_on if key in owned else None
-            usable = (
-                min(grams, stock.get(key, 0)) if expiry is None or expiry >= max(row.day, today()) else 0
+            usable = sum(
+                used for _, used in inventory.consume_from(stock, key, grams, max(row.day, today()))
             )
-            if usable:
-                stock[key] -= usable
             total["grams"] += grams
             total["missing"] += grams - usable
     return dict(start=start, end=end, meals=meals, shopping=list(shopping.values()))
@@ -279,6 +287,9 @@ def set_plan(day: date, slot: Slot, body: PlanInput, db: DB, user: Account):
         raise HTTPException(422, "Choose a date within the planning horizon.")
     recipe_or_404(db, body.recipe_id)
     ledger.lock_account(db, user.id)
+    previous = db.get(PlannedMeal, (user.id, day, slot))
+    if previous and previous.locked:
+        raise HTTPException(409, "Unlock this planned meal before replacing it.")
     db.merge(PlannedMeal(user_id=user.id, day=day, slot=slot, **body.model_dump()))
     db.commit()
     return {"day": day, "slot": slot}
@@ -287,6 +298,9 @@ def set_plan(day: date, slot: Slot, body: PlanInput, db: DB, user: Account):
 @router.delete("/plan/{day}/{slot}", status_code=204)
 def remove_plan(day: date, slot: Slot, db: DB, user: Account):
     ledger.lock_account(db, user.id)
+    previous = db.get(PlannedMeal, (user.id, day, slot))
+    if previous and previous.locked:
+        raise HTTPException(409, "Unlock this planned meal before removing it.")
     db.execute(
         delete(PlannedMeal).where(
             PlannedMeal.user_id == user.id, PlannedMeal.day == day, PlannedMeal.slot == slot

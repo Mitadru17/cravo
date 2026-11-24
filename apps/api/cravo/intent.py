@@ -5,7 +5,7 @@ from fastapi import APIRouter, HTTPException
 from pydantic import StringConstraints, ValidationError
 from sqlalchemy import select
 
-from . import acquisition, ledger
+from . import acquisition, inventory, ledger
 from .auth import DB, Account
 from .catalogue import local_view, profile_context, related_filter, saved_keys, search_terms
 from .config import today
@@ -14,6 +14,7 @@ from .phase3_schema import CompareInput
 from .profile import require_profile
 from .recommend import parse_request, recommend
 from .schemas import CheckInInput
+from .taste import affinity, preferences
 
 router = APIRouter(prefix="/food")
 
@@ -89,9 +90,29 @@ def decide(body: IntentInput, db: DB, user: Account):
         "with",
         "it",
         "available",
+        "anything",
+        "without",
+        "spending",
+        "free",
+        "using",
+        "already",
+        "have",
+        "soon",
+        "expiring",
+        "ingredients",
+        "pantry",
     }
     words = [word for word in words if word not in generic]
     rows = []
+    soon = (
+        {
+            entry.key
+            for entry in inventory.portions(db, user.id)
+            if entry.expiry and 0 <= (entry.expiry - day).days <= 3
+        }
+        if "expir" in body.message.casefold()
+        else set()
+    )
     if words:
         rows = db.scalars(
             select(Recipe).where(related_filter(words)).order_by(Recipe.name).limit(24)
@@ -180,7 +201,17 @@ def decide(body: IntentInput, db: DB, user: Account):
                 sort=0 if verified else 1,
             )
         )
-    choices.sort(key=lambda option: option["sort"])
+    tastes = preferences(db, user.id)
+    choices.sort(
+        key=lambda option: (
+            option["sort"],
+            -affinity(tastes, option["meal"]),
+            -sum(
+                part["id"] in soon and part.get("pantry", 0) >= part["grams"]
+                for part in option["meal"]["ingredients"]
+            ),
+        )
+    )
     notice = None
     if not choices:
         notice = (

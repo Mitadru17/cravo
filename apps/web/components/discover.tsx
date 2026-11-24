@@ -1,7 +1,8 @@
 "use client";
 
-import { ArrowLeft, ArrowRight, ArrowUpRight, Bookmark, Clock3, Plus, Search, SlidersHorizontal, Sprout, Utensils } from "lucide-react";
+import { Apple, ArrowLeft, ArrowRight, ArrowUpRight, Bean, Bookmark, Carrot, Clock3, CupSoda, Droplets, Egg, Fish, Milk, Plus, Search, SlidersHorizontal, Sprout, Utensils, Wheat } from "lucide-react";
 import Image from "next/image";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
@@ -33,19 +34,25 @@ type Ingredient = {
   recipes?: { id: string; name: string }[]; pincode?: string;
 };
 type Page<T> = { items: T[]; next_offset: number | null; state?: "ready" | "restricted" | "unavailable" };
-type Panel = "local" | "saved" | "ingredients";
+type Panel = "local" | "saved" | "ingredients" | "products";
+const DiscoverProducts = dynamic(() => import("./discover-products").then(module => module.DiscoverProducts));
 type Selection = { type: "recipe" | "ingredient"; id: string };
 type Props = { onMeal: (meal: Meal) => void; identity: string };
 
+const foodIcons = { grains: Wheat, pulses: Bean, fruit: Apple, dairy: Milk, eggs: Egg, meat: Fish,
+  oils: Droplets, spices: Sprout, vegetables: Carrot, drinks: CupSoda };
+
 export function FoodImage({ food, ingredient = false }: {
-  food: { name: string; image?: string | null }; ingredient?: boolean;
+  food: { name: string; image?: string | null; category?: string | null }; ingredient?: boolean;
 }) {
   const [failed, setFailed] = useState<string | null>(null);
+  const category = food.category as keyof typeof foodIcons;
+  const Icon = ingredient ? (foodIcons[category] ?? Sprout) : Utensils;
   return <span className={"food-visual" + (ingredient ? " food-visual-ingredient" : "")}>
     {food.image && failed !== food.image ? <Image src={food.image} alt="" fill
       sizes={ingredient ? "(max-width: 580px) 45vw, 180px" : "(max-width: 580px) 94vw, (max-width: 960px) 43vw, 320px"}
       onError={() => setFailed(food.image ?? null)} /> :
-      <span className="food-visual-icon" aria-hidden>{ingredient ? <Sprout size={32} /> : <Utensils size={32} />}</span>}
+      <span className="food-visual-icon" aria-hidden>{<Icon size={30} />}</span>}
   </span>;
 }
 
@@ -83,7 +90,9 @@ export function FoodSkeleton({ count = 3, label = "Loading recipes" }: { count?:
 
 export function IngredientFacts({ nutrients }: { nutrients: Nutrients }) {
   return <div className="nutrition-chips" aria-label="Estimated nutrients per 100 grams">
-    <span>{nutrients.calories} kcal</span><span>{nutrients.protein} g protein</span><span>{nutrients.fibre} g fibre</span>
+    {nutrients.calories != null && <span>{nutrients.calories} kcal</span>}
+    {nutrients.protein != null && <span>{nutrients.protein} g protein</span>}
+    {nutrients.fibre != null && <span>{nutrients.fibre} g fibre</span>}
   </div>;
 }
 
@@ -118,7 +127,7 @@ function IngredientDetail({ data, onClose, onOpen }: {
       </div>
     </div>
     <h3>Nutrition per 100 g</h3><IngredientFacts nutrients={data.nutrients} />
-    <p>{data.nutrients.protein} g of protein and {data.nutrients.fibre} g of fibre per 100 g for the USDA food record shown below.</p>
+    {data.nutrients.protein != null && <p>{data.nutrients.protein} g protein per 100 g of this source food.</p>}
     <p className="muted">{data.nutrition_source} · <a href={data.nutrition_url} target="_blank" rel="noreferrer">USDA FoodData Central</a></p>
     <OnlinePacks pincode={data.pincode ?? ""} query={data.name.split(" (")[0]} />
     {!!data.recipes?.length && <><h3>Recipes with {data.name.toLowerCase()}</h3><ul className="work-rows">
@@ -196,7 +205,7 @@ function RecipeEditor({ onClose, onCreated }: { onClose: () => void; onCreated: 
 export function Discover(props: Props) {
   const params = useSearchParams();
   return <DiscoverView key={params.toString()} {...props}
-    initial={params.get("q") ?? ""} initialPanel={params.get("view") === "saved" ? "saved" : "local"}
+    initial={params.get("q") ?? ""} initialPanel={params.get("view") === "saved" ? "saved" : params.get("view") === "products" ? "products" : "local"}
     direct={params.get("ingredient") ? { type: "ingredient", id: params.get("ingredient")! } :
       params.get("recipe") ? { type: "recipe", id: params.get("recipe")! } : null}
     media={params.get("media") === "1"} cook={params.get("cook") === "1"} />;
@@ -233,6 +242,7 @@ function DiscoverView({ initial, initialPanel, direct, media, cook, onMeal, iden
   const select = (item: Selection) => { setDetail(null); setDetailError(""); setSelection(item); };
 
   useEffect(() => {
+    if (panel === "products") return;
     const abort = new AbortController();
     mountedSearch.current = abort;
     const timer = window.setTimeout(() => {
@@ -284,14 +294,14 @@ function DiscoverView({ initial, initialPanel, direct, media, cook, onMeal, iden
     <section className="surface discover-controls" aria-label="Food catalogue">
       <div className="discover-control-top">
         <div className="segmented" aria-label="Browse food">
-          {([["local", "Recipes"], ["ingredients", "Ingredients"], ["saved", "Saved"]] as const).map(([value, label]) =>
+          {([["local", "Recipes"], ["ingredients", "Ingredients"], ["products", "Products"], ["saved", "Saved"]] as const).map(([value, label]) =>
             <button key={value} type="button" aria-pressed={panel === value} onClick={() => setPanel(value)}>{value === "saved" && <Bookmark size={15} />} {label}</button>)}
         </div>
         <button type="button" className="button secondary" onClick={() => setEditor(true)}><Plus size={17} /> Add recipe</button>
       </div>
-      <label className="search discover-search"><Search size={21} /><span className="sr-only">Search {panel === "ingredients" ? "ingredients" : "recipes"}</span>
+      {panel !== "products" && <label className="search discover-search"><Search size={21} /><span className="sr-only">Search {panel === "ingredients" ? "ingredients" : "recipes"}</span>
         <input type="search" maxLength={100} value={query} onChange={event => setQuery(event.target.value)}
-          placeholder={panel === "ingredients" ? "Search ingredients" : "Try chicken biryani or 10-minute kettle meals"} /></label>
+          placeholder={panel === "ingredients" ? "Search ingredients" : "Try chicken biryani or 10-minute kettle meals"} /></label>}
       {panel === "local" && <details className="catalog-filters"><summary><SlidersHorizontal size={16} /> Filters</summary>
         <div className="fields"><label>Diet<select value={diet} onChange={event => setDiet(event.target.value)}>
           <option value="">Any diet</option>{Object.entries(diets).filter(([id]) => id !== "omnivore").map(([id, name]) => <option key={id} value={id}>{name}</option>)}</select></label>
@@ -300,6 +310,8 @@ function DiscoverView({ initial, initialPanel, direct, media, cook, onMeal, iden
           <label>Time limit (min)<input type="number" min={1} max={180} value={minutes} onChange={event => setMinutes(event.target.value)} /></label>
         </div></details>}
     </section>
+    {panel === "products" && <DiscoverProducts initial={query} />}
+    {panel !== "products" && <>
     {error && <div className="retry"><Alert>{error}</Alert><button className="button secondary" onClick={() => setRefresh(refresh + 1)}>Try again</button></div>}
     {combined.length > 0 && <div className="catalog-grid">{combined.map(row => "status" in row ?
       <RecipeCard key={row.id} meal={row} onOpen={() => select({ type: "recipe", id: row.id })} /> :
@@ -307,7 +319,7 @@ function DiscoverView({ initial, initialPanel, direct, media, cook, onMeal, iden
         onClick={() => select({ type: "ingredient", id: row.id })}>
         <FoodImage food={row} ingredient />
         <span className="catalog-card-copy"><span className="catalog-title">{row.name} <ArrowUpRight size={18} /></span>
-          <span className="catalog-facts">{row.pantry ? `${row.pantry} g in pantry` : `${row.nutrients.protein} g protein / 100 g`}</span>
+          <span className="catalog-facts">{row.pantry ? `${row.pantry} g in pantry` : row.nutrients.protein != null ? `${row.nutrients.protein} g protein / 100 g` : "Composition details available"}</span>
           <span className="catalog-price">{row.price ? `${cash(row.price.paise_per_kg)}/kg · ${row.price.stale ? "Older estimate" : "Estimate"}` : "Price unavailable"}</span>
         </span></button></article>)}</div>}
     {!error && ((!local && !combined.length) || externalPending) && <FoodSkeleton count={combined.length ? 2 : 3}
@@ -320,6 +332,7 @@ function DiscoverView({ initial, initialPanel, direct, media, cook, onMeal, iden
     </div>}
     {(local?.next_offset != null || remote?.next_offset != null) && <button className="button secondary more-food" disabled={loading} onClick={() => void loadMore()}>
       {loading ? "Loading…" : "Load more"}</button>}
+    </>}
     {editor && <RecipeEditor onClose={() => setEditor(false)} onCreated={id => {
       setEditor(false); setRefresh(refresh + 1); select({ type: "recipe", id });
     }} />}

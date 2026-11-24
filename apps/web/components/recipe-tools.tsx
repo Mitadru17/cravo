@@ -1,10 +1,11 @@
 "use client";
 
-import { ArrowLeft, ArrowRight, ArrowUpRight, Bookmark, CirclePlay, Clock3, Search } from "lucide-react";
+import { ArrowLeft, ArrowRight, ArrowUpRight, Bookmark, CirclePlay, Clock3, Search, Volume2 } from "lucide-react";
 import Image from "next/image";
 import { useEffect, useState } from "react";
 import { Alert, AsyncForm } from "./common";
 import { api } from "./data";
+import { useDadiPreferences } from "./dadi-settings";
 import {type Saved, type Watch} from "./phase3-data";
 
 export function VideoPlayer({ videos, dish, status }: { videos:Watch[];dish:string;status?:string }) {
@@ -63,6 +64,7 @@ export function SaveRecipe({ recipe, initial, onSaved }: { recipe:string;initial
 
 export function CookingSteps({ steps, storageKey, onDone }: { steps: string[];storageKey:string;onDone:()=>void }) {
   const key = "cravo-cooking:" + storageKey;
+  const prefs = useDadiPreferences();
   const [step,setStep]=useState(() => {
     try {
       const saved = Number(sessionStorage.getItem(key));
@@ -91,6 +93,12 @@ export function CookingSteps({ steps, storageKey, onDone }: { steps: string[];st
     <div className="section-heading"><h3>Cooking mode</h3><span>Step {step+1} of {steps.length}</span></div>
     <progress aria-label="Cooking progress" value={step+1} max={steps.length} />
     <p className="cook-instruction" aria-live="polite">{steps[step]}</p>
+    {prefs.voice && <button type="button" className="text-button" onClick={() => {
+      if (!("speechSynthesis" in window)) return;
+      window.speechSynthesis.cancel();
+      const utterance = new SpeechSynthesisUtterance(steps[step]); utterance.lang = prefs.language;
+      window.speechSynthesis.speak(utterance);
+    }}><Volume2 size={17} /> Read this step</button>}
     <div className="form-actions">
       <button className="button secondary" disabled={step===0} onClick={()=>move(step-1)}><ArrowLeft size={17} />Previous</button>
       <button className="button primary" onClick={()=>step===steps.length-1?finish():move(step+1)}>

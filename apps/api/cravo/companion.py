@@ -7,7 +7,7 @@ from sqlalchemy import select
 
 from . import acquisition
 from .config import today
-from .models import Ingredient, PersonalRecipe, Recipe, RecipeSource
+from .models import Ingredient, PantryBatch, PersonalRecipe, Recipe, RecipeSource
 from .phase3_schema import CompareInput
 from .recommend import DIET_ORDER, SUBSTITUTIONS, catalog, parse_request, recommend
 
@@ -20,6 +20,8 @@ DESTINATIONS = {
     "check-in": "/check-in",
     "reminders": "/reminders",
     "plan": "/plan",
+    "today": "/today",
+    "scanner": "/pantry/import",
     "comparison": "/compare",
     "recipes": "/recipes",
 }
@@ -44,6 +46,40 @@ def response(message, *, result=None, actions=None, recipes=None):
 
 def evaluate(db, user, profile, balance, message, previous=None, *, active_recipe=None):
     text = message.casefold().strip()
+    if re.search(r"\b(?:scan|import|photograph)\b", text) and re.search(
+        r"\b(?:receipt|bill|barcode|groceries|screenshot|order)\b", text
+    ):
+        mode = (
+            "barcode"
+            if "barcode" in text
+            else "order"
+            if ("order" in text or "screenshot" in text)
+            else ("photo" if "photograph" in text or "groceries" in text else "receipt")
+        )
+        return response(
+            "Open grocery import to read the items. You’ll confirm any pantry or spending changes.",
+            actions=[navigation("scanner", "Open grocery scanner", method=mode)],
+        )
+    if re.search(r"\b(?:free(?: today)?|without spending|pantry[ -]only|expiring soon)\b", text):
+        from .intent import IntentInput, decide
+
+        request = message
+        if "free" in text and "without spending" not in text:
+            request += " pantry only"
+        decision = decide(IntentInput(message=request[:500], mode="cook"), db, user)
+        hits = [row for row in decision["choices"] if row["recommended"]]
+        meals = [dict(row["meal"], reason=row["recommended"].get("explanation")) for row in hits]
+        return response(
+            f"I found {len(meals)} meal{'s' if len(meals) != 1 else ''} you can cook from your available stock."
+            if meals
+            else "I couldn’t verify a pantry meal within those limits. Check your quantities or broaden your request.",
+            result={"meals": meals, "cap": decision["cap"], "notice": None} if meals else None,
+            actions=[
+                navigation("today", "See meal options", q=request[:500]),
+                navigation("pantry", "Check pantry"),
+            ],
+        )
+
     if re.search(r"\b(?:saved recipes?|my favourites?|my favorites?|bookmarked recipes?)\b", text):
         return response(
             "Your saved recipes are in Discover.",
@@ -117,6 +153,35 @@ def evaluate(db, user, profile, balance, message, previous=None, *, active_recip
                 actions=[navigation("recipes", "View ingredient", ingredient=part.id)],
             )
     pantry = acquisition.available_pantry(db, user.id, today())
+    if re.search(r"\b(?:what.s|what is|what do i have)\b.*\b(?:kitchen|pantry)\b", text):
+        names = list(
+            db.scalars(
+                select(Ingredient.name)
+                .where(Ingredient.id.in_(pantry))
+                .order_by(Ingredient.name)
+                .limit(6)
+            )
+        )
+        other = list(
+            db.scalars(
+                select(PantryBatch.name)
+                .where(
+                    PantryBatch.user_id == user.id,
+                    PantryBatch.quantity > 0,
+                    (PantryBatch.expires_on.is_(None) | (PantryBatch.expires_on >= today())),
+                    (PantryBatch.unit != "g") | PantryBatch.ingredient_id.is_(None),
+                )
+                .distinct()
+                .limit(4)
+            )
+        )
+        items = ", ".join([*names, *other])
+        return response(
+            "Your usable stock includes " + items + "."
+            if items
+            else "Your pantry has no usable stock recorded.",
+            actions=[navigation("pantry", "Open pantry")],
+        )
     try:
         context, understood = parse_request(message)
     except ValidationError:

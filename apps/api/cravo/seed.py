@@ -8,7 +8,15 @@ from typing import get_args
 from sqlalchemy import delete, select
 
 from .config import SessionLocal
-from .models import Equipment, Ingredient, Price, Recipe, RecipeEquipment, RecipeIngredient
+from .models import (
+    Equipment,
+    Ingredient,
+    IngredientVariant,
+    Price,
+    Recipe,
+    RecipeEquipment,
+    RecipeIngredient,
+)
 from .schemas import City, Tool
 
 DATA = Path(__file__).with_name("data")
@@ -35,7 +43,16 @@ def seed_catalog(db, sample_day=SAMPLE_DAY):
                     )
                 )
     db.flush()
-    ingredient_ids = {food["id"] for food in foods}
+    graph = [json.loads(line) for line in (DATA / "food-graph-usda.jsonl").read_text().splitlines()]
+    existing = set(db.scalars(select(Ingredient.id)))
+    for record in graph:
+        if record["id"] not in existing:
+            db.add(Ingredient(**{key: val for key, val in record.items() if key != "base_id"}))
+    db.flush()
+    for record in graph:
+        if record["base_id"]:
+            db.merge(IngredientVariant(id=record["id"], base_id=record["base_id"], label=record["name"]))
+    ingredient_ids = {food["id"] for food in foods + graph}
     for line in (DATA / "recipes.txt").read_text().splitlines():
         name, description, diet, minutes, tools, tags, ingredients, *steps = line.split("|")
         slug = re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")

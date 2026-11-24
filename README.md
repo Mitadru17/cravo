@@ -65,3 +65,9 @@ Playwright starts both services on isolated ports and seeds a temporary database
 **Today** matches a natural request with the account’s budget, pantry, diet and equipment. **Discover** combines recipes, saved dishes and ingredient lookup. **Plan** holds the weekly schedule and shopping list. **Ask Cravo** opens saved recipes, budget, ingredient details, cooking mode and videos, with review screens for expense and reminder drafts.
 
 See the [Phase 4 implementation and verification notes](docs/phase4.md) and the [Phase 3 handoff](docs/phase3.md).
+
+## Phase 5
+
+Open **Pantry → Add groceries** to read a screenshot or receipt, recognize common produce, scan a barcode, or search the Food Graph. Review the rows before adding stock or any grocery expense. Ask **Dadi** for pantry meals and use **Plan** to preview several days using shared quantities.
+
+See the [Phase 5 implementation, provider checks and Dadi asset contract](docs/phase5.md).

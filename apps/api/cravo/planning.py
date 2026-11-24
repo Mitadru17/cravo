@@ -4,7 +4,7 @@ from zoneinfo import ZoneInfo
 from sqlalchemy import func, select
 
 from .acquisition import aware
-from .models import Budget, Expense, Notice, PantryItem, Reminder
+from .models import Budget, Expense, Notice, PantryBatch, PantryItem, Reminder
 
 REMINDER_ROUTES = {
     "meal": "/plan",
@@ -80,6 +80,16 @@ def due_notices(db, user_id, preferences, instant, balance):
                 PantryItem.user_id == user_id,
                 PantryItem.expires_on >= day,
                 PantryItem.expires_on <= day + timedelta(days=2),
+            )
+        ).all()
+    )
+    expiry_count += len(
+        db.scalars(
+            select(PantryBatch.id).where(
+                PantryBatch.user_id == user_id,
+                PantryBatch.quantity > 0,
+                PantryBatch.expires_on >= day,
+                PantryBatch.expires_on <= day + timedelta(days=2),
             )
         ).all()
     )

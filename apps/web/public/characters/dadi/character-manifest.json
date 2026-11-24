@@ -1,0 +1,260 @@
+{
+  "assetName": "Cravo Dadi",
+  "assetVersion": "1.0.0",
+  "model": "dadi.glb",
+  "fallback": "dadi-fallback.webp",
+  "defaultAnimation": "idle",
+  "animations": [
+    {
+      "name": "idle",
+      "loop": true,
+      "durationSeconds": 4.042,
+      "description": "Subtle breathing and relaxed blinks"
+    },
+    {
+      "name": "greeting",
+      "loop": false,
+      "durationSeconds": 3.125,
+      "description": "Welcoming wave"
+    },
+    {
+      "name": "listening",
+      "loop": true,
+      "durationSeconds": 4.042,
+      "description": "Attentive tilt and small nod"
+    },
+    {
+      "name": "thinking",
+      "loop": false,
+      "durationSeconds": 3.542,
+      "description": "Thoughtful tilt with a hand near the chin"
+    },
+    {
+      "name": "speaking",
+      "loop": true,
+      "durationSeconds": 4.042,
+      "description": "Conversational hand beats and sample visemes"
+    },
+    {
+      "name": "point_left",
+      "loop": false,
+      "durationSeconds": 2.708,
+      "description": "Index point toward screen-left from the front"
+    },
+    {
+      "name": "point_right",
+      "loop": false,
+      "durationSeconds": 2.708,
+      "description": "Index point toward screen-right from the front"
+    },
+    {
+      "name": "approve",
+      "loop": false,
+      "durationSeconds": 2.458,
+      "description": "Approving nod and small thumbs-up gesture"
+    },
+    {
+      "name": "concern",
+      "loop": false,
+      "durationSeconds": 3.208,
+      "description": "Gentle concern with a hand near the chest"
+    },
+    {
+      "name": "celebrate",
+      "loop": false,
+      "durationSeconds": 2.875,
+      "description": "Brief, raised-fist success gesture"
+    },
+    {
+      "name": "cooking_guide",
+      "loop": false,
+      "durationSeconds": 3.958,
+      "description": "Stirring mime and open-palm presentation"
+    },
+    {
+      "name": "goodbye",
+      "loop": false,
+      "durationSeconds": 3.125,
+      "description": "Farewell wave and a soft head tilt"
+    }
+  ],
+  "morphTargets": [
+    "blink_left",
+    "blink_right",
+    "smile",
+    "brow_up",
+    "brow_down",
+    "jaw_open",
+    "viseme_AA",
+    "viseme_EE",
+    "viseme_OH",
+    "viseme_OO",
+    "viseme_MBP",
+    "viseme_FV"
+  ],
+  "morphControl": {
+    "meshName": "Dadi_Face",
+    "weightRange": [
+      0,
+      1
+    ]
+  },
+  "scale": {
+    "units": "meters",
+    "unitScale": 1,
+    "nominalHeight": 1.574,
+    "upAxis": "+Y",
+    "forwardAxis": "+Z",
+    "origin": "Floor-centered between the feet"
+  },
+  "bounds": {
+    "bindPose": {
+      "min": [
+        -0.4232,
+        0,
+        -0.2137
+      ],
+      "max": [
+        0.4232,
+        1.5739,
+        0.185
+      ],
+      "dimensions": [
+        0.8465,
+        1.5739,
+        0.3987
+      ]
+    },
+    "sampledAnimationEnvelope": {
+      "min": [
+        -0.633,
+        0,
+        -0.2479
+      ],
+      "max": [
+        0.6329,
+        1.5806,
+        0.3469
+      ],
+      "samplesPerClip": 8
+    }
+  },
+  "cameras": {
+    "fullBody": {
+      "position": [
+        0,
+        0.9,
+        3.82
+      ],
+      "target": [
+        0,
+        0.78,
+        0
+      ],
+      "verticalFovDegrees": 28,
+      "referenceAspectRatio": 0.77
+    },
+    "portrait": {
+      "position": [
+        -0.23,
+        1.21,
+        2.62
+      ],
+      "target": [
+        0,
+        1.1,
+        0
+      ],
+      "verticalFovDegrees": 27,
+      "referenceAspectRatio": 0.85
+    },
+    "notes": "The portrait framing is intended for upper-body gestures. Use the full-body framing or increase horizontal room for the pointing clips."
+  },
+  "rendering": {
+    "colorSpace": "sRGB",
+    "materials": [
+      {
+        "name": "Woven cotton · Botanical print",
+        "alphaMode": "OPAQUE"
+      },
+      {
+        "name": "Skin and facial features",
+        "alphaMode": "OPAQUE"
+      },
+      {
+        "name": "Bronze and teal eyewear",
+        "alphaMode": "OPAQUE"
+      },
+      {
+        "name": "Silver hair",
+        "alphaMode": "OPAQUE"
+      },
+      {
+        "name": "Brushed antique gold",
+        "alphaMode": "OPAQUE"
+      },
+      {
+        "name": "Leather and solid textiles",
+        "alphaMode": "OPAQUE"
+      }
+    ],
+    "textures": [
+      {
+        "name": "dadi-textile",
+        "size": [
+          1024,
+          1024
+        ],
+        "mimeType": "image/jpeg",
+        "usage": "Base color",
+        "embedded": true,
+        "bytes": 277683
+      }
+    ],
+    "skinCount": 1,
+    "jointCount": 40,
+    "skinnedMeshCount": 7,
+    "triangles": 72204,
+    "meshDrawCalls": 7,
+    "extensionsUsed": [
+      "KHR_materials_specular",
+      "KHR_mesh_quantization"
+    ],
+    "requiredExtensions": [
+      "KHR_mesh_quantization"
+    ],
+    "externalDecoder": null
+  },
+  "files": {
+    "model": {
+      "filename": "dadi.glb",
+      "bytes": 2148728,
+      "mimeType": "model/gltf-binary",
+      "sha256": "582ca22f4f561e432d78dbcaca11b931a5659bacdc67168b4038770a13690e15"
+    },
+    "fallback": {
+      "filename": "dadi-fallback.webp",
+      "bytes": 37736,
+      "mimeType": "image/webp",
+      "width": 608,
+      "height": 688,
+      "transparent": true
+    }
+  },
+  "verification": {
+    "validator": {
+      "errors": 0,
+      "warnings": 0
+    },
+    "blender": "5.2.3 LTS",
+    "threeRevision": "187",
+    "renderer": "Chrome WebGL 2",
+    "clipsPlaybackTested": 12,
+    "morphTargetsTested": 12
+  },
+  "licensing": {
+    "source": "Original character meshes, artwork and animation made for Cravo using the two supplied design sheets.",
+    "thirdPartyModelOrTextureAssets": [],
+    "referenceRights": "The supplied sheets and Cravo marks retain their existing ownership and terms. No separate public license is assigned here."
+  }
+}

@@ -113,7 +113,7 @@ test("form errors, unavailable requests and natural-language fallback", async ({
   await page.getByRole("button", { name: "Send request" }).click();
   await expect(page.locator(".reply")).toContainText("meals that fit");
   await expect(page.locator(".conversation .meal-row").first()).toBeVisible();
-  await page.getByRole("textbox", { name: "Ask Cravo" }).fill("hello");
+  await page.getByRole("textbox", { name: "Ask Dadi" }).fill("hello");
   await page.getByRole("button", { name: "Send request" }).click();
   await expect(page.locator(".reply").last()).toContainText("What should I prioritize?");
 });

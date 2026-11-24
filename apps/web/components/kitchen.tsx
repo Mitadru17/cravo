@@ -1,11 +1,13 @@
 "use client";
 
-import { ArrowLeft, ArrowRight, Bell, CalendarDays, Check, Clock3, PackageOpen, Plus, ShoppingBasket } from "lucide-react";
+import { ArrowLeft, ArrowRight, Bell, CalendarDays, Check, Clock3, PackageOpen, Plus, ScanLine, ShoppingBasket } from "lucide-react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { Alert, AsyncForm, Blank } from "./common";
 import { StepLine } from "./comparison";
+import { FoodImage, FoodSkeleton } from "./discover";
+import { CalendarRow, PlanDraft, type CalendarMeal } from "./plan-draft";
 import { api, dateLabel, indiaToday, type Meal } from "./data";
 import { navPaths, type Context, type IngredientChoice, type Notice, type Pantry, type Reminder } from "./phase3-data";
 
@@ -59,60 +61,101 @@ export function ContextSettings({ notices = false, onSaved }: { notices?: boolea
   </section>;
 }
 
+type Batch = {
+  id: number; name: string; quantity: number; unit: "g" | "ml" | "each"; ingredient_id?: string;
+  category: string; image?: string | null; expires_on: string | null; expired: boolean; purchased_on: string | null;
+};
+type Movement = { id: number; name: string; delta: number; unit: string; action: string; meal_log_id: number | null; reversed: boolean; created_at: string };
+
 export function PantryPage() {
-  const [items, setItems] = useState<Pantry[]>([]);
-  const [ingredients, setIngredients] = useState<IngredientChoice[]>([]);
-  const [selected, setSelected] = useState("");
+  const [legacy, setLegacy] = useState<Pantry[]>([]);
+  const [batches, setBatches] = useState<Batch[]>([]);
+  const [moves, setMoves] = useState<Movement[]>();
+  const [editing, setEditing] = useState("");
   const [search, setSearch] = useState("");
-  const [state, setState] = useState({loading:true,error:""});
+  const [filter, setFilter] = useState("");
+  const [state, setState] = useState({ loading: true, error: "" });
   const [revision, setRevision] = useState(0);
   const [message, setMessage] = useState("");
-  const current = items.find(item => item.id === selected);
   useEffect(() => {
     const stop = new AbortController();
-    Promise.all([api<Pantry[]>("food/pantry","GET",undefined,stop.signal),api<IngredientChoice[]>("food/ingredients","GET",undefined,stop.signal)])
-      .then(([stock,products])=>{setItems(stock);setIngredients(products);setState({loading:false,error:""});})
-      .catch(error=>{if(!stop.signal.aborted) setState({loading:false,error:error.message});});
+    Promise.all([
+      api<Pantry[]>("food/pantry", "GET", undefined, stop.signal),
+      api<Batch[]>("food/inventory", "GET", undefined, stop.signal),
+    ]).then(([previous, additions]) => { setLegacy(previous); setBatches(additions); setState({ loading: false, error: "" }); })
+      .catch(error => { if (!stop.signal.aborted) setState({ loading: false, error: error.message }); });
     return () => stop.abort();
   }, [revision]);
-  const rows = items.filter(item => item.name.toLowerCase().includes(search.trim().toLowerCase()));
-  return <div className="phase3-page"><KitchenNav />
-    <section className="surface pantry-entry">
-      <div className="section-heading"><div><h2>What’s in your kitchen?</h2>
-        <p className="muted">Track usable quantities for meal matches, checkout estimates and shopping lists.</p></div></div>
-      <AsyncForm key={selected + ":" + (current?.grams ?? "new")} action={async form => {
-        if (!selected) throw new Error("Choose an ingredient.");
-        await api("food/pantry/" + selected,"PUT", {
-          grams:Number(form.get("grams")),expires_on:form.get("expiry") || null,
-        });
-        setMessage("Pantry updated.");setRevision(value=>value+1);setSelected("");
-      }}>{busy => <>
-        <div className="fields kitchen-fields">
-          <label>Ingredient<select value={selected} onChange={event=>setSelected(event.target.value)} required>
-            <option value="">Choose an ingredient</option>{ingredients.map(item=><option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
-          <label>Quantity (g)<input type="number" name="grams" min={1} max={50000} defaultValue={current?.grams} required /></label>
-          <label>Expiry date (optional)<input name="expiry" type="date" defaultValue={current?.expires_on ?? ""} /></label>
-        </div>
-        <button className="button primary" disabled={busy || state.loading}><Plus size={17} />{busy ? "Saving…" : current ? "Update ingredient" : "Add ingredient"}</button>
-      </>}</AsyncForm>
+  const all = [
+    ...batches.map(row => ({ ...row, key: "batch-" + row.id, endpoint: "food/inventory/" + row.id })),
+    ...legacy.map(row => ({ ...row, key: "legacy-" + row.id, endpoint: "food/pantry/" + row.id,
+      quantity: row.grams, unit: "g", purchased_on: null })),
+  ];
+  const groups = Array.from(new Set(all.map(row => row.category || "other")));
+  const visible = all.filter(row => row.name.toLowerCase().includes(search.trim().toLowerCase()) &&
+    (!filter || (row.category || "other") === filter));
+  function updated(message: string) {
+    setEditing(""); setMessage(message); setRevision(value => value + 1); setMoves(undefined);
+  }
+  return <div className="phase3-page">
+    <section className="pantry-hero">
+      <div><h2>What’s in your kitchen?</h2><p>Track what you have and use it for your next meal.</p>
+        <div className="form-actions">
+          <Link href="/pantry/import" className="button sunny"><ScanLine size={18} /> Add groceries</Link>
+          <Link href="/today?q=What%20can%20I%20cook%20without%20spending%20anything%3F" className="pantry-hero-link">Find pantry meals <ArrowRight size={17} /></Link>
+        </div></div>
+      <div className="pantry-hero-photo"><FoodImage food={{ name: "Kitchen ingredients", image: "/food/lemon-chana-chaat.webp" }} /></div>
     </section>
+    <KitchenNav />
     <section className="surface pantry-list"><div className="section-heading"><h2>Your pantry</h2>
-      <label><span className="sr-only">Search pantry</span><input type="search" placeholder="Search pantry" value={search} onChange={event=>setSearch(event.target.value)} /></label></div>
+      <label><span className="sr-only">Search pantry</span><input type="search" placeholder="Search pantry" value={search} onChange={event => setSearch(event.target.value)} /></label></div>
+      {groups.length > 1 && <div className="pantry-filters" aria-label="Pantry categories">
+        <button className="chip" type="button" aria-pressed={!filter} onClick={() => setFilter("")}>All</button>
+        {groups.map(group => <button type="button" className="chip" key={group} aria-pressed={filter === group}
+          onClick={() => setFilter(group)}>{group}</button>)}
+      </div>}
       {message && <p role="status" className="muted">{message}</p>}
-      {state.error ? <><Alert>{state.error}</Alert><button className="button secondary" onClick={()=>setRevision(value=>value+1)}>Try again</button></> :
-        state.loading ? <p role="status">Loading pantry…</p> :
-        !rows.length ? <Blank title={items.length ? "No matching ingredients" : "Your pantry is empty"} /> :
-        <ul className="work-rows">{rows.map(item => <li key={item.id}><span><strong>{item.name}</strong>
-          <small>{item.expired ? "Expired · " : ""}{item.expires_on ? "Expires " + dateLabel(item.expires_on) : "No expiry date recorded"}</small>
-        </span><span>{item.grams} g</span><button className="text-button" onClick={()=>setSelected(item.id)} aria-label={"Edit "+item.name}>Edit</button>
-          <AsyncForm action={async ()=> {await api("food/pantry/"+item.id,"DELETE");setMessage("Ingredient removed.");setRevision(value=>value+1);if (selected===item.id)setSelected("");}}>
-            {busy=><button className="text-button danger" disabled={busy} aria-label={"Remove "+item.name}>Remove</button>}</AsyncForm></li>)}</ul>}
-      <Link href="/check-in" className="text-button">Find meals with ingredients I have <ArrowRight size={17} /></Link>
+      {state.error ? <><Alert>{state.error}</Alert><button className="button secondary" onClick={() => setRevision(value => value + 1)}>Try again</button></> :
+        state.loading ? <FoodSkeleton count={2} label="Loading pantry" /> :
+        !visible.length ? <Blank title={all.length ? "No matching foods" : "Your pantry is empty"}>Add a few groceries to start finding meals from your kitchen.</Blank> :
+        <ul className="stock-rows">{visible.map(row => <li key={row.key}><div className="stock-row">
+          <FoodImage food={row} ingredient />
+          <div><strong>{row.name}</strong><small>{row.purchased_on && `Bought ${dateLabel(row.purchased_on)} · `}
+            {row.expired ? "Expired " + dateLabel(row.expires_on!) : row.expires_on ? "Expires " + dateLabel(row.expires_on) : "No expiry recorded"}</small></div>
+          <strong>{row.quantity} {row.unit}</strong>
+          <button className="text-button" onClick={() => setEditing(editing === row.key ? "" : row.key)} aria-label={"Edit " + row.name}>Edit</button>
+        </div>
+        {editing === row.key && <AsyncForm action={async form => {
+          const quantity = Number(form.get("quantity"));
+          const expires_on = form.get("expiry") || null;
+          if (row.key.startsWith("legacy-")) {
+            if (!quantity) await api(row.endpoint, "DELETE");
+            else await api(row.endpoint, "PUT", { grams: quantity, expires_on });
+          } else await api(row.endpoint, "PUT", { quantity, expires_on });
+          updated(quantity ? "Pantry updated." : "Batch removed from usable stock.");
+        }}>{busy => <><div className="fields"><label>Quantity ({row.unit})<input name="quantity" type="number" min={0} max={row.key.startsWith("legacy") ? 50000 : 100000}
+          defaultValue={row.quantity} required /></label><label>Expiry date<input name="expiry" type="date" defaultValue={row.expires_on ?? ""} /></label></div>
+          <button className="button primary" disabled={busy}>Save quantity</button></>}</AsyncForm>}
+        </li>)}</ul>}
     </section>
+    <details className="surface inventory-history" onToggle={event => {
+      if (event.currentTarget.open && !moves) void api<Movement[]>("food/inventory/movements").then(setMoves).catch(() => setMessage("Could not open inventory history."));
+    }}><summary>Inventory history</summary>
+      {moves && !moves.length && <p className="muted">Changes will appear here after an import or cooking log.</p>}
+      {!!moves?.length && <ul className="work-rows">{moves.map(row => <li key={row.id}><span><strong>{row.name}</strong>
+        <small>{row.action} · {dateLabel(row.created_at)}{row.reversed && " · restored"}</small></span>
+        <span>{row.delta > 0 && "+"}{row.delta} {row.unit}</span>
+        {row.action === "cook" && !row.reversed && row.meal_log_id && <AsyncForm action={async () => {
+          await api("food/inventory/meals/" + row.meal_log_id + "/restore", "POST");
+          updated("Ingredients restored. Your meal log and spending are unchanged.");
+          setMoves(await api<Movement[]>("food/inventory/movements"));
+        }}>{busy => <button className="text-button" disabled={busy}>Restore meal stock</button>}</AsyncForm>}
+      </li>)}</ul>}
+    </details>
   </div>;
 }
 
-type Plan = { start:string;end:string;meals:{day:string;slot:string;recipe_id:string;name:string;servings:number}[];
+type Plan = { start:string;end:string;meals:CalendarMeal[];
   shopping:{id:string;name:string;grams:number;missing:number}[] };
 
 function DatePlus(day: string, offset: number) {
@@ -123,7 +166,8 @@ function DatePlus(day: string, offset: number) {
 
 export function PlanPage() {
   const query = useSearchParams();
-  const [start, setStart] = useState(indiaToday);
+  const [start, setStart] = useState(() => query.get("when") ?? indiaToday());
+  const [days, setDays] = useState(7);
   const [plan, setPlan] = useState<Plan | null>(null);
   const [meals, setMeals] = useState<Meal[]>([]);
   const [error, setError] = useState("");
@@ -131,17 +175,22 @@ export function PlanPage() {
   const [message, setMessage] = useState("");
   useEffect(() => {
     const stop = new AbortController();
-    Promise.all([api<Plan>("food/plan?start="+start,"GET",undefined,stop.signal),api<Meal[]>("recipes","GET",undefined,stop.signal)])
+    Promise.all([api<Plan>("food/plan?start="+start+"&days="+days,"GET",undefined,stop.signal),api<Meal[]>("recipes","GET",undefined,stop.signal)])
       .then(([schedule,catalog])=>{setPlan(schedule);setMeals(catalog);setError("");})
       .catch(failure=>{if(!stop.signal.aborted)setError(failure.message);});
     return () => stop.abort();
-  }, [start,revision]);
+  }, [start,days,revision]);
+  function changed(note: string) { setMessage(note); setRevision(value => value + 1); }
   return <div className="phase3-page"><KitchenNav />
+    <PlanDraft key={start} start={start} onSaved={end => {
+      setDays(Math.max(7, Math.round((Date.parse(end) - Date.parse(start)) / 86_400_000) + 1));
+      changed("Meal plan saved.");
+    }} />
     <section className="surface">
       <div className="section-heading"><h2>Add to your week</h2><label><span className="sr-only">Week begins on</span><input type="date"
         value={start} aria-label="Week begins on" onChange={event=>{if(event.target.value)setStart(event.target.value);}} /></label></div>
       <PlanEditor key={start + ":" + (query.get("recipe") ?? "")} start={start} recipes={meals}
-        initial={query.get("recipe") ?? ""} onSaved={() => {
+        initial={query.get("recipe") ?? ""} slot={query.get("slot") ?? "dinner"} onSaved={() => {
           setMessage("Meal saved to your plan."); setRevision(value => value + 1);
         }} />
       {message && <p role="status">{message}</p>}
@@ -150,33 +199,39 @@ export function PlanPage() {
       !plan ? <p role="status">Loading meal plan…</p> : <div className="analytics-grid">
       <section className="surface"><h2><CalendarDays size={19} />{dateLabel(plan.start)} – {dateLabel(plan.end)}</h2>
         {!plan.meals.length ? <Blank title="Your week is open" /> :
-          <ul className="work-rows">{plan.meals.map(row => <li key={row.day+row.slot}>
-            <Link href={"/recipes?recipe="+row.recipe_id}><strong>{row.name}</strong><small>{dateLabel(row.day)} · {row.slot} · {row.servings} serving(s)</small></Link>
-            <AsyncForm action={async ()=>{await api("food/plan/"+row.day+"/"+row.slot,"DELETE");setMessage("Meal removed from your plan.");setRevision(value=>value+1);}}>
-              {busy=><button className="text-button danger" disabled={busy}>Remove</button>}</AsyncForm></li>)}</ul>}
+          <div className="plan-days">{Array.from(new Set(plan.meals.map(meal => meal.day))).map(day => <section key={day} className="plan-day">
+            <h3>{dateLabel(day, { weekday: "long", day: "numeric", month: "short" })}</h3>
+            <ul>{plan.meals.filter(row => row.day === day).map(row =>
+              <CalendarRow key={row.day + row.slot} meal={row} onSaved={changed} />)}</ul>
+          </section>)}</div>}
+
       </section>
       <section className="surface"><h2><ShoppingBasket size={19} />Shopping list</h2>
         <p className="muted">Quantities aggregate across the week and account for the date each pantry item expires.</p>
         {!plan.shopping.some(row=>row.missing) ? <Blank title="Nothing on your list yet" /> :
-          <ul className="work-rows">{plan.shopping.filter(row=>row.missing).map(row=><li key={row.id}><strong>{row.name}</strong><span>{row.missing} g</span></li>)}</ul>}
+          <ul className="work-rows">{plan.shopping.filter(row=>row.missing).map(row=><li key={row.id}><Link href={"/recipes?ingredient=" + row.id}><strong>{row.name}</strong></Link><span>{row.missing} g</span></li>)}</ul>}
       </section></div>}
   </div>;
 }
 
-function PlanEditor({ start, recipes, initial, onSaved }: {
-  start: string; recipes: Meal[]; initial: string; onSaved: () => void;
+function PlanEditor({ start, recipes, initial, slot, onSaved }: {
+  start: string; recipes: Meal[]; initial: string; slot: string; onSaved: () => void;
 }) {
   const [recipe, setRecipe] = useState(initial);
-  const [draft, setDraft] = useState({ day: start, slot: "dinner", servings: "1" });
+  const [term, setTerm] = useState("");
+  const [draft, setDraft] = useState({ day: start, slot, servings: "1" });
   const [step, setStep] = useState(0);
   const dayInput = useRef<HTMLInputElement>(null);
   useEffect(() => { if (step === 1) dayInput.current?.focus(); }, [step]);
   return <><StepLine titles={["Choose a dish", "Schedule it"]} step={step} />
     {step === 0 ? <AsyncForm key="dish" action={async () => setStep(1)}>{() => <>
-      <label>Recipe<select value={recipe} name="meal" onChange={event => setRecipe(event.target.value)} required>
-        <option value="">Choose a meal</option>{recipes.map(meal => <option key={meal.id} value={meal.id}>{meal.name}</option>)}
-      </select></label>
-      <button className="button primary" disabled={!recipes.length}>Continue to schedule <ArrowRight size={17} /></button>
+      <label>Find a recipe<input type="search" value={term} onChange={event => setTerm(event.target.value)} placeholder="Search dishes or ingredients" /></label>
+      <div className="food-picker-list" aria-label="Plan recipe options">{recipes.filter(meal =>
+        (meal.name + " " + meal.ingredients.map(part => part.name).join(" ")).toLowerCase().includes(term.toLowerCase()
+      )).slice(0, 15).map(meal => <button key={meal.id} className="picker-row" type="button" aria-pressed={recipe === meal.id}
+        onClick={() => setRecipe(meal.id)} aria-label={"Choose " + meal.name}><FoodImage food={meal} /><span>{meal.name}</span><Check size={15} /></button>)}</div>
+      {recipe && <p role="status">Selected · {recipes.find(meal => meal.id === recipe)?.name}</p>}
+      <button className="button primary" disabled={!recipe}>Continue to schedule <ArrowRight size={17} /></button>
     </>}</AsyncForm> : <AsyncForm key="schedule" action={async () => {
       await api("food/plan/" + draft.day + "/" + draft.slot, "PUT", { recipe_id: recipe, servings: Number(draft.servings) });
       setStep(0); onSaved();

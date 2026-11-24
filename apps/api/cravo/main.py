@@ -10,7 +10,19 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from sqlalchemy import delete, select
 
-from . import acquisition, auth, catalogue, companion, intent, ledger
+from . import (
+    auth,
+    catalogue,
+    companion,
+    food_graph,
+    grocery_vision,
+    intent,
+    inventory,
+    ledger,
+    meal_plans,
+    pantry_import,
+    taste,
+)
 from .auth import DB, Account
 from .config import ORIGINS, PRODUCTION, today
 from .models import (
@@ -20,7 +32,6 @@ from .models import (
     Expense,
     Feedback,
     MealLog,
-    PantryItem,
     Profile,
     Recipe,
     Restriction,
@@ -53,6 +64,11 @@ app.include_router(auth.router)
 app.include_router(food_router)
 app.include_router(catalogue.router)
 app.include_router(intent.router)
+app.include_router(food_graph.router)
+app.include_router(pantry_import.router)
+app.include_router(grocery_vision.router)
+app.include_router(meal_plans.router)
+app.include_router(taste.router)
 windows = {}
 rate_lock = Lock()
 
@@ -65,9 +81,14 @@ async def guard(request, call_next):
             return JSONResponse(
                 {"detail": "This request came from an unapproved origin."}, status_code=403
             )
-        if (
-            request.headers.get("content-length", "").isdigit()
-            and int(request.headers["content-length"]) > 16_384
+        if request.headers.get("content-length", "").isdigit() and int(
+            request.headers["content-length"]
+        ) > (
+            grocery_vision.MAX_IMAGE
+            if request.url.path == "/food/inventory/photo"
+            else 80_000
+            if request.url.path.startswith("/food/inventory/")
+            else 16_384
         ):
             return JSONResponse({"detail": "The request is too large."}, status_code=413)
     path = request.url.path
@@ -79,6 +100,9 @@ async def guard(request, call_next):
                 "/food/packs",
                 "/food/catalogue/mealdb--",
                 "/food/catalogue/wikibooks--",
+                "/food/graph/products",
+                "/food/graph/barcode/",
+                "/food/graph/local-offers",
             )
         )
         or path == "/food/catalogue"
@@ -96,6 +120,11 @@ async def guard(request, call_next):
             "/assistant",
             "/checkins",
             "/food/decide",
+            "/food/inventory/preview",
+            "/food/inventory/photo",
+            "/food/inventory/confirm",
+            "/food/planning/preview",
+            "/food/planning/confirm",
         }
     ):
         cutoff = int(monotonic() // 60)
@@ -103,8 +132,11 @@ async def guard(request, call_next):
         token = request.cookies.get(auth.COOKIE, "")
         client = (
             auth.digest(token[:43])
-            if path in {"/assistant", "/checkins", "/food/decide", "/public-provider-read"}
-            and len(token) == 43
+            if len(token) == 43
+            and (
+                path in {"/assistant", "/checkins", "/food/decide", "/public-provider-read"}
+                or path.startswith(("/food/inventory/", "/food/planning/"))
+            )
             else (request.client.host if request.client else "local")
         )
         with rate_lock:
@@ -394,15 +426,7 @@ def create_log(body: LogInput, db: DB, user: Account):
     db.add(log)
     db.flush()
     if body.use_pantry:
-        stock = acquisition.available_pantry(db, user.id, day)
-        for part in recipe.ingredients:
-            if part.ingredient_id in stock:
-                item = db.get(PantryItem, (user.id, part.ingredient_id))
-                item.grams -= min(
-                    item.grams, acquisition.ceil_div(part.grams * body.servings, recipe.servings)
-                )
-                if not item.grams:
-                    db.delete(item)
+        inventory.consume_meal(db, user.id, recipe, body.servings, log)
     if budget:
         db.add(
             Expense(
@@ -427,10 +451,3 @@ def feedback(recipe_id: str, body: FeedbackInput, db: DB, user: Account):
     db.merge(Feedback(user_id=user.id, recipe_id=recipe_id, rating=body.rating))
     db.commit()
     return {"rating": body.rating}
-
-
-from .phase3 import router as food_router  # noqa: E402
-
-app.include_router(food_router)
-app.include_router(catalogue.router)
-app.include_router(intent.router)

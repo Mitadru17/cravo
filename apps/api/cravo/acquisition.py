@@ -5,7 +5,8 @@ from itertools import combinations
 from sqlalchemy import select
 
 from .config import IST, today
-from .models import CheckIn, FoodSettings, Ingredient, PantryItem, ShopQuote, now
+from .inventory import totals as available_pantry
+from .models import CheckIn, FoodSettings, Ingredient, RecipeIngredient, ShopQuote, now
 from .phase3_schema import ContextInput
 from .recommend import (
     DIET_ORDER,
@@ -37,14 +38,6 @@ def settings(db, user_id):
         if row
         else ContextInput().model_dump()
     )
-
-
-def available_pantry(db, user_id, day):
-    return {
-        item.ingredient_id: item.grams
-        for item in db.scalars(select(PantryItem).where(PantryItem.user_id == user_id))
-        if not item.expires_on or item.expires_on >= day
-    }
 
 
 def aware(value):
@@ -239,7 +232,9 @@ def compare(db, user_id, profile, recipe, body, balance, *, current_context=None
     catalog_parts = (
         [
             dict(id=part.id, name=part.name, allergens=part.allergens)
-            for part in db.scalars(select(Ingredient))
+            for part in db.scalars(
+                select(Ingredient).where(Ingredient.id.in_(select(RecipeIngredient.ingredient_id)))
+            )
         ]
         if exclusions
         else []

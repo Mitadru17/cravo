@@ -73,9 +73,11 @@ def cached(key, fetch, ttl):
             flight.set()
 
 
-def get_json(url, params, headers=None):
+def get_json(url, params, headers=None, *, missing_ok=False):
     try:
         response = httpx.get(url, params=params, headers=headers, timeout=4)
+        if missing_ok and response.status_code == 404:
+            return {}
         response.raise_for_status()
         value = response.json()
         if not isinstance(value, dict):

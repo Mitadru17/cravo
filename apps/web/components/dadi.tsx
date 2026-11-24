@@ -1,0 +1,77 @@
+"use client";
+
+import dynamic from "next/dynamic";
+import Image from "next/image";
+import { Component, type ReactNode, useEffect, useState } from "react";
+import { useDadiPreferences } from "./dadi-settings";
+
+export type DadiState = "idle" | "greeting" | "listening" | "thinking" | "speaking" | "point_left" | "point_right" |
+  "approve" | "concern" | "celebrate" | "cooking_guide" | "goodbye";
+type Vector = [number, number, number];
+export type DadiManifest = {
+  assetVersion: string; model: string; fallback: string; defaultAnimation: DadiState;
+  animations: { name: DadiState; loop: boolean }[];
+  cameras: { portrait: { position: Vector; target: Vector; verticalFovDegrees: number } };
+  scale: { unitScale: number };
+};
+const base = "/characters/dadi/";
+const DadiModel = dynamic(() => import("./dadi-model"), { ssr: false, loading: () => <DadiMark size={112} /> });
+let checked: Promise<DadiManifest | null> | undefined;
+
+function getManifest() {
+  return checked ??= (async () => {
+    try {
+      const response = await fetch(base + "character-manifest.json");
+      if (!response.ok) return null;
+      const data = await response.json() as DadiManifest;
+      const camera = data.cameras?.portrait;
+      if (!data.assetVersion || data.model !== "dadi.glb" || data.fallback !== "dadi-fallback.webp"
+        || !Number.isFinite(data.scale?.unitScale) || data.scale.unitScale <= 0 || !Array.isArray(data.animations)
+        || !camera || ![camera.position, camera.target].every(vector =>
+          Array.isArray(vector) && vector.length === 3 && vector.every(Number.isFinite))
+        || !Number.isFinite(camera.verticalFovDegrees) || camera.verticalFovDegrees <= 0) return null;
+      const asset = await fetch(base + data.model, { method: "HEAD" });
+      return asset.ok && !asset.headers.get("content-type")?.includes("text/html") ? data : null;
+    } catch { return null; }
+  })();
+}
+
+export function DadiMark({ size = 34 }: { size?: number }) {
+  return <Image src={base + "dadi-fallback.webp"} width={Math.round(size * 608 / 688)} height={size} alt="" />;
+}
+
+class DadiBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
+  state = { failed: false };
+  static getDerivedStateFromError() { return { failed: true }; }
+  render() { return this.state.failed ? <DadiMark size={112} /> : this.props.children; }
+}
+
+export function DadiVisual({ state }: { state: DadiState }) {
+  const prefs = useDadiPreferences();
+  const [manifest, setManifest] = useState<DadiManifest | null>(null);
+  const [visible, setVisible] = useState(true);
+  const [canAnimate, setCanAnimate] = useState(false);
+  useEffect(() => {
+    const preference = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const updateMotion = () => setCanAnimate(!preference.matches && (navigator.hardwareConcurrency ?? 4) >= 4);
+    const updateVisibility = () => setVisible(!document.hidden);
+    updateMotion();
+    updateVisibility();
+    preference.addEventListener("change", updateMotion);
+    document.addEventListener("visibilitychange", updateVisibility);
+    return () => {
+      preference.removeEventListener("change", updateMotion);
+      document.removeEventListener("visibilitychange", updateVisibility);
+    };
+  }, []);
+  useEffect(() => {
+    if (prefs.mode !== "auto" || !canAnimate) return;
+    let alive = true;
+    void getManifest().then(value => { if (alive) setManifest(value); });
+    return () => { alive = false; };
+  }, [canAnimate, prefs.mode]);
+  if (prefs.mode === "hidden") return null;
+  return <div className="dadi-visual" data-dadi-state={state} aria-hidden="true">
+    {prefs.mode === "auto" && manifest && visible && canAnimate ? <DadiBoundary><DadiModel state={state} manifest={manifest} /></DadiBoundary> : <DadiMark size={112} />}
+  </div>;
+}

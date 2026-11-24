@@ -7,6 +7,8 @@ import { Alert, AsyncForm, MealList, Modal } from "./common";
 import { api, type Meal, type Result } from "./data";
 import { navPaths, type Action } from "./phase3-data";
 import { useDictation } from "./voice";
+import { DadiMark, DadiVisual, type DadiState } from "./dadi";
+import { useDadiPreferences } from "./dadi-settings";
 
 type Exchange = {question: string;message:string;result:Result|null;actions:Action[]};
 type Props = {onMeal:(meal:Meal)=>void;onExpense:(amount:number|null)=>void;close?:()=>void;activeRecipe?:string};
@@ -15,7 +17,11 @@ export function Assistant({ onMeal,onExpense,close,activeRecipe }: Props) {
   const [question,setQuestion]=useState("");
   const [exchanges,setExchanges]=useState<Exchange[]>([]);
   const [error,setError]=useState("");
-  const [language,setLanguage]=useState("en-IN");
+  const preferences = useDadiPreferences();
+  const [language,setLanguage]=useState(preferences.language);
+  const [awaiting, setAwaiting] = useState(false);
+  const [speaking, setSpeaking] = useState(false);
+  const [emotion, setEmotion] = useState<DadiState>("greeting");
   const { listening, message, setMessage, listen } = useDictation(setQuestion, language);
   const [ready,setReady]=useState(false);
   const thread=useRef<HTMLDivElement>(null);
@@ -37,7 +43,10 @@ export function Assistant({ onMeal,onExpense,close,activeRecipe }: Props) {
     if (!("speechSynthesis" in browser)) {setMessage("Audio playback is unavailable in this browser.");return;}
     browser.speechSynthesis.cancel();
     const speech=new SpeechSynthesisUtterance(text);
-    speech.lang=language;browser.speechSynthesis.speak(speech);
+    speech.lang=language;
+    speech.onstart=()=>setSpeaking(true);
+    speech.onend=speech.onerror=()=>setSpeaking(false);
+    browser.speechSynthesis.speak(speech);
   }
   function run(action:Action) {
     if (action.type==="expense") {close?.();onExpense(action.amount);return;}
@@ -47,10 +56,11 @@ export function Assistant({ onMeal,onExpense,close,activeRecipe }: Props) {
     router.push(action.path+(search?"?"+search:""));
   }
   return <section className={close ? "assistant assistant-compact" : "surface assistant"}>
+    <DadiVisual state={listening ? "listening" : speaking ? "speaking" : awaiting ? "thinking" : emotion} />
     {error && <Alert>{error}</Alert>}
-    {ready && !exchanges.length && <><h2>What are you in the mood for?</h2>
+    {preferences.guidance && ready && !exchanges.length && <><h2>What are you in the mood for?</h2>
       <p>Tell me your budget, time, equipment or an ingredient you’d like to use.</p>
-      <div className="chips">{["High-protein dinner under ₹80","I only have a kettle","Compare cooking and delivery"].map(example=>
+      <div className="chips">{["High-protein dinner under ₹80","What can I cook for free today?","Scan a receipt"].map(example=>
         <button className="chip" key={example} onClick={()=>setQuestion(example)}>{example}</button>)}</div></>}
     {exchanges.length>0 && <button className="text-button" onClick={async()=>{
       try{await api("assistant/history","DELETE");setExchanges([]);setError("");}catch(error){setError(error instanceof Error?error.message:"Could not clear history.");}
@@ -68,16 +78,22 @@ export function Assistant({ onMeal,onExpense,close,activeRecipe }: Props) {
     </div>
     <AsyncForm action={async () => {
       if(!question.trim()) return;
-      const reply=await api<Omit<Exchange,"question">>("assistant","POST",{message:question, recipe_id: activeRecipe});
-      setExchanges(current=>[...current,{question,...reply}].slice(-20));setQuestion("");setMessage("");
+      setAwaiting(true);
+      try {
+        const reply=await api<Omit<Exchange,"question">>("assistant","POST",{message:question, recipe_id: activeRecipe});
+        setEmotion(reply.actions.length ? "point_right" : "approve");
+        setExchanges(current=>[...current,{question,...reply}].slice(-20));setQuestion("");setMessage("");
+        if (preferences.readAloud) speak(reply.message);
+      } catch (failure) { setEmotion("concern"); throw failure; }
+      finally { setAwaiting(false); }
     }}>{busy=><>
-      <div className="assistant-input"><label><span className="sr-only">Ask Cravo</span>
+      <div className="assistant-input"><label><span className="sr-only">Ask Dadi</span>
         <input name="message" required maxLength={500} value={question} onChange={event=>setQuestion(event.target.value)}
           placeholder="I have ₹80 and 10 minutes…" /></label>
         <button className="button primary" disabled={busy || !question.trim()} aria-label="Send request"><Send size={18} />{busy?"Checking…":"Send"}</button></div>
-      <div className="voice-tools"><button type="button" className="button secondary" disabled={busy} onClick={listen}><Mic size={16} />{listening?"Stop listening":"Use microphone"}</button>
-        <label><span className="sr-only">Voice language</span><select value={language} onChange={event=>setLanguage(event.target.value)}>
-          <option value="en-IN">English (India)</option><option value="hi-IN">Hindi</option></select></label></div>
+      {preferences.voice && <div className="voice-tools"><button type="button" className="button secondary" disabled={busy} onClick={listen}><Mic size={16} />{listening?"Stop listening":"Use microphone"}</button>
+        <label><span className="sr-only">Voice language</span><select value={language} onChange={event=>setLanguage(event.target.value as typeof language)}>
+          <option value="en-IN">English (India)</option><option value="hi-IN">Hindi</option></select></label></div>}
       {message && <p className="muted" role="status">{message}</p>}
     </>}</AsyncForm>
   </section>;
@@ -85,20 +101,14 @@ export function Assistant({ onMeal,onExpense,close,activeRecipe }: Props) {
 
 export function FloatingCompanion(props:Props) {
   const [open,setOpen]=useState(false);
+  const preferences = useDadiPreferences();
   return <>
-    <button type="button" className="companion-trigger" onClick={()=>setOpen(true)} aria-label="Ask Cravo, open Cravo companion"
+    <button type="button" className="companion-trigger" onClick={()=>setOpen(true)} aria-label="Ask Dadi, open Cravo companion"
       aria-haspopup="dialog" aria-expanded={open}>
-      <svg width="34" height="34" viewBox="0 0 42 42" aria-hidden="true" fill="none">
-        <path d="M10 16c-2.5 1.8-4 4.6-4 7.7C6 31 12.5 35 21 35s15-4 15-11.3c0-3.1-1.5-5.9-4-7.7" fill="#ECC56F"/>
-        <ellipse cx="21" cy="17" rx="13" ry="5" fill="#F9E8B4"/>
-        <path d="M21 15c-.7-5 3.5-8.4 8.7-8.3-1.2 4.7-4.1 7.6-8.7 8.3Z" fill="#74A682"/>
-        <path d="M20.5 15.4c-4.7.2-7.4-1.7-8.8-5.2 4.5-.5 7.8 1.2 8.8 5.2Z" fill="#A5C199"/>
-        <g className="companion-eyes" fill="#192E27"><circle cx="15.5" cy="24.5" r="1.7"/><circle cx="26.5" cy="24.5" r="1.7"/></g>
-        <path d="M18 28c1.4 1.6 4.6 1.6 6 0" stroke="#192E27" strokeWidth="1.3" strokeLinecap="round"/>
-      </svg>
-      <span>Ask Cravo</span>
+      {preferences.mode === "hidden" ? <Sparkles size={19} /> : <DadiMark />}
+      <span>Ask Dadi</span>
     </button>
-    {open && <Modal title="Ask Cravo" onClose={()=>setOpen(false)} variant="companion-panel">
+    {open && <Modal title="Ask Dadi" onClose={()=>setOpen(false)} variant="companion-panel">
       <Assistant {...props} close={()=>setOpen(false)} />
     </Modal>}
   </>;
