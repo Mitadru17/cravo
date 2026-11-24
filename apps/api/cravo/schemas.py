@@ -89,6 +89,7 @@ class CheckInInput(Input):
 
 
 class ChatInput(Input):
+    recipe_id: Annotated[str, StringConstraints(pattern=r"^[a-z0-9-]{1,75}$")] | None = None
     message: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=500)]
 
 

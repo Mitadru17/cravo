@@ -2,12 +2,16 @@ import os
 import re
 from datetime import datetime, timedelta
 from decimal import Decimal
+from threading import Lock
 
 import httpx
 from fastapi import HTTPException
 
-from .discovery import cached, valid_url
+from .config import PRODUCTION
+from .discovery import cached, reserve, valid_url
 from .models import now
+
+credit_lock = Lock()
 
 RETAILERS = {
     "blinkit": ("Blinkit", {"blinkit.com", "www.blinkit.com"}),
@@ -70,25 +74,46 @@ def normalize_listing(row, pincode, instant):
 
 def search_packs(query, pincode):
     key = os.getenv("REWALTO_API_KEY")
-    if not key:
-        raise HTTPException(503, "Online pack lookup needs a configured Rewalto key.")
+    if not key or (PRODUCTION and os.getenv("REWALTO_PUBLIC_USE_CONFIRMED") != "1"):
+        raise HTTPException(503, "Online pack lookup is unavailable for this deployment.")
     if not re.fullmatch(r"[1-9][0-9]{5}", pincode):
         raise HTTPException(422, "Set a six-digit pincode in Settings first.")
 
     def lookup():
+        headers = {"Authorization": "Bearer " + key}
         try:
-            response = httpx.get(
-                "https://api.rewalto.com/v1/data/listings/search",
-                params={
-                    "q": query,
-                    "pincode": pincode,
-                    "include": "latest",
-                    "mode": "words",
-                    "limit": 10,
-                },
-                headers={"Authorization": "Bearer " + key},
-                timeout=4,
-            )
+            with credit_lock:
+                reserve("rewalto", 12)
+                balance = httpx.get(
+                    "https://api.rewalto.com/v1/credits/balance", headers=headers, timeout=3
+                )
+                balance.raise_for_status()
+                credits = balance.json()
+                if "data" in credits:
+                    credits = credits["data"]
+                free, paid = credits["free"], credits["paid"]
+                if (
+                    credits["unlimited"] is not False
+                    or type(free["remaining"]) is not int
+                    or free["remaining"] < 1
+                    or type(paid["available"]) is not int
+                    or paid["available"] != 0
+                    or type(paid["held"]) is not int
+                    or paid["held"] != 0
+                ):
+                    raise HTTPException(503, "Free-only grocery lookup is unavailable for this account.")
+                response = httpx.get(
+                    "https://api.rewalto.com/v1/data/listings/search",
+                    params={
+                        "q": query,
+                        "pincode": pincode,
+                        "include": "latest",
+                        "mode": "words",
+                        "limit": 10,
+                    },
+                    headers=headers,
+                    timeout=4,
+                )
             if response.status_code in {401, 402, 403}:
                 raise HTTPException(503, "Rewalto access or credits are unavailable.")
             if response.status_code == 429:

@@ -6,55 +6,35 @@ import { useEffect, useRef, useState } from "react";
 import { Alert, AsyncForm, MealList, Modal } from "./common";
 import { api, type Meal, type Result } from "./data";
 import { navPaths, type Action } from "./phase3-data";
+import { useDictation } from "./voice";
 
 type Exchange = {question: string;message:string;result:Result|null;actions:Action[]};
-type SpeechInput = {
-  lang:string; interimResults:boolean; start:()=>void; stop:()=>void;
-  onresult: (event:{results:ArrayLike<ArrayLike<{transcript:string}>>})=>void;
-  onerror:()=>void; onend:()=>void;
-};
-type SpeechWindow = Window & {SpeechRecognition?:new()=>SpeechInput;webkitSpeechRecognition?:new()=>SpeechInput};
-type Props = {onMeal:(meal:Meal)=>void;onExpense:(amount:number|null)=>void;close?:()=>void};
+type Props = {onMeal:(meal:Meal)=>void;onExpense:(amount:number|null)=>void;close?:()=>void;activeRecipe?:string};
 
-export function Assistant({ onMeal,onExpense,close }: Props) {
+export function Assistant({ onMeal,onExpense,close,activeRecipe }: Props) {
   const [question,setQuestion]=useState("");
   const [exchanges,setExchanges]=useState<Exchange[]>([]);
   const [error,setError]=useState("");
-  const [listening,setListening]=useState(false);
   const [language,setLanguage]=useState("en-IN");
-  const [message,setMessage]=useState("");
+  const { listening, message, setMessage, listen } = useDictation(setQuestion, language);
   const [ready,setReady]=useState(false);
-  const voice=useRef<SpeechInput|null>(null);
   const thread=useRef<HTMLDivElement>(null);
   const router=useRouter();
-  const browser=typeof window === "undefined"?null:window as SpeechWindow;
-  const Engine=browser?.SpeechRecognition ?? browser?.webkitSpeechRecognition;
   useEffect(()=>{
     const abort=new AbortController();
     api<Exchange[]>("assistant/history","GET",undefined,abort.signal).then(setExchanges)
       .catch(error=>{if(!abort.signal.aborted)setError(error.message);})
       .finally(()=>{if(!abort.signal.aborted)setReady(true);});
     return ()=>{
-      abort.abort();voice.current?.stop();
+      abort.abort();
       if("speechSynthesis" in window) window.speechSynthesis.cancel();
     };
   },[]);
   useEffect(()=>{if(thread.current) thread.current.scrollTop=thread.current.scrollHeight;},[exchanges]);
 
-  function listen() {
-    if (listening) {voice.current?.stop();return;}
-    if (!Engine) {setMessage("Voice input is unavailable here. You can type your request.");return;}
-    try {
-      const input=new Engine();
-      voice.current=input;input.lang=language;input.interimResults=false;
-      input.onresult=event=>{setQuestion(event.results[0][0].transcript);setMessage("Review the transcript and send it when ready.");};
-      input.onerror=()=>{setListening(false);setMessage("No transcript received. Check microphone permission or type your request.");};
-      input.onend=()=>setListening(false);
-      input.start();setListening(true);setMessage("Listening…");
-    } catch {setListening(false);setMessage("The microphone could not start. You can type your request.");}
-  }
   function speak(text:string) {
-    if (!browser || !("speechSynthesis" in browser)) {setMessage("Audio playback is unavailable in this browser.");return;}
+    const browser = window;
+    if (!("speechSynthesis" in browser)) {setMessage("Audio playback is unavailable in this browser.");return;}
     browser.speechSynthesis.cancel();
     const speech=new SpeechSynthesisUtterance(text);
     speech.lang=language;browser.speechSynthesis.speak(speech);
@@ -88,7 +68,7 @@ export function Assistant({ onMeal,onExpense,close }: Props) {
     </div>
     <AsyncForm action={async () => {
       if(!question.trim()) return;
-      const reply=await api<Omit<Exchange,"question">>("assistant","POST",{message:question});
+      const reply=await api<Omit<Exchange,"question">>("assistant","POST",{message:question, recipe_id: activeRecipe});
       setExchanges(current=>[...current,{question,...reply}].slice(-20));setQuestion("");setMessage("");
     }}>{busy=><>
       <div className="assistant-input"><label><span className="sr-only">Ask Cravo</span>

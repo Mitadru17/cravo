@@ -1,0 +1,197 @@
+import re
+from typing import Annotated, Literal
+
+from fastapi import APIRouter, HTTPException
+from pydantic import StringConstraints, ValidationError
+from sqlalchemy import select
+
+from . import acquisition, ledger
+from .auth import DB, Account
+from .catalogue import local_view, profile_context, related_filter, saved_keys, search_terms
+from .config import today
+from .models import Recipe, RecipeIngredient, ShopQuote
+from .phase3_schema import CompareInput
+from .profile import require_profile
+from .recommend import parse_request, recommend
+from .schemas import CheckInInput
+
+router = APIRouter(prefix="/food")
+
+
+class IntentInput(CheckInInput):
+    message: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=500)]
+    preference: Literal["balanced", "low-cost", "convenience"] | None = None
+    mode: Literal["either", "cook", "order"] = "either"
+
+
+@router.post("/decide")
+def decide(body: IntentInput, db: DB, user: Account):
+    profile = require_profile(db, user.id)
+    balance = ledger.summarize(db, ledger.period_for(db, user.id, today()))
+    try:
+        inferred, _ = parse_request(body.message)
+    except ValidationError:
+        raise HTTPException(422, "Check the amount, time or exclusions in your food request.") from None
+    overrides = body.model_dump(
+        exclude_unset=True, exclude_none=True, exclude={"message", "preference", "mode"}
+    )
+    context = inferred.model_copy(update=overrides)
+    result = recommend(db, user.id, profile, context, balance, use_model=False)
+    mode = body.mode
+    if mode == "either":
+        mentions_order = re.search(r"\b(?:order|delivery|pickup|pick up)\b", body.message, re.I)
+        mentions_cook = re.search(r"\b(?:cook|make with)\b", body.message, re.I)
+        no_cook = re.search(r"\b(?:no[ -]cook|don.t want to cook|without cooking)\b", body.message, re.I)
+        if mentions_order and (not mentions_cook or no_cook):
+            mode = "order"
+        elif mentions_cook and not (mentions_order or no_cook):
+            mode = "cook"
+    if result["cap"] is None:
+        return dict(
+            choices=[],
+            cap=None,
+            minutes=result["context"]["minutes"],
+            question="How much can you spend on this meal?",
+            notice=None,
+        )
+    day, _, prices, pantry = profile_context(db, user.id)
+    saved = saved_keys(db, user.id)
+    words = search_terms(body.message)
+    generic = {
+        "suggest",
+        "have",
+        "minutes",
+        "tasty",
+        "feel",
+        "hungry",
+        "cook",
+        "order",
+        "food",
+        "light",
+        "budget",
+        "please",
+        "what",
+        "can",
+        "me",
+        "today",
+        "want",
+        "use",
+        "the",
+        "in",
+        "or",
+        "i",
+        "my",
+        "don",
+        "t",
+        "on",
+        "to",
+        "is",
+        "with",
+        "it",
+        "available",
+    }
+    words = [word for word in words if word not in generic]
+    rows = []
+    if words:
+        rows = db.scalars(
+            select(Recipe).where(related_filter(words)).order_by(Recipe.name).limit(24)
+        ).all()
+        text = body.message.casefold()
+        rows.sort(
+            key=lambda row: (
+                row.name.casefold() not in text,
+                -sum(word in row.name.casefold() for word in words),
+            )
+        )
+    named = bool(rows and rows[0].name.casefold() in body.message.casefold())
+    if named:
+        rows = [rows[0]]
+    elif not rows:
+        picks = [item["id"] for item in result["meals"]]
+        if mode != "cook":
+            quoted = db.scalars(
+                select(ShopQuote.recipe_id)
+                .where(
+                    ShopQuote.user_id == user.id,
+                    ShopQuote.city == profile["city"],
+                    ShopQuote.channel.in_(("delivery", "nearby")),
+                    ShopQuote.recipe_id.is_not(None),
+                )
+                .order_by(ShopQuote.observed_at.desc())
+                .limit(8)
+            )
+            picks = list(dict.fromkeys([*quoted, *picks]))
+        if pantry and mode != "order":
+            stocked = (
+                select(Recipe)
+                .where(
+                    Recipe.minutes <= result["context"]["minutes"],
+                    ~Recipe.ingredients.any(RecipeIngredient.ingredient_id.not_in(pantry)),
+                )
+                .order_by(Recipe.minutes, Recipe.id)
+                .limit(8)
+            )
+            picks = list(dict.fromkeys([*(row.id for row in db.scalars(stocked)), *picks]))
+        rows = [db.get(Recipe, key) for key in picks]
+    safe_profile = {**profile, "exclusions": profile["exclusions"] + context.avoid}
+    choices = []
+    cooking = {"home", "groceries", "local", "mixed"}
+    for row in rows[:8]:
+        meal = local_view(row, prices, pantry, saved, day)
+        comparison = acquisition.compare(
+            db,
+            user.id,
+            safe_profile,
+            row,
+            CompareInput(
+                recipe_id=row.id,
+                cap=context.cap,
+                minutes=result["context"]["minutes"],
+                preference=body.preference,
+            ),
+            balance,
+            current_context=context.model_dump(),
+        )
+        comparison["request_context"] = context.model_dump()
+        comparison["preference"] = body.preference
+        selected = [
+            option
+            for option in comparison["options"]
+            if mode == "either" or (option["channel"] in cooking) is (mode == "cook")
+        ]
+        verified = next((option for option in selected if option.get("recommended")), None)
+        verified = verified or next((option for option in selected if option["feasible"]), None)
+        home = comparison["options"][0]
+        conditional = (
+            mode != "order"
+            and home["checkout"] is not None
+            and home["checkout"] <= result["cap"]
+            and home["prep"] <= comparison["minutes"]
+            and home["reasons"] == ["Total time unavailable"]
+        )
+        if not (verified or conditional or named):
+            continue
+        choices.append(
+            dict(
+                meal=meal,
+                comparison=comparison,
+                recommended=verified,
+                conditional=conditional,
+                sort=0 if verified else 1,
+            )
+        )
+    choices.sort(key=lambda option: option["sort"])
+    notice = None
+    if not choices:
+        notice = (
+            "No prepared option has a verified price, timing and dietary match for this request."
+            if mode == "order"
+            else result["notice"] or "No verified match. Try a different dish or adjust your limits."
+        )
+    return dict(
+        choices=choices[:3],
+        cap=result["cap"],
+        minutes=result["context"]["minutes"],
+        question=None,
+        notice=notice,
+    )

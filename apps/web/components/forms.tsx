@@ -3,10 +3,11 @@
 import { ArrowLeft, ArrowRight, Check, CookingPot, Mail, Wallet } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { AsyncForm } from "./common";
+import { StepLine } from "./comparison";
 import { Brand } from "./brand";
-import { api, categories, cities, diets, goals, indiaToday, monthDates, paise, tools, values,
+import { api, cash, categories, cities, diets, goals, indiaToday, monthDates, paise, tools, values,
   type Budget, type Expense, type Profile, type Tool, type Viewer } from "./data";
 
 const initial: Profile = {
@@ -170,27 +171,46 @@ export function ProfileForm({ viewer, onSaved, onLogout, onDelete }: {
 export function BudgetForm({ active, today, onSaved }: { active: Budget | null; today: string; onSaved: () => void }) {
   const [starts, ends] = monthDates(today);
   const [kind, setKind] = useState(active ? "current" : "monthly");
-  return <AsyncForm action={async form => {
-    await api<Budget>("budgets", "POST", {
-      starts: form.get("starts"), ends: form.get("ends"), allocated: paise(form.get("allocated")),
-      daily_limit: paise(form.get("limit")),
-    });
-    onSaved();
-  }}>{busy => <>
-    <label>Budget period<select value={kind} onChange={event => setKind(event.target.value)}>
-      {active && <option value="current">Edit effective period</option>}
-      <option value="monthly">This calendar month</option><option value="custom">Custom dates</option>
-    </select></label>
-    <div className="fields" key={kind}>
-      <label>Start date<input name="starts" type="date" required defaultValue={kind === "current" ? active?.starts : starts} readOnly={kind !== "custom"} /></label>
-      <label>End date<input name="ends" type="date" required defaultValue={kind === "current" ? active?.ends : ends} readOnly={kind !== "custom"} /></label>
-    </div>
-    <label>Food budget (₹)<input name="allocated" type="number" inputMode="decimal" min=".01" max="100000" step=".01" required
-      defaultValue={active ? active.allocated / 100 : undefined} placeholder="3000" /></label>
-    <label>Personal daily cap (₹) <small>Optional</small><input name="limit" type="number" inputMode="decimal" min=".01"
-      max="100000" step=".01" defaultValue={active?.daily_limit ? active.daily_limit / 100 : undefined} /></label>
-    <button className="button primary" disabled={busy}><Wallet size={17} /> {busy ? "Saving…" : "Save budget"}</button>
-  </>}</AsyncForm>;
+  const [draft, setDraft] = useState({ starts: active?.starts ?? starts, ends: active?.ends ?? ends,
+    allocated: active ? String(active.allocated / 100) : "", limit: active?.daily_limit ? String(active.daily_limit / 100) : "" });
+  const [step, setStep] = useState(0);
+  const review = useRef<HTMLHeadingElement>(null);
+  useEffect(() => { if (step === 1) review.current?.focus(); }, [step]);
+  return <><StepLine titles={["Period and amount", "Review"]} step={step} />
+    {step === 0 ? <AsyncForm key="details" action={async form => {
+      const next = { starts: String(form.get("starts")), ends: String(form.get("ends")),
+        allocated: String(form.get("allocated")), limit: String(form.get("limit")) };
+      if (next.ends < next.starts) throw new Error("Choose an end date on or after the start date.");
+      paise(next.allocated); paise(next.limit);
+      setDraft(next); setStep(1);
+    }}>{() => <>
+      <label>Budget period<select value={kind} onChange={event => setKind(event.target.value)}>
+        {active && <option value="current">Edit effective period</option>}
+        <option value="monthly">This calendar month</option><option value="custom">Custom dates</option>
+      </select></label>
+      <div className="fields" key={kind}>
+        <label>Start date<input name="starts" type="date" required defaultValue={kind === "current" ? active?.starts : kind === "custom" ? draft.starts : starts} readOnly={kind !== "custom"} /></label>
+        <label>End date<input name="ends" type="date" required defaultValue={kind === "current" ? active?.ends : kind === "custom" ? draft.ends : ends} readOnly={kind !== "custom"} /></label>
+      </div>
+      <label>Food budget (₹)<input name="allocated" type="number" inputMode="decimal" min=".01" max="100000" step=".01" required
+        defaultValue={draft.allocated} placeholder="3000" /></label>
+      <label>Personal daily cap (₹) <small>Optional</small><input name="limit" type="number" inputMode="decimal" min=".01"
+        max="100000" step=".01" defaultValue={draft.limit} /></label>
+      <button className="button primary">Review budget <ArrowRight size={17} /></button>
+    </>}</AsyncForm> : <AsyncForm key="review" action={async () => {
+      await api<Budget>("budgets", "POST", { starts: draft.starts, ends: draft.ends,
+        allocated: paise(draft.allocated), daily_limit: paise(draft.limit) });
+      onSaved();
+    }}>{busy => <>
+      <h3 ref={review} tabIndex={-1}>Review your food budget</h3>
+      <p>{cash(paise(draft.allocated) ?? 0)} · {draft.starts} to {draft.ends}</p>
+      {draft.limit && <p>{cash(paise(draft.limit) ?? 0)} daily cap</p>}
+      <div className="form-actions">
+        <button type="button" className="button secondary" disabled={busy} onClick={() => setStep(0)}><ArrowLeft size={17} /> Back</button>
+        <button className="button primary" disabled={busy}><Wallet size={17} /> {busy ? "Saving…" : "Save budget"}</button>
+      </div>
+    </>}</AsyncForm>}
+  </>;
 }
 
 export function ExpenseForm({ expense, suggested, today, onSaved }: { expense?: Expense; suggested?: number | null; today: string; onSaved: () => void }) {

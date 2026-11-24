@@ -10,7 +10,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from sqlalchemy import delete, select
 
-from . import acquisition, auth, companion, ledger
+from . import acquisition, auth, catalogue, companion, intent, ledger
 from .auth import DB, Account
 from .config import ORIGINS, PRODUCTION, today
 from .models import (
@@ -51,6 +51,8 @@ app.add_middleware(
 )
 app.include_router(auth.router)
 app.include_router(food_router)
+app.include_router(catalogue.router)
+app.include_router(intent.router)
 windows = {}
 rate_lock = Lock()
 
@@ -69,7 +71,19 @@ async def guard(request, call_next):
         ):
             return JSONResponse({"detail": "The request is too large."}, status_code=413)
     path = request.url.path
-    if path.startswith(("/food/discover", "/food/videos/", "/food/packs")) and request.method == "GET":
+    if (
+        path.startswith(
+            (
+                "/food/discover",
+                "/food/videos/",
+                "/food/packs",
+                "/food/catalogue/mealdb--",
+                "/food/catalogue/wikibooks--",
+            )
+        )
+        or path == "/food/catalogue"
+        and request.query_params.get("scope") == "external"
+    ) and request.method == "GET":
         path = "/public-provider-read"
     if (
         path == "/public-provider-read"
@@ -81,6 +95,7 @@ async def guard(request, call_next):
             "/auth/demo",
             "/assistant",
             "/checkins",
+            "/food/decide",
         }
     ):
         cutoff = int(monotonic() // 60)
@@ -88,7 +103,8 @@ async def guard(request, call_next):
         token = request.cookies.get(auth.COOKIE, "")
         client = (
             auth.digest(token[:43])
-            if path in {"/assistant", "/checkins", "/public-provider-read"} and len(token) == 43
+            if path in {"/assistant", "/checkins", "/food/decide", "/public-provider-read"}
+            and len(token) == 43
             else (request.client.host if request.client else "local")
         )
         with rate_lock:
@@ -292,7 +308,13 @@ def assistant(body: ChatInput, db: DB, user: Account):
         .limit(1)
     )
     result = companion.evaluate(
-        db, user, profile, balance, body.message, latest.response if latest else None
+        db,
+        user,
+        profile,
+        balance,
+        body.message,
+        latest.response if latest else None,
+        active_recipe=body.recipe_id,
     )
     ledger.lock_account(db, user.id)
     db.add(AssistantExchange(user_id=user.id, question=body.message, response=jsonable_encoder(result)))
@@ -410,3 +432,5 @@ def feedback(recipe_id: str, body: FeedbackInput, db: DB, user: Account):
 from .phase3 import router as food_router  # noqa: E402
 
 app.include_router(food_router)
+app.include_router(catalogue.router)
+app.include_router(intent.router)

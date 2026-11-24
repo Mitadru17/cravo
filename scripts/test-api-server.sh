@@ -7,6 +7,8 @@ export DATABASE_URL="sqlite:///$db_dir/test.db"
 export CRAVO_ENV=test
 export CRAVO_ORIGINS=http://127.0.0.1:3011
 export GEMINI_API_KEY=
+export YOUTUBE_API_KEY=
+export REWALTO_API_KEY=
 uv run alembic upgrade head
 uv run python - <<'PYTESTSEED'
 from cravo.config import SessionLocal, today

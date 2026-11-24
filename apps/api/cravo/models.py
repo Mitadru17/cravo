@@ -263,3 +263,19 @@ class AssistantExchange(Base):
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
     question: Mapped[str] = mapped_column(String(500))
     response: Mapped[dict] = mapped_column(JSON)
+
+
+class RecipeSource(Base):
+    __tablename__ = "recipe_sources"
+    key: Mapped[str] = mapped_column(String(75), primary_key=True)
+    title: Mapped[str] = mapped_column(String(160), index=True)
+    fetched_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
+    payload: Mapped[dict] = mapped_column(JSON)
+
+
+class PersonalRecipe(Base):
+    __tablename__ = "personal_recipes"
+    key: Mapped[str] = mapped_column(String(75), primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    title: Mapped[str] = mapped_column(String(160))
+    payload: Mapped[dict] = mapped_column(JSON)

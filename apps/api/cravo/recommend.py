@@ -56,6 +56,21 @@ KNOWN_GROUPS = {
     "mustard",
 }
 IMAGES = {
+    "paneer-bhurji",
+    "spinach-paneer-skillet",
+    "bengali-red-lentil-dal",
+    "cooked-mung-kosambari",
+    "punjabi-dry-chana",
+    "spiced-peanut-sundal",
+    "bengali-tomato-date-chutney",
+    "chicken-fried-rice",
+    "chicken-biryani",
+    "vegetable-biryani",
+    "semolina-vegetable-upma",
+    "carrot-masoor-khichdi",
+    "rajma-rice-bowl",
+    "apple-curd-bowl",
+    "pea-cumin-pulao",
     "banana-kettle-oats",
     "lemon-chana-chaat",
     "masoor-dal-and-rice",
@@ -71,6 +86,7 @@ SUBSTITUTIONS = {
     "banana-kettle-oats": "date-and-banana-oats",
     "chicken-fried-rice": "vegetable-fried-rice",
     "chicken-biryani": "vegetable-biryani",
+    "paneer-bhurji": "tofu-bhurji",
 }
 
 
@@ -219,52 +235,65 @@ def metrics(meal, context, ratings, recent):
     )
 
 
-def model_reasons(allowed, *, instruction=None):
+def model_reasons(allowed):
     key = os.getenv("GEMINI_API_KEY")
     if not key:
         return {}
-    model = os.getenv("GEMINI_MODEL", "gemini-3.6-flash")
-    schema = {
-        "type": "object",
-        "properties": {meal: {"type": "string", "enum": list(tags)} for meal, tags in allowed.items()},
-        "required": list(allowed),
-        "additionalProperties": False,
-    }
+    from fastapi import HTTPException
+
+    from .discovery import reserve
+
+    model = os.getenv("GEMINI_MODEL", "gemma-4-26b-a4b-it")
+    gemma = model in {"gemma-4-26b-a4b-it", "gemma-4-31b-it"}
+    flash = model in {"gemini-2.5-flash-lite", "gemini-2.5-flash"}
+    if not gemma and not (flash and os.getenv("GEMINI_FREE_TIER_CONFIRMED") == "1"):
+        return {}
+    config = {"maxOutputTokens": 192, "temperature": 0}
+    if gemma:
+        config["thinkingConfig"] = {"thinkingLevel": "MINIMAL"}
+    if flash:
+        config.update(
+            responseMimeType="application/json",
+            thinkingConfig={"thinkingBudget": 0},
+            responseJsonSchema={
+                "type": "object",
+                "properties": {
+                    meal: {"type": "string", "enum": list(tags)} for meal, tags in allowed.items()
+                },
+                "required": list(allowed),
+                "additionalProperties": False,
+            },
+        )
+    choices = "\n".join(
+        f"{meal}: " + "; ".join(f"{label} = {reason}" for label, reason in reasons.items())
+        for meal, reasons in allowed.items()
+    )
+    prompt = (
+        "Choose one reason label from each row. Use the recipe ID before the colon as the JSON key "
+        "and the chosen label before the equals sign as its value. For example, "
+        'the row pasta: time = quick; cost = cheap could become {"pasta":"time"}. '
+        "Output only the JSON object for these rows:\n" + choices
+    )
     try:
+        reserve("gemini", 20)
         response = httpx.post(
             f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
             headers={"x-goog-api-key": key},
-            json={
-                "contents": [
-                    {
-                        "parts": [
-                            {
-                                "text": (
-                                    instruction
-                                    or "Choose the most useful approved reason for each meal ID."
-                                )
-                                + " Return only allowed values. "
-                                + json.dumps(allowed)
-                            }
-                        ]
-                    }
-                ],
-                "generationConfig": {
-                    "responseMimeType": "application/json",
-                    "responseJsonSchema": schema,
-                },
-            },
-            timeout=3,
+            json={"contents": [{"parts": [{"text": prompt}]}], "generationConfig": config},
+            timeout=4,
         )
         response.raise_for_status()
-        data = json.loads(response.json()["candidates"][0]["content"]["parts"][0]["text"])
+        parts = response.json()["candidates"][0]["content"]["parts"]
+        output = "".join(part.get("text", "") for part in parts if not part.get("thought")).strip()
+        fenced = re.fullmatch(r"```(?:json)?\s*(.*?)\s*```", output, re.DOTALL)
+        data = json.loads(fenced[1] if fenced else output)
         if (
             isinstance(data, dict)
             and set(data) == set(allowed)
             and all(value in allowed[meal] for meal, value in data.items())
         ):
             return data
-    except (httpx.HTTPError, ValueError, KeyError, IndexError, TypeError):
+    except (httpx.HTTPError, HTTPException, ValueError, KeyError, IndexError, TypeError):
         return {}
     return {}
 

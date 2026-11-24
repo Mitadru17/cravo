@@ -140,7 +140,7 @@ button.chip:hover { background: #d7e6d5; }
 .today-budget { padding: 19px 19px 16px; border-radius: var(--radius); border: 1px solid #dae3d4; background: #e8eee1; display: flex; flex-direction: column; }
 .today-budget h2 { font-size: 1.35rem; white-space: nowrap; }
 .today-budget .section-heading { min-height: 35px; margin-top: -4px; }
-.today-balance { margin-top: 15px; color: var(--teal); font-size: clamp(2.1rem, 4.1vw, 3.5rem); font-variant-numeric: tabular-nums; letter-spacing: -.055em; line-height: 1.04; overflow-wrap: anywhere; }
+.today-balance { margin-top: 15px; color: var(--teal); font-size: clamp(2.1rem, 4.1vw, 3.5rem); font-variant-numeric: tabular-nums; letter-spacing: -.038em; line-height: 1.04; overflow-wrap: anywhere; }
 .today-budget .muted { margin-top: 6px; }
 .budget-meter { margin-top: 18px; }
 .meter-track { background: #cfdbca; height: 7px; border-radius: 8px; overflow: hidden; }
@@ -500,3 +500,112 @@ input:focus-visible, select:focus-visible { outline-offset: 2px; }
 .online-packs summary { min-height: 38px; cursor: pointer; align-content: center; color: var(--teal); font-weight: 720; }
 .online-packs .form { max-width: 510px; margin-top: 8px; }
 .onboarding-body .onboard-progress { margin: 0 0 6px; font-size: .83rem; font-weight: 720; }
+
+/* Today and Discover share the same food cards. */
+.meal-intent { margin-bottom: 22px; }
+.intent-hero { color: #f9f6ed; background: var(--teal); border-radius: var(--radius); display: grid; grid-template-columns: minmax(0, 1fr) minmax(200px, .56fr); overflow: hidden; }
+.intent-content { min-width: 0; padding: clamp(21px, 3vw, 36px); position: relative; z-index: 1; }
+.intent-content h2 { color: inherit; max-width: 19ch; margin: 0 0 9px; font-size: clamp(2rem, 4vw, 3.85rem); letter-spacing: -.038em; line-height: .99; }
+.intent-content > p { margin: 12px 0 20px; color: #e3e9df; max-width: 46ch; }
+.intent-photo { min-height: 245px; position: relative; isolation: isolate; }
+.intent-photo img { object-fit: cover; object-position: 57% center; }
+.intent-photo::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, var(--teal), transparent 36%); pointer-events: none; }
+.intent-form { gap: 12px; display: grid; }
+.intent-input { display: grid; grid-template-columns: minmax(0, 1fr) 46px auto; gap: 8px; align-items: stretch; }
+.intent-input label { min-width: 0; display: grid; }
+.intent-input input { min-width: 0; width: 100%; min-height: 47px; margin: 0; }
+.intent-input .intent-mic { width: 100%; padding: 0; justify-content: center; background: #fcf9ef; color: var(--teal); }
+.intent-input .sunny { white-space: nowrap; justify-content: center; min-height: 47px; }
+.intent-suggestions { display: flex; flex-wrap: wrap; gap: 6px; }
+.intent-suggestions button { padding: 7px 11px; min-height: 34px; color: #faf7ea; border: 1px solid #90a69a; border-radius: 30px; font-size: .84rem; }
+.intent-suggestions button:hover { background: #ffffff1f; }
+.intent-tune summary { cursor: pointer; width: fit-content; padding: 5px 0; color: #f8f5e8; font-weight: 630; }
+.intent-tune summary svg, .catalog-filters summary svg, .embedded-comparison summary svg { display: inline-block; vertical-align: -.17em; margin-right: 3px; }
+.intent-tune .fields { grid-template-columns: repeat(auto-fit, minmax(min(100%, 140px), 1fr)); margin-top: 8px; }
+.intent-tune label, .intent-ask, .intent-voice { color: #f8f5e8; }
+.intent-ask input { max-width: 160px; }
+.intent-results { margin-top: 16px; }
+.intent-matches .section-heading { margin-bottom: 13px; }
+.intent-card-detail { min-width: 0; border-top: 1px solid var(--line); padding: 12px 14px 14px; }
+.intent-card-detail > p { margin: 3px 0; }
+.intent-card-detail .muted { font-size: .84rem; }
+.after-intent { display: grid; grid-template-columns: minmax(0, 1fr); }
+.after-intent .today-budget { min-height: unset; }
+.after-intent .today-balance { margin: 6px 0; }
+.today-tools { justify-content: space-between; }
+.discover-controls { display: grid; gap: 12px; margin-bottom: 17px; }
+.discover-control-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
+.discover-control-top .segmented { margin: 0; }
+.discover-control-top .segmented button { display: inline-flex; align-items: center; gap: 4px; }
+.discover-search input { margin: 0; width: 100%; font-size: 1rem; min-height: 48px; }
+.discover-controls .catalog-filters { margin: 0; }
+.discover-controls .catalog-filters .fields { grid-template-columns: repeat(auto-fit, minmax(min(100%, 140px), 1fr)); }
+.catalog-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: start; gap: 15px; margin: 0 0 16px; }
+.catalog-card { min-width: 0; background: var(--surface); border: 1px solid var(--line); border-radius: 14px; overflow-wrap: anywhere; }
+.catalog-card-main { text-align: left; display: grid; width: 100%; min-width: 0; border-radius: inherit; overflow: hidden; }
+.catalog-card-main:focus-visible { outline-offset: 3px; }
+.catalog-card-main:hover .catalog-title { color: var(--teal); }
+.food-visual { position: relative; display: block; aspect-ratio: 1.63; overflow: hidden; min-width: 0; background: #ede9dd; }
+.food-visual img { object-fit: cover; }
+.food-visual-icon { position: absolute; inset: 0; display: grid; place-content: center; color: #62776a; }
+.food-visual-ingredient { background: #f0e9db; }
+.catalog-card-copy { display: grid; gap: 6px; padding: 12px 14px 15px; }
+.catalog-title { display: flex; justify-content: space-between; gap: 10px; align-items: start; font-size: 1rem; font-weight: 750; line-height: 1.3; }
+.catalog-title svg { flex: 0 0 auto; color: var(--teal); }
+.catalog-facts, .catalog-price { color: var(--muted); font-size: .83rem; display: flex; align-items: center; flex-wrap: wrap; gap: 4px 9px; }
+.catalog-facts > span { display: inline-flex; align-items: center; gap: 4px; }
+.catalog-card-dish .catalog-title { padding: 12px 14px 6px; }
+.catalog-card-dish .catalog-card-copy { padding-top: 0; }
+@media (min-width: 931px) {
+  .intent-matches .catalog-grid:has(> .catalog-card:only-child) { grid-template-columns: minmax(0, 720px); }
+  .intent-matches .catalog-card:only-child { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); align-items: start; }
+  .intent-matches .catalog-card:only-child .intent-card-detail { border-top: 0; padding: 17px; }
+}
+.catalog-price strong { color: var(--ink); }
+.food-skeleton { min-height: 238px; background: linear-gradient(105deg, #e9e6db 8%, #f5f1e8 18%, #e9e6db 33%); background-size: 220% 100%; animation: food-skeleton-wave 1.8s ease-in-out infinite; }
+@keyframes food-skeleton-wave { to { background-position-x: -220%; } }
+.provider-note { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; color: var(--muted); border: 1px solid var(--line); border-radius: 9px; padding: 8px 13px; }
+.provider-note p { margin: 0; }
+.more-food { margin-top: 8px; }
+.canonical-intro { display: grid; grid-template-columns: 1fr 1.18fr; gap: 17px; align-items: start; margin: 0 0 15px; }
+.canonical-intro .food-visual { border-radius: 10px; }
+.canonical-intro p { margin: 0 0 9px; }
+.ingredient-tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; margin-bottom: 13px; }
+.ingredient-card { min-width: 0; display: grid; grid-template-columns: 75px minmax(0, 1fr); align-items: start; gap: 9px; padding: 8px; border: 1px solid var(--line); border-radius: 10px; overflow-wrap: anywhere; }
+.ingredient-card .food-visual { aspect-ratio: 1; border-radius: 7px; }
+.ingredient-card small { display: block; line-height: 1.45; color: var(--muted); }
+.ingredient-card .text-button { min-height: 28px; text-align: start; }
+.nutrition-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.nutrition-chips span { background: #eaf0e6; color: var(--teal); padding: 5px 10px; border-radius: 20px; }
+.embedded-comparison { margin-top: 7px; }
+.embedded-comparison > summary { cursor: pointer; font-size: .86rem; font-weight: 700; color: var(--teal); min-height: 36px; align-content: center; }
+.embedded-comparison .comparison-verdict { grid-template-columns: 1fr; padding: 10px; gap: 7px; }
+.embedded-comparison .comparison-results { margin: 7px 0; }
+.embedded-comparison .acquisition-row { padding: 10px; }
+.embedded-comparison .acquisition-facts { grid-template-columns: repeat(auto-fit, minmax(65px, 1fr)); gap: 5px; }
+.embedded-comparison .acquisition-facts dd { margin: 0; }
+.embedded-comparison .acquisition-title { flex-wrap: wrap; }
+.recipe-comparison { padding: 5px 12px 8px; border: 1px solid var(--line); border-radius: 9px; }
+.video-player .work-rows img { border-radius: 5px; flex-shrink: 0; }
+
+@media (max-width: 930px) {
+  .catalog-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .intent-hero { grid-template-columns: minmax(0, 1fr) minmax(130px, .33fr); }
+}
+@media (max-width: 715px) {
+  .intent-hero { grid-template-columns: minmax(0, 1fr); }
+  .intent-photo { display: none; }
+  .intent-content h2 { max-width: 16ch; }
+}
+@media (max-width: 490px) {
+  .catalog-grid { grid-template-columns: minmax(0, 1fr); gap: 11px; }
+  .ingredient-tiles { grid-template-columns: minmax(0, 1fr); }
+  .intent-input { grid-template-columns: minmax(0, 1fr) 46px; }
+  .intent-input .sunny { grid-column: 1 / -1; }
+  .canonical-intro { grid-template-columns: minmax(0, 1fr); }
+  .canonical-intro .food-visual { aspect-ratio: 2; }
+  .food-skeleton { min-height: 184px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .food-skeleton { animation: none; }
+}

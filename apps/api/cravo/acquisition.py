@@ -168,17 +168,22 @@ def basket(needs, quotes, vendors):
     )
 
 
-def compare(db, user_id, profile, recipe, body, balance):
+def compare(db, user_id, profile, recipe, body, balance, *, current_context=None):
     day = today()
     instant = now()
     location = settings(db, user_id)
     pantry = available_pantry(db, user_id, day)
     prices = regional_prices(db, profile["city"], day)
     meal = recipe_view(recipe, prices, day)
-    recent = db.scalar(
-        select(CheckIn).where(CheckIn.user_id == user_id).order_by(CheckIn.id.desc()).limit(1)
-    )
-    session = recent.context if recent and aware(recent.created_at).astimezone(IST).date() == day else {}
+    if current_context is None:
+        recent = db.scalar(
+            select(CheckIn).where(CheckIn.user_id == user_id).order_by(CheckIn.id.desc()).limit(1)
+        )
+        session = (
+            recent.context if recent and aware(recent.created_at).astimezone(IST).date() == day else {}
+        )
+    else:
+        session = current_context
     time_limit = body.minutes or session.get("minutes") or profile["minutes"]
     request_cap = body.cap if body.cap is not None else session.get("cap")
     limits = [

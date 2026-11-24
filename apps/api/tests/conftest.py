@@ -13,8 +13,10 @@ os.environ["DATABASE_URL"] = os.environ.get(
     "CRAVO_TEST_DATABASE_URL", f"sqlite:///{Path(scratch.name) / 'tests.db'}"
 )
 os.environ["CRAVO_ENV"] = "test"
-os.environ["GEMINI_API_KEY"] = ""
+for key in ("GEMINI_API_KEY", "YOUTUBE_API_KEY", "REWALTO_API_KEY"):
+    os.environ[key] = ""
 
+from cravo import discovery  # noqa: E402
 from cravo.config import SessionLocal, engine, today  # noqa: E402
 from cravo.main import app, windows  # noqa: E402
 from cravo.seed import seed_catalog  # noqa: E402
@@ -34,5 +36,7 @@ def schema():
 @pytest.fixture
 def client():
     windows.clear()
+    discovery.cache.clear()
+    discovery.quotas.clear()
     with TestClient(app) as client:
         yield client

@@ -12,13 +12,14 @@ type IngredientNeed = IngredientChoice & { required: number; pantry: number; mis
   date: string | null; pack_grams?: number; packs?: number; leftover?: number; purchase?: number; paise_per_kg: number | null;
   url?: string | null };
 type Option = {
-  name: string; source: string; confidence: "pantry" | "estimate" | "observation"; checkout: number | null;
+  name: string; channel: Channel | "home" | "mixed"; source: string; confidence: "pantry" | "estimate" | "observation"; checkout: number | null;
   per_serving: number | null; minutes: number | null; feasible: boolean; acquisition?: number | null;
   prep: number; effort: string; fees?: number | null; remaining: number | null; recommended?: boolean; explanation?: string;
   reasons: string[]; rows: IngredientNeed[]; url?: string | null; menu_price?: number; observed_at?: string;
 };
-type Comparison = {
+export type Comparison = {
   recipe: string; servings: number; cap: number | null; minutes: number; ingredients: IngredientNeed[];
+  request_context?: Record<string, unknown>; preference?: string;
   options: Option[]; unavailable: { name: string; url: string; reason: string }[];
   location: { city: string; area: string; pincode: string };
   local_ranges: { name: string; min: number; max: number; sources: number; freshest: string }[];
@@ -98,13 +99,13 @@ function QuoteForm({ meals, ingredients, recipe, onSaved }: {
   </div>;
 }
 
-function CompareResult({ result }: { result:Comparison }) {
+export function CompareResult({ result, compact = false }: { result:Comparison; compact?:boolean }) {
   const best = result.options.find(option => option.recommended);
   const alternative = best ? result.options.filter(option => option !== best && option.feasible && option.checkout !== null &&
     best.checkout !== null && option.checkout > best.checkout).sort((a,b) => a.checkout! - b.checkout!)[0] : undefined;
   return <section className="comparison-results" aria-label="Comparison results">
     <div className="comparison-verdict">
-      <div><h2>{result.recipe}</h2><p>{result.servings} {result.servings === 1 ? "serving" : "servings"} · {result.minutes} min limit
+      <div>{compact ? <strong>{result.recipe}</strong> : <h2>{result.recipe}</h2>}<p>{result.servings} {result.servings === 1 ? "serving" : "servings"} · {result.minutes} min limit
         {result.cap !== null ? " · " + cash(result.cap) + " available" : ""}</p></div>
       <div><strong>{best ? best.name : "No option meets all your limits yet"}</strong>
         <p>{best?.explanation ?? "Review missing prices, equipment, time or your available budget below."}</p>
@@ -146,7 +147,7 @@ function CompareResult({ result }: { result:Comparison }) {
   </section>;
 }
 
-function OnlinePacks({ pincode }: {pincode:string}) {
+export function OnlinePacks({ pincode, query = "" }: {pincode:string;query?:string}) {
   const [packs,setPacks]=useState<{id:string;title:string;vendor:string;pack:string;price:number|null;paise_per_kg:number|null;
     available:boolean|null;fresh:boolean;observed_at:string;url:string|null;source:string}[]>();
   return <details className="surface online-packs">
@@ -154,7 +155,7 @@ function OnlinePacks({ pincode }: {pincode:string}) {
     <p className="muted">Rewalto observations show shelf prices, stock signals and dates. Record an all-in quote before using a listing in your comparison.</p>
     {!pincode ? <Link className="text-button" href="/settings">Set a pincode <ArrowUpRight size={15} /></Link> :
       <AsyncForm action={async form => setPacks(await api("food/packs?" + new URLSearchParams({q:String(form.get("q")).trim()})))}>
-        {busy => <><label>Product or ingredient for {pincode}<input name="q" required maxLength={80} placeholder="Basmati rice" /></label>
+        {busy => <><label>Product or ingredient for {pincode}<input name="q" required maxLength={80} placeholder="Basmati rice" defaultValue={query} /></label>
         <button className="button primary" disabled={busy}><ShoppingBasket size={16} />{busy?"Searching…":"Search pack prices"}</button></>}</AsyncForm>}
     {packs && (packs.length ? <ul className="work-rows">{packs.map((offer,index) => <li key={offer.id+index}>
       <span><strong>{offer.title}</strong><small>{offer.vendor} · {offer.pack || "Unknown size"} · {offer.source} · {dateLabel(offer.observed_at)}

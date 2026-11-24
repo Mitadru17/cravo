@@ -1,5 +1,7 @@
 # Cravo architecture and data
 
+The [Phase 4 implementation notes](phase4.md) describe unified discovery, request orchestration and provider safeguards.
+
 The Phase 2 synopsis and slides describe an intended system and evaluation plan. The workspace contained both originals and the deck-authoring helper. A separate Phase 1 deck, college template and application repository were absent. The Phase 2 materials supplied the feasibility rules, categories, ledger arithmetic and evaluation cases. The application uses local Argon2id credentials because the workspace had no project-specific hosted identity configuration.
 
 ## Application boundaries

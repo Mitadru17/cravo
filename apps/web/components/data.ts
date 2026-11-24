@@ -1,3 +1,5 @@
+import type { Comparison } from "./comparison";
+
 export const cities = ["Bengaluru", "Chennai", "Delhi", "Hyderabad", "Mumbai", "Pune"] as const;
 export const diets = { omnivore: "No preference", eggetarian: "Eggetarian", vegetarian: "Vegetarian", vegan: "Vegan" };
 export const tools = { kettle: "Electric kettle", stove: "Stovetop", microwave: "Microwave", thermometer: "Food thermometer" };
@@ -23,10 +25,12 @@ export type Expense = {
   id: number; budget_id: number; day: string; label: string; amount: number; category: Category;
 };
 export type Meal = {
+  openMedia?: boolean; openCooking?: boolean; saved?: boolean; comparison?: Comparison;
   id: string; name: string; description: string; diet: Exclude<Diet, "omnivore">; minutes: number;
   equipment: Tool[]; instructions: string[]; tags: string[]; image: string | null; serving_grams: number;
   ingredients: { id: string; name: string; grams: number; allergens: string[]; known: boolean;
-    cost: number | null; source: string | null; observed_on: string | null }[];
+    cost: number | null; source: string | null; observed_on: string | null; image?: string | null; pantry?: number;
+    nutrients?: Nutrients; nutrition_url?: string }[];
   nutrition: Nutrients; cost: number | null; pricing: "missing" | "stale" | "estimated";
   allergens: string[]; category?: "Super-budget" | "Balanced" | "Quick"; reason?: string;
   projected_balance?: number | null; substitution?: { id: string; name: string; cost: number } | null;

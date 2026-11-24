@@ -299,6 +299,8 @@ def test_intent_and_fallback(client, monkeypatch):
 def test_configured_provider_validates_output_and_falls_back(client, monkeypatch):
     account(client)
     monkeypatch.setenv("GEMINI_API_KEY", "test-fixture-key")
+    monkeypatch.setenv("GEMINI_FREE_TIER_CONFIRMED", "1")
+    monkeypatch.setenv("GEMINI_MODEL", "gemini-2.5-flash-lite")
 
     def timeout(*_args, **_kwargs):
         raise httpx.ReadTimeout("fixture")

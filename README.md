@@ -32,18 +32,18 @@ Copy `.env.example` to `.env` at the project root to configure the API. Local SQ
 | `CRAVO_ENV` | Defaults to development. Production requires PostgreSQL and HTTPS allowed origins, secures cookies and disables local demo sign-ups. |
 | `CRAVO_ORIGINS` | Comma-separated browser origins. Defaults to localhost and 127.0.0.1 on port 3000. |
 | `GEMINI_API_KEY` | Optional API-only credential. Demo accounts use templates. |
-| `GEMINI_MODEL` | Optional model override. Defaults to `gemini-3.6-flash`. |
+| `GEMINI_MODEL` | Optional model override. Defaults to the free-only Gemma 4 endpoint on the Gemini Developer API. |
 | `CRAVO_API_URL` | Next.js server environment at build time. Defaults to `http://127.0.0.1:8000`. Export it in the web environment or put it in `apps/web/.env.local`. |
 
 For multi-host deployment, configure the web origin in `CRAVO_ORIGINS`, build Next.js with the FastAPI service URL, migrate the target database and run the web app behind HTTPS. The browser uses the web origin for all API calls.
 
 ## Demonstrate the project
 
-1. Open **Try the demo** and choose Meera. Her sample profile uses a kettle and avoids peanuts.
-2. Start a check-in with 10 minutes and a ₹50 cap. Open a match to inspect ingredients, portion, equipment, dated cost inputs, nutrition and projected balance.
-3. Confirm a meal log. Use **Also record actual spending** only when recording a real or explicitly simulated transaction.
-4. Open **Food budget**, **History** and **Settings** to show the updated ledger, nutrition and profile. The demo label identifies its sample transactions.
-5. For the ₹3,000 acceptance case, register a fresh account, create a ₹3,000 budget and record ₹250. The balance is ₹2,750. Opening an estimated meal does not create an expense.
+1. Open **Try the demo** and choose Aarav. On **Today**, enter “I have ₹120 and 20 minutes. Suggest something tasty.”
+2. Try “Banana kettle oats under ₹100.” Expand the comparison to see the pantry checkout, ingredient value and sample canteen quote.
+3. In **Discover**, search “Pad Thai” and save the result. Open an ingredient card for its pantry quantity, source nutrition and dated price.
+4. Confirm a meal log when you eat. Use **Also record actual spending** to record a real or explicitly simulated transaction.
+5. Open **Food budget**, **History** and **Profile** to review the account. The demo label identifies sample transactions.
 
 ## Verify
 
@@ -60,8 +60,8 @@ Playwright starts both services on isolated ports and seeds a temporary database
 - [Original Phase 2 synopsis](Cravo_Phase_2_Mini_Project_Synopsis.pdf)
 - [Original Phase 2 evaluation deck](Cravo_Phase_2_Mini_Project_Evaluation.pptx)
 
-## Phase 3
+## Phase 4
 
-Open **Compare** to evaluate pantry cooking, groceries and recorded prepared meals. **Kitchen** holds pantry quantities, the weekly plan and reminders. **Explore** includes live educational TheMealDB discovery, saved recipes and cooking mode. The floating **Ask Cravo** companion works with text, optional browser speech and reviewed actions.
+**Today** matches a natural request with the account’s budget, pantry, diet and equipment. **Discover** combines recipes, saved dishes and ingredient lookup. **Plan** holds the weekly schedule and shopping list. **Ask Cravo** opens saved recipes, budget, ingredient details, cooking mode and videos, with review screens for expense and reminder drafts.
 
-See [Phase 3 handoff](docs/phase3.md) for the demo, provider permissions, setup, known limits and verification.
+See the [Phase 4 implementation and verification notes](docs/phase4.md) and the [Phase 3 handoff](docs/phase3.md).

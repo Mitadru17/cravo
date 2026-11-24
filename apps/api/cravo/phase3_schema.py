@@ -5,7 +5,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from pydantic import AnyHttpUrl, Field, StringConstraints, field_validator, model_validator
 
 from .models import now
-from .schemas import Diet, Input, MealCap, Minutes, Money
+from .schemas import CheckInInput, Diet, Input, MealCap, Minutes, Money
 
 Text = Annotated[str, StringConstraints(strip_whitespace=True, max_length=80)]
 RequiredText = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=80)]
@@ -81,6 +81,7 @@ class ShopQuoteInput(Input):
 
 
 class CompareInput(Input):
+    context: CheckInInput | None = None
     recipe_id: Slug
     servings: Servings = 1
     cap: MealCap | None = None
@@ -92,7 +93,7 @@ class CompareInput(Input):
 class ReminderInput(Input):
     label: RequiredText
     time: Clock
-    category: Literal["meal", "budget", "hydration", "planning"] = "meal"
+    category: Literal["meal", "budget", "hydration", "planning", "weekly-budget"] = "meal"
     enabled: bool = True
 
 

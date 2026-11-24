@@ -187,7 +187,9 @@ def test_rewalto_pack_validation_and_error_fallback(client, monkeypatch):
         "get",
         lambda *_, **__: httpx.Response(
             200,
-            json={"data": [reading, {**reading, "latest": {**reading["latest"], "pincode": "560002"}}]},
+            json={"free": {"remaining": 1000}, "paid": {"available": 0, "held": 0}, "unlimited": False}
+            if _[0].endswith("/balance")
+            else {"data": [reading, {**reading, "latest": {**reading["latest"], "pincode": "560002"}}]},
             request=httpx.Request("GET", "https://api.rewalto.com/"),
         ),
     )

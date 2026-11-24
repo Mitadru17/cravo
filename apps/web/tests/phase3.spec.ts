@@ -8,7 +8,7 @@ test("compare pantry and prepared-meal costs without recording a transaction", a
   await page.goto("/demo");
   await page.getByRole("button", { name: "Open demo" }).click();
   await expect(page.getByRole("heading", { name: "Hi, Aarav." })).toBeVisible();
-  await page.getByRole("link", { name: "Compare cooking and ordering" }).click();
+  await page.goto("/compare");
   await page.getByRole("combobox", { name: "Dish" }).selectOption("banana-kettle-oats");
   await page.getByRole("button", { name: "Continue to limits" }).click();
   await page.getByLabel("Maximum checkout").fill("100");
@@ -37,7 +37,7 @@ test("mobile recipe tools, pantry and notification settings", async ({ page }) =
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/demo");
   await page.getByRole("button", { name: "Open demo" }).click();
-  await page.getByRole("navigation", { name: "Mobile navigation" }).getByRole("link", { name: "Explore" }).click();
+  await page.getByRole("navigation", { name: "Mobile navigation" }).getByRole("link", { name: "Discover" }).click();
   await page.getByRole("searchbox").fill("masoor dal and rice");
   await page.getByRole("button", { name: "View Masoor dal and rice" }).click();
   const recipe = page.getByRole("dialog", { name: "Masoor dal and rice" });

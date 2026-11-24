@@ -1,10 +1,11 @@
 from datetime import date, timedelta
+from types import SimpleNamespace
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, HTTPException, Query
 from sqlalchemy import delete, select
 
-from . import acquisition, discovery, grocery_provider, ledger, planning
+from . import acquisition, catalogue, discovery, grocery_provider, ledger, planning
 from .auth import DB, Account
 from .config import today
 from .models import (
@@ -154,7 +155,17 @@ def remove_quote(quote_id: int, db: DB, user: Account):
 def compare_food(body: CompareInput, db: DB, user: Account):
     profile = require_profile(db, user.id)
     balance = ledger.summarize(db, ledger.period_for(db, user.id, today()))
-    return acquisition.compare(db, user.id, profile, recipe_or_404(db, body.recipe_id), body, balance)
+    if body.context:
+        profile = {**profile, "exclusions": profile["exclusions"] + body.context.avoid}
+    return acquisition.compare(
+        db,
+        user.id,
+        profile,
+        recipe_or_404(db, body.recipe_id),
+        body,
+        balance,
+        current_context=body.context.model_dump() if body.context else None,
+    )
 
 
 @router.get("/packs")
@@ -182,6 +193,10 @@ def discovered_recipe(identifier: str, db: DB, user: Account):
 
 @router.get("/videos/{recipe_id}")
 def recipe_videos(recipe_id: str, db: DB, user: Account, language: Literal["en", "hi"] = "en"):
+    if recipe_id.startswith(("mealdb--", "personal--", "wikibooks--")):
+        item = catalogue.detail(recipe_id, db, user)
+        recipe = SimpleNamespace(id=recipe_id, name=item["name"], equipment=None)
+        return discovery.videos(recipe, language, item["video"])
     return discovery.videos(recipe_or_404(db, recipe_id), language)
 
 
@@ -197,11 +212,10 @@ def saved(db: DB, user: Account):
 
 @router.put("/saved/{key}")
 def save_recipe(key: str, db: DB, user: Account):
-    name = (
-        discovery.external_recipe(key[8:])["name"]
-        if key.startswith("mealdb--")
-        else recipe_or_404(db, key).name
-    )
+    existing = db.get(SavedRecipe, (user.id, key))
+    if existing:
+        return {"key": existing.key, "name": existing.name}
+    name = catalogue.detail(key, db, user)["name"]
     ledger.lock_account(db, user.id)
     db.merge(SavedRecipe(user_id=user.id, key=key, name=name))
     db.commit()

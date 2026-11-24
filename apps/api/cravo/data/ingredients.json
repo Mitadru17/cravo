@@ -666,5 +666,21 @@
     "sample_inr_per_kg": 110,
     "allergens": [],
     "allergens_known": true
+  },
+  {
+    "id": "paneer",
+    "name": "Paneer",
+    "fdc_id": 2705740,
+    "fdc_description": "Cheese, paneer (USDA FNDDS)",
+    "nutrients": {
+      "fibre": 0.0,
+      "fat": 15.5,
+      "carbs": 22.5,
+      "calories": 299.0,
+      "protein": 15.9
+    },
+    "sample_inr_per_kg": 380,
+    "allergens": ["dairy"],
+    "allergens_known": true
   }
 ]

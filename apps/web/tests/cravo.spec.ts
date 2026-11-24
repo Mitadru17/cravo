@@ -19,7 +19,7 @@ test("register, set constraints, log and update meal preferences", async ({ page
 
   await expect(page.getByRole("heading", { name: "Hi, Meera." })).toBeVisible();
   await expect(page.locator(".today-balance")).toHaveText("₹3,000");
-  await page.getByRole("link", { name: "Start check-in" }).click();
+  await page.getByRole("link", { name: "Detailed check-in" }).click();
   await page.getByLabel("Meal cap").fill("50");
   const answer = page.waitForResponse(response => response.url().endsWith("/api/checkins") && response.ok());
   await page.getByRole("button", { name: "Find my meals" }).click();
@@ -52,10 +52,10 @@ test("register, set constraints, log and update meal preferences", async ({ page
   const nav = page.getByRole("navigation", { name: "Main navigation" });
   await nav.getByRole("link", { name: "Food budget" }).click();
   await expect(page.locator(".finance-total > strong")).toHaveText("₹2,750");
-  await nav.getByRole("link", { name: "History" }).click();
+  await page.getByRole("link", { name: "Meal history" }).click();
   await expect(page.getByRole("heading", { name: "Nutrition from logged meals" })).toBeVisible();
   await expect(page.getByText(recommendations[0].name, { exact: true }).first()).toBeVisible();
-  await nav.getByRole("link", { name: "Settings" }).click();
+  await page.locator(".sidebar-account").click();
   await page.getByRole("combobox", { name: "Diet", exact: true }).selectOption("vegan");
   await page.getByRole("button", { name: "Save preferences" }).click();
   await expect(page.getByRole("status").filter({ hasText: "Preferences updated." })).toBeVisible();
@@ -82,10 +82,9 @@ test("mobile navigation, recipe search and demo transactions", async ({ page }) 
   await expect(page.getByRole("heading", { name: "Hi, Meera." })).toBeVisible();
   const mobile = page.getByRole("navigation", { name: "Mobile navigation" });
   await expect(mobile).toBeVisible();
-  await mobile.getByRole("link", { name: "Explore" }).click();
+  await mobile.getByRole("link", { name: "Discover" }).click();
   await page.getByRole("searchbox").fill("banana kettle");
   await expect(page.getByRole("button", { name: "View Banana kettle oats" })).toBeVisible();
-  await expect(page.getByText("1 recipe · City cost estimates")).toBeVisible();
   await page.getByRole("button", { name: "View Banana kettle oats" }).click();
   await expect(page.getByRole("dialog")).toBeVisible();
   await page.getByRole("button", { name: "Close dialog" }).click();
@@ -109,12 +108,12 @@ test("form errors, unavailable requests and natural-language fallback", async ({
   await expect(page.getByRole("alert").filter({ hasText: "Check your email" })).toHaveText("Check your email and password.");
   await page.goto("/demo");
   await page.getByRole("button", { name: "Open demo" }).click();
-  await page.getByRole("navigation", { name: "Main navigation" }).getByRole("link", { name: "Ask Cravo" }).click();
+  await page.getByRole("button", { name: "Open Cravo companion" }).click();
   await page.getByRole("button", { name: "High-protein dinner under ₹80" }).click();
   await page.getByRole("button", { name: "Send request" }).click();
   await expect(page.locator(".reply")).toContainText("meals that fit");
   await expect(page.locator(".conversation .meal-row").first()).toBeVisible();
-  await page.getByLabel("Ask Cravo").fill("hello");
+  await page.getByRole("textbox", { name: "Ask Cravo" }).fill("hello");
   await page.getByRole("button", { name: "Send request" }).click();
   await expect(page.locator(".reply").last()).toContainText("What should I prioritize?");
 });

@@ -1,10 +1,11 @@
 "use client";
 
-import { ArrowRight, Bell, CalendarDays, Check, Clock3, PackageOpen, Plus, ShoppingBasket } from "lucide-react";
+import { ArrowLeft, ArrowRight, Bell, CalendarDays, Check, Clock3, PackageOpen, Plus, ShoppingBasket } from "lucide-react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Alert, AsyncForm, Blank } from "./common";
+import { StepLine } from "./comparison";
 import { api, dateLabel, indiaToday, type Meal } from "./data";
 import { navPaths, type Context, type IngredientChoice, type Notice, type Pantry, type Reminder } from "./phase3-data";
 
@@ -139,20 +140,11 @@ export function PlanPage() {
     <section className="surface">
       <div className="section-heading"><h2>Add to your week</h2><label><span className="sr-only">Week begins on</span><input type="date"
         value={start} aria-label="Week begins on" onChange={event=>{if(event.target.value)setStart(event.target.value);}} /></label></div>
-      <AsyncForm key={start} action={async form => {
-        const day = String(form.get("day"));
-        await api("food/plan/"+day+"/"+form.get("slot"),"PUT", {
-          recipe_id:form.get("meal"),servings:Number(form.get("servings")),
-        });setMessage("Meal saved to your plan.");setRevision(value=>value+1);
-      }}>{busy => <>
-        <div className="fields kitchen-fields"><label>Recipe<select name="meal" defaultValue={query.get("recipe") ?? ""} required>
-          <option value="">Choose a meal</option>{meals.map(meal=><option key={meal.id} value={meal.id}>{meal.name}</option>)}</select></label>
-          <label>Day<input name="day" type="date" min={start} max={DatePlus(start,6)} defaultValue={start} required /></label>
-          <label>Meal<select name="slot"><option value="breakfast">Breakfast</option><option value="lunch">Lunch</option><option value="dinner">Dinner</option></select></label>
-          <label>Servings<input name="servings" type="number" required min={1} max={10} defaultValue={1} /></label></div>
-        <button className="button primary" disabled={busy || !meals.length}>Save planned meal</button>
-        {message && <p role="status">{message}</p>}
-      </>}</AsyncForm>
+      <PlanEditor key={start + ":" + (query.get("recipe") ?? "")} start={start} recipes={meals}
+        initial={query.get("recipe") ?? ""} onSaved={() => {
+          setMessage("Meal saved to your plan."); setRevision(value => value + 1);
+        }} />
+      {message && <p role="status">{message}</p>}
     </section>
     {error ? <><Alert>{error}</Alert><button className="button secondary" onClick={()=>setRevision(value=>value+1)}>Try again</button></> :
       !plan ? <p role="status">Loading meal plan…</p> : <div className="analytics-grid">
@@ -171,8 +163,45 @@ export function PlanPage() {
   </div>;
 }
 
+function PlanEditor({ start, recipes, initial, onSaved }: {
+  start: string; recipes: Meal[]; initial: string; onSaved: () => void;
+}) {
+  const [recipe, setRecipe] = useState(initial);
+  const [draft, setDraft] = useState({ day: start, slot: "dinner", servings: "1" });
+  const [step, setStep] = useState(0);
+  const dayInput = useRef<HTMLInputElement>(null);
+  useEffect(() => { if (step === 1) dayInput.current?.focus(); }, [step]);
+  return <><StepLine titles={["Choose a dish", "Schedule it"]} step={step} />
+    {step === 0 ? <AsyncForm key="dish" action={async () => setStep(1)}>{() => <>
+      <label>Recipe<select value={recipe} name="meal" onChange={event => setRecipe(event.target.value)} required>
+        <option value="">Choose a meal</option>{recipes.map(meal => <option key={meal.id} value={meal.id}>{meal.name}</option>)}
+      </select></label>
+      <button className="button primary" disabled={!recipes.length}>Continue to schedule <ArrowRight size={17} /></button>
+    </>}</AsyncForm> : <AsyncForm key="schedule" action={async () => {
+      await api("food/plan/" + draft.day + "/" + draft.slot, "PUT", { recipe_id: recipe, servings: Number(draft.servings) });
+      setStep(0); onSaved();
+    }}>{busy => <>
+      <p><strong>{recipes.find(meal => meal.id === recipe)?.name}</strong></p>
+      <div className="fields kitchen-fields">
+        <label>Day<input ref={dayInput} name="day" type="date" min={start} max={DatePlus(start, 6)} value={draft.day} required
+          onChange={event => setDraft({ ...draft, day: event.target.value })} /></label>
+        <label>Meal<select name="slot" value={draft.slot} onChange={event => setDraft({ ...draft, slot: event.target.value })}>
+          <option value="breakfast">Breakfast</option><option value="lunch">Lunch</option><option value="dinner">Dinner</option>
+        </select></label>
+        <label>Servings<input name="servings" type="number" required min={1} max={10} value={draft.servings}
+          onChange={event => setDraft({ ...draft, servings: event.target.value })} /></label>
+      </div>
+      <div className="form-actions">
+        <button className="button secondary" type="button" disabled={busy} onClick={() => setStep(0)}><ArrowLeft size={17} /> Back</button>
+        <button className="button primary" disabled={busy}>{busy ? "Saving…" : "Save planned meal"}</button>
+      </div>
+    </>}</AsyncForm>}
+  </>;
+}
+
 function ReminderEditor({ item, onSaved }: {item?:Reminder;onSaved:()=>void}) {
   const query = useSearchParams();
+  const [category, setCategory] = useState(item?.category ?? "meal");
   return <AsyncForm action={async form => {
     await api(item ? "food/reminders/"+item.id : "food/reminders",item ? "PUT" : "POST",{
       label:form.get("label"),time:form.get("time"),category:form.get("category"),enabled:form.has("enabled"),
@@ -181,11 +210,11 @@ function ReminderEditor({ item, onSaved }: {item?:Reminder;onSaved:()=>void}) {
     <div className="fields kitchen-fields">
       <label>Reminder name<input name="label" maxLength={80} defaultValue={item?.label ?? ""} placeholder="Make dinner" required /></label>
       <label>Local time<input name="time" type="time" defaultValue={item?.time ?? query.get("time") ?? "19:00"} required /></label>
-      <label>Category<select name="category" defaultValue={item?.category ?? "meal"}>
-        <option value="meal">Meal</option><option value="budget">Budget review</option><option value="hydration">Hydration</option><option value="planning">Plan meals</option>
+      <label>Category<select name="category" value={category} onChange={event=>setCategory(event.target.value)}>
+        <option value="meal">Meal</option><option value="budget">Budget review</option><option value="hydration">Hydration</option><option value="planning">Plan meals</option><option value="weekly-budget">Weekly spending summary</option>
       </select></label>
     </div>
-    <label className="toggle-row"><input name="enabled" type="checkbox" defaultChecked={item?.enabled ?? true} /> Repeat each day</label>
+    <label className="toggle-row"><input name="enabled" type="checkbox" defaultChecked={item?.enabled ?? true} /> {category === "weekly-budget" ? "Repeat on Sundays" : "Repeat each day"}</label>
     <button className="button primary" disabled={busy}><Bell size={16} />{busy ? "Saving…" : item ? "Save reminder changes" : "Confirm reminder"}</button>
   </>}</AsyncForm>;
 }
@@ -226,7 +255,7 @@ export function ReminderPage() {
       <p className="muted">Browser alerts work while a signed-in Cravo tab is open.</p>
       {!items.length ? <Blank title="No daily reminders yet" />:
         <ul className="work-rows">{items.map(item=><li key={item.id}><Clock3 size={17} /><span><strong>{item.label}</strong>
-          <small>{item.time} · {item.enabled?"Daily":"Paused"}{item.snooze_until && new Date(item.snooze_until) > new Date() && " · Snoozed"}</small></span>
+          <small>{item.time} · {item.enabled ? item.category === "weekly-budget" ? "Sundays" : "Daily" : "Paused"}{item.snooze_until && new Date(item.snooze_until) > new Date() && " · Snoozed"}</small></span>
           <button className="text-button" onClick={()=>setEdit(item)} aria-label={"Edit "+item.label}>Edit</button>
           <AsyncForm action={async()=>{await api("food/reminders/"+item.id+"/snooze","POST");setRevision(value=>value+1);setMessage("Snoozed for 30 minutes.");}}>
             {busy=><button className="text-button" disabled={busy || !item.enabled}>Snooze</button>}</AsyncForm>

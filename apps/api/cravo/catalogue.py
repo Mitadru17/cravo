@@ -1,0 +1,496 @@
+import re
+from datetime import datetime, timedelta
+from typing import Annotated, Literal
+from uuid import uuid4
+
+from fastapi import APIRouter, HTTPException, Query
+from pydantic import Field, StringConstraints
+from sqlalchemy import String, cast, func, or_, select
+from sqlalchemy.dialects.postgresql import insert as pg_insert
+from sqlalchemy.dialects.sqlite import insert as sqlite_insert
+
+from . import acquisition, discovery
+from .auth import DB, Account
+from .config import today
+from .models import Ingredient, PersonalRecipe, Recipe, RecipeIngredient, RecipeSource, SavedRecipe, now
+from .profile import profile_view
+from .recommend import DIET_ORDER, PRICE_LIFETIME, normalize, recipe_view, regional_prices
+from .schemas import Diet, Input, Minutes, Tool
+
+router = APIRouter(prefix="/food/catalogue")
+PHOTO_IDS = frozenset(
+    "oats banana salt rice lentils egg tofu chicken-breast apple tomato carrot cucumber spinach onion peas paneer".split()
+)
+ALIASES = {"dal": "lentils", "curd": "yogurt", "aubergine": "eggplant", "scallions": "spring onion"}
+EXTERNAL_TTL = timedelta(days=1)
+Title = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=160)]
+Line = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=500)]
+
+
+class PersonalInput(Input):
+    name: Title
+    description: Annotated[str, StringConstraints(strip_whitespace=True, max_length=400)] = ""
+    minutes: Minutes | None = None
+    servings: int = Field(ge=1, le=20)
+    ingredients: list[Title] = Field(min_length=1, max_length=25)
+    instructions: list[Line] = Field(min_length=1, max_length=20)
+
+
+def image_for(part_id):
+    return f"/ingredients/{part_id}.webp" if part_id in PHOTO_IDS else None
+
+
+def base_recipe(key, name, status, saved):
+    return dict(
+        id=key,
+        name=name,
+        status=status,
+        saved=key in saved,
+        diet=None,
+        minutes=None,
+        prep_minutes=None,
+        cook_minutes=None,
+        equipment=[],
+        instructions=[],
+        ingredients=[],
+        tags=[],
+        allergens=[],
+        allergens_verified=False,
+        nutrition=None,
+        cost=None,
+        pricing="missing",
+        serving_grams=None,
+        servings=None,
+        description="",
+        image=None,
+        image_source=None,
+        cuisine=None,
+        category=None,
+        aliases=[],
+        source_ids={},
+        source=None,
+        source_url=None,
+        observed_at=None,
+        stale=False,
+        video=None,
+    )
+
+
+def local_view(row, prices, pantry, saved, day):
+    data = recipe_view(row, prices, day)
+    for part, component in zip(data["ingredients"], row.ingredients):
+        ingredient = component.ingredient
+        part.update(
+            measure=None,
+            image=image_for(part["id"]),
+            pantry=pantry.get(part["id"], 0),
+            nutrients=ingredient.nutrients,
+            nutrition_url=f"https://fdc.nal.usda.gov/food-details/{ingredient.fdc_id}/nutrients",
+        )
+    return {
+        **base_recipe(row.id, row.name, "catalogued", saved),
+        **data,
+        "source": "Cravo kitchen",
+        "cuisine": next((tag.split(":", 1)[1] for tag in row.tags if tag.startswith("cuisine:")), None),
+        "source_ids": {"cravo": row.id},
+        "allergens_verified": all(part["known"] for part in data["ingredients"]),
+        "image_source": "Cravo recipe illustration" if data["image"] else None,
+    }
+
+
+def source_view(row, saved, ingredient_map):
+    source = row.payload
+    data = base_recipe(row.key, row.title, "source", saved)
+    data.update(
+        source=source["source"],
+        source_ids={source.get("provider", "themealdb"): source["id"]},
+        source_url=source["url"],
+        cuisine=source["cuisine"] or None,
+        category=source["category"] or None,
+        image=source["image"],
+        image_source=source["source"] if source["image"] else None,
+        video=source["video"],
+        instructions=[line.strip() for line in source["instructions"].splitlines() if line.strip()],
+        observed_at=acquisition.aware(row.fetched_at),
+        stale=now() - acquisition.aware(row.fetched_at) > EXTERNAL_TTL,
+    )
+    for part in source["ingredients"]:
+        ingredient = ingredient_map.get(normalize(part["name"]))
+        data["ingredients"].append(
+            {
+                **part,
+                "id": ingredient.id if ingredient else None,
+                "grams": None,
+                "image": image_for(ingredient.id) if ingredient else None,
+            }
+        )
+    return data
+
+
+def personal_view(row, saved):
+    data = base_recipe(row.key, row.title, "personal", saved)
+    data.update(
+        row.payload,
+        ingredients=[
+            dict(name=line, measure=None, id=None, grams=None, image=None)
+            for line in row.payload["ingredients"]
+        ],
+        source="Your kitchen",
+        source_ids={"personal": row.key},
+    )
+    return data
+
+
+def ingredient_lookup(db):
+    ingredients = db.scalars(select(Ingredient)).all()
+    names = {normalize(item.name): item for item in ingredients}
+    safe_aliases = {"apple", "banana", "carrot", "cucumber", "onion", "paneer", "spinach", "tomato"}
+    names.update({item.id: item for item in ingredients if item.id in safe_aliases})
+    return names
+
+
+def saved_keys(db, user_id):
+    return set(db.scalars(select(SavedRecipe.key).where(SavedRecipe.user_id == user_id)))
+
+
+def duplicate(candidate, existing):
+    names = normalize(candidate["name"])
+    ingredients = {normalize(part["name"]) for part in candidate["ingredients"]}
+    for previous in existing:
+        if names != normalize(previous["name"]) or candidate["id"] == previous["id"]:
+            continue
+        if any(
+            candidate[field] and previous[field] and candidate[field] != previous[field]
+            for field in ("cuisine", "equipment")
+        ):
+            continue
+        other = {normalize(part["name"]) for part in previous["ingredients"]}
+        if ingredients and other and len(ingredients & other) / len(ingredients | other) >= 0.8:
+            return True
+    return False
+
+
+def search_terms(q):
+    stripped = re.sub(
+        r"(?:₹|\brs\.?\s*|\bunder\s+|\bbelow\s+)\s*\d+(?:\.\d{1,2})?|\b\d+[- ]*min(?:ute)?s?\b",
+        " ",
+        q.casefold(),
+    )
+    skip = {
+        "something",
+        "a",
+        "and",
+        "for",
+        "with",
+        "under",
+        "meal",
+        "meals",
+        "recipe",
+        "recipes",
+        "high",
+        "protein",
+        "fibre",
+        "fiber",
+        "vegan",
+        "vegetarian",
+        "eggetarian",
+        "dinner",
+        "lunch",
+        "because",
+        "i",
+        "am",
+        "tired",
+        "quick",
+        "kettle",
+        "stove",
+        "microwave",
+    }
+    return [word for word in re.findall(r"[a-z]+", stripped) if word not in skip][:6]
+
+
+def contains(column, words):
+    return or_(*(func.lower(column).contains(word, autoescape=True) for word in words))
+
+
+def related_filter(words):
+    words = words + [ALIASES[word] for word in words if word in ALIASES]
+    ingredient = Recipe.ingredients.any(
+        RecipeIngredient.ingredient.has(contains(Ingredient.name, words))
+    )
+    return or_(
+        contains(Recipe.name, words),
+        contains(Recipe.description, words),
+        contains(cast(Recipe.tags, String), words),
+        ingredient,
+    )
+
+
+def source_key(row):
+    prefix = "wikibooks" if row.get("provider") == "wikibooks" else "mealdb"
+    return f"{prefix}--{row['id']}"
+
+
+def remember(db, rows):
+    if not rows:
+        return
+    insert = pg_insert if db.bind.dialect.name == "postgresql" else sqlite_insert
+    values = [
+        dict(
+            key=source_key(row),
+            title=row["name"],
+            fetched_at=datetime.fromisoformat(row["observed_at"]),
+            payload=row,
+        )
+        for row in {source_key(item): item for item in rows}.values()
+    ]
+    statement = insert(RecipeSource).values(values)
+    db.execute(
+        statement.on_conflict_do_update(
+            index_elements=[RecipeSource.key],
+            set_={
+                field: getattr(statement.excluded, field) for field in ("title", "fetched_at", "payload")
+            },
+        )
+    )
+    db.commit()
+
+
+def get_source(db, key):
+    row = db.get(RecipeSource, key)
+    if row and now() - acquisition.aware(row.fetched_at) <= EXTERNAL_TTL:
+        return row
+    try:
+        source, identifier = key.split("--", 1)
+        item = (
+            discovery.wiki_recipe(identifier)
+            if source == "wikibooks"
+            else discovery.external_recipe(identifier)
+        )
+    except HTTPException:
+        if row:
+            return row
+        raise
+    remember(db, [item])
+    return db.get(RecipeSource, key, populate_existing=True)
+
+
+def profile_context(db, user_id):
+    day = today()
+    profile = profile_view(db, user_id)
+    city = profile["city"] if profile else "Bengaluru"
+    return day, city, regional_prices(db, city, day), acquisition.available_pantry(db, user_id, day)
+
+
+@router.get("")
+def catalogue(
+    db: DB,
+    user: Account,
+    q: Annotated[str, Query(max_length=100)] = "",
+    scope: Literal["local", "external", "saved", "ingredients"] = "local",
+    diet: Diet | None = None,
+    equipment: Tool | None = None,
+    minutes: Minutes | None = None,
+    offset: Annotated[int, Query(ge=0, le=5000)] = 0,
+    limit: Annotated[int, Query(ge=1, le=24)] = 12,
+):
+    from .recommend import parse_request
+
+    words = search_terms(q)
+    day, city, prices, pantry = profile_context(db, user.id)
+    if scope == "ingredients":
+        statement = select(Ingredient).order_by(Ingredient.name, Ingredient.id)
+        if words:
+            statement = statement.where(contains(Ingredient.name, words))
+        rows = db.scalars(statement.offset(offset).limit(limit + 1)).all()
+        return dict(
+            items=[ingredient_view(item, prices, pantry, day, city) for item in rows[:limit]],
+            next_offset=offset + limit if len(rows) > limit else None,
+        )
+
+    saved = saved_keys(db, user.id)
+    try:
+        parsed, _ = parse_request(q)
+    except ValueError:
+        raise HTTPException(422, "Check the spending or time limit in your search.") from None
+    diet = diet or parsed.diet
+    minutes = minutes or parsed.minutes
+    equipment = equipment or next(
+        (tool for tool in ("kettle", "stove", "microwave") if tool in q.casefold()), None
+    )
+    if scope == "external":
+        if not words or diet or equipment or minutes or parsed.cap is not None:
+            return dict(items=[], next_offset=None, state="restricted" if words else "ready")
+        state = "ready"
+        rows = []
+        term = " ".join(words)
+        try:
+            rows = discovery.discover(term, "name")
+            if not rows and len(words) == 1:
+                rows = discovery.discover(term, "ingredient")
+        except HTTPException:
+            state = "unavailable"
+        if not rows:
+            try:
+                rows = discovery.wiki_discover(term)
+            except HTTPException:
+                state = "unavailable"
+        remember(db, rows)
+        statement = select(RecipeSource).where(contains(RecipeSource.title, words))
+        if rows:
+            statement = select(RecipeSource).where(
+                RecipeSource.key.in_([source_key(row) for row in rows])
+            )
+        candidates = db.scalars(
+            statement.order_by(RecipeSource.title, RecipeSource.key).offset(offset).limit(limit + 1)
+        ).all()
+        ingredients = ingredient_lookup(db) if candidates else {}
+        local = db.scalars(select(Recipe).where(related_filter(words)).limit(24)).all()
+        known = [local_view(row, prices, pantry, saved, day) for row in local]
+        items = []
+        for candidate in candidates[:limit]:
+            item = source_view(candidate, saved, ingredients)
+            if not duplicate(item, known + items):
+                items.append(item)
+        return dict(
+            items=items, next_offset=offset + limit if len(candidates) > limit else None, state=state
+        )
+
+    if scope == "saved":
+        statement = select(SavedRecipe).where(SavedRecipe.user_id == user.id)
+        if words:
+            statement = statement.where(contains(SavedRecipe.name, words))
+        rows = db.scalars(
+            statement.order_by(SavedRecipe.name, SavedRecipe.key).offset(offset).limit(limit + 1)
+        ).all()
+        ingredients = (
+            ingredient_lookup(db)
+            if any(row.key.startswith(("mealdb--", "wikibooks--")) for row in rows)
+            else {}
+        )
+        items = []
+        for row in rows[:limit]:
+            if (local := db.get(Recipe, row.key)) is not None:
+                items.append(local_view(local, prices, pantry, saved, day))
+            elif (source := db.get(RecipeSource, row.key)) is not None:
+                items.append(source_view(source, saved, ingredients))
+            elif (
+                personal := db.get(PersonalRecipe, row.key)
+            ) is not None and personal.user_id == user.id:
+                items.append(personal_view(personal, saved))
+            else:
+                items.append(base_recipe(row.key, row.name, "source", saved))
+        return dict(items=items, next_offset=offset + limit if len(rows) > limit else None)
+
+    statement = select(Recipe)
+    if words:
+        statement = statement.where(related_filter(words))
+    if diet:
+        statement = statement.where(
+            Recipe.diet.in_([value for value in DIET_ORDER if DIET_ORDER[value] <= DIET_ORDER[diet]])
+        )
+    if equipment:
+        statement = statement.where(Recipe.equipment.any(id=equipment))
+    if minutes:
+        statement = statement.where(Recipe.minutes <= minutes)
+    order = (Recipe.name, Recipe.id)
+    if words:
+        phrase = " ".join(words)
+        order = (
+            func.lower(Recipe.name).contains(phrase, autoescape=True).desc(),
+            contains(Recipe.name, words).desc(),
+            *order,
+        )
+    # shortcut: cap and nutrient ranking evaluate the curated subset locally, index published recipe estimates if it grows.
+    ranked = parsed.cap is not None or parsed.goal is not None
+    statement = statement.order_by(*order)
+    personal_rows = []
+    local_offset = offset
+    slots = limit + 1
+    if not (diet or equipment or minutes or ranked):
+        personal = select(PersonalRecipe).where(PersonalRecipe.user_id == user.id)
+        if words:
+            personal = personal.where(contains(PersonalRecipe.title, words))
+        count = db.scalar(select(func.count()).select_from(personal.subquery()))
+        if offset < count:
+            personal_rows = db.scalars(
+                personal.order_by(PersonalRecipe.title, PersonalRecipe.key).offset(offset).limit(slots)
+            ).all()
+        local_offset = max(0, offset - count)
+        slots -= len(personal_rows)
+    if not ranked:
+        statement = statement.offset(local_offset).limit(slots)
+    rows = db.scalars(statement).all() if slots else []
+    items = [personal_view(row, saved) for row in personal_rows]
+    items.extend(local_view(row, prices, pantry, saved, day) for row in rows)
+    if parsed.cap is not None:
+        items = [row for row in items if row["pricing"] == "estimated" and row["cost"] <= parsed.cap]
+    if parsed.goal:
+        nutrient = "protein" if parsed.goal == "high-protein" else "fibre"
+        items.sort(key=lambda item: -item["nutrition"][nutrient])
+    if ranked:
+        items = items[offset : offset + limit + 1]
+    return dict(items=items[:limit], next_offset=offset + limit if len(items) > limit else None)
+
+
+def ingredient_view(item, prices, pantry, day, city):
+    price = prices.get(item.id)
+    return dict(
+        id=item.id,
+        name=item.name,
+        image=image_for(item.id),
+        nutrients=item.nutrients,
+        nutrition_source=item.fdc_description,
+        nutrition_url=f"https://fdc.nal.usda.gov/food-details/{item.fdc_id}/nutrients",
+        allergens=item.allergens,
+        known=item.allergens_known,
+        pantry=pantry.get(item.id, 0),
+        price=dict(
+            paise_per_kg=price.paise_per_kg,
+            source=price.source,
+            observed_on=price.observed_on,
+            city=city,
+            stale=day - price.observed_on > timedelta(days=PRICE_LIFETIME),
+        )
+        if price
+        else None,
+    )
+
+
+@router.get("/ingredients/{key}")
+def ingredient(key: str, db: DB, user: Account):
+    row = db.get(Ingredient, key)
+    if not row:
+        raise HTTPException(404, "Ingredient not found.")
+    day, city, prices, pantry = profile_context(db, user.id)
+    recipes = db.scalars(
+        select(Recipe).where(Recipe.ingredients.any(ingredient_id=key)).order_by(Recipe.name).limit(8)
+    )
+    return {
+        **ingredient_view(row, prices, pantry, day, city),
+        "pincode": acquisition.settings(db, user.id)["pincode"],
+        "recipes": [dict(id=meal.id, name=meal.name) for meal in recipes],
+    }
+
+
+@router.get("/{key}")
+def detail(key: str, db: DB, user: Account):
+    saved = saved_keys(db, user.id)
+    if key.startswith(("mealdb--", "wikibooks--")):
+        return source_view(get_source(db, key), saved, ingredient_lookup(db))
+    if key.startswith("personal--"):
+        row = db.get(PersonalRecipe, key)
+        if row and row.user_id == user.id:
+            return personal_view(row, saved)
+    elif row := db.get(Recipe, key):
+        day, _, prices, pantry = profile_context(db, user.id)
+        return local_view(row, prices, pantry, saved, day)
+    raise HTTPException(404, "Recipe not found.")
+
+
+@router.post("", status_code=201)
+def create_personal(body: PersonalInput, db: DB, user: Account):
+    key = f"personal--{uuid4().hex}"
+    row = PersonalRecipe(key=key, user_id=user.id, title=body.name, payload=body.model_dump())
+    db.add_all([row, SavedRecipe(user_id=user.id, key=key, name=body.name)])
+    db.commit()
+    return personal_view(row, {key})
