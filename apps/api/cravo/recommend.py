@@ -8,7 +8,7 @@ import httpx
 from sqlalchemy import select
 
 from .config import today
-from .models import Feedback, MealLog, Price, Recipe
+from .models import Feedback, MealLog, PantryItem, Price, Recipe
 from .schemas import CheckInInput
 
 KEYS = ("calories", "protein", "carbs", "fat", "fibre")
@@ -69,6 +69,8 @@ SUBSTITUTIONS = {
     "cucumber-curd-rice": "carrot-curd-rice",
     "carrot-curd-rice": "cucumber-curd-rice",
     "banana-kettle-oats": "date-and-banana-oats",
+    "chicken-fried-rice": "vegetable-fried-rice",
+    "chicken-biryani": "vegetable-biryani",
 }
 
 
@@ -172,6 +174,11 @@ def screen(meal, context):
     if (
         any(part["id"] == "cooked-rice" for part in meal["ingredients"])
         and "cooked rice" not in context["pantry"]
+        and not all(
+            context.get("pantry_grams", {}).get(part["id"], 0) >= part["grams"]
+            for part in meal["ingredients"]
+            if part["id"] == "cooked-rice"
+        )
     ):
         return "cooked rice availability"
     if meal["pricing"] != "estimated":
@@ -197,7 +204,11 @@ def metrics(meal, context, ratings, recent):
     convenience = max(0, 1 - meal["minutes"] / context["minutes"])
     preference = (ratings.get(meal["id"], 3) - 1) / 4
     variety = 0.35 if meal["id"] in recent else 1
-    available = len({normalize(part["id"]) for part in meal["ingredients"]} & set(context["pantry"]))
+    available = sum(
+        normalize(part["id"]) in context["pantry"]
+        or context.get("pantry_grams", {}).get(part["id"], 0) >= part["grams"]
+        for part in meal["ingredients"]
+    )
     ease = convenience if context["mood"] in {"tired", "stressed"} else energy
     return (
         affordability,
@@ -208,7 +219,7 @@ def metrics(meal, context, ratings, recent):
     )
 
 
-def model_reasons(allowed):
+def model_reasons(allowed, *, instruction=None):
     key = os.getenv("GEMINI_API_KEY")
     if not key:
         return {}
@@ -228,8 +239,12 @@ def model_reasons(allowed):
                     {
                         "parts": [
                             {
-                                "text": "Choose the most useful approved reason for each meal ID. "
-                                "Return only allowed values. " + json.dumps(allowed)
+                                "text": (
+                                    instruction
+                                    or "Choose the most useful approved reason for each meal ID."
+                                )
+                                + " Return only allowed values. "
+                                + json.dumps(allowed)
                             }
                         ]
                     }
@@ -290,6 +305,13 @@ def recommend(db, user_id, profile, checkin: CheckInInput, balance, use_model=Tr
         exclusions=sorted(excluded),
         unknown_exclusions=unknown,
     )
+    pantry = {
+        item.ingredient_id: item.grams
+        for item in db.scalars(select(PantryItem).where(PantryItem.user_id == user_id))
+        if item.expires_on is None or item.expires_on >= today()
+    }
+    if pantry:
+        context["pantry_grams"] = pantry
     rejected = Counter()
     passing = []
     for meal in meals:

@@ -15,6 +15,7 @@ FOODS = [
     ("curd", "Plain whole-milk curd", 171284, 100, ["dairy"]),
     ("milk", "Whole milk", 172217, 64, ["dairy"]),
     ("rice", "White rice (dry)", 169756, 62, []),
+    ("chicken-breast", "Chicken breast (boneless, raw)", 171077, 330, []),
     ("cooked-rice", "Cooked white rice", 169757, 24, []),
     ("lentils", "Split red lentils (dry)", 174284, 145, []),
     ("chickpeas", "Cooked chickpeas", 173757, 125, []),

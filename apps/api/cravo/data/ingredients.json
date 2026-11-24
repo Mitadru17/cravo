@@ -118,6 +118,22 @@
     "allergens_known": true
   },
   {
+    "id": "chicken-breast",
+    "name": "Chicken breast (boneless, raw)",
+    "fdc_id": 171077,
+    "fdc_description": "Chicken, broiler or fryers, breast, skinless, boneless, meat only, raw",
+    "nutrients": {
+      "fat": 2.62,
+      "calories": 120.0,
+      "protein": 22.5,
+      "carbs": 0.0,
+      "fibre": 0.0
+    },
+    "sample_inr_per_kg": 330,
+    "allergens": [],
+    "allergens_known": true
+  },
+  {
     "id": "cooked-rice",
     "name": "Cooked white rice",
     "fdc_id": 169757,

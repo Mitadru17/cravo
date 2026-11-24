@@ -54,3 +54,7 @@ The Indian Food Composition Tables and ICMR–NIN dietary guidelines informed th
 For refreshed prices, run `uv run python -m cravo.seed --prices /absolute/path/prices.json` from `apps/api`. Provide a JSON list with `ingredient_id`, `city`, `observed_on` (ISO date), `paise_per_kg`, and `source`. Preserve the actual date and identify where the value came from. The engine chooses the newest applicable quote for each ingredient.
 
 The supplied Phase 2 thali image and additional generated recipe photography are illustrative. The original evaluation documents are preserved. Frontend research included Next.js App Router, shadcn/ui primitives and React Bits list motion. The app uses semantic controls and its own reduced-motion-aware result reveal. [Next.js setup](https://nextjs.org/docs/app/getting-started/installation) · [React Bits terms](https://github.com/DavidHDev/react-bits/blob/main/LICENSE.md) · [Gemini structured outputs](https://ai.google.dev/gemini-api/docs/structured-output).
+
+## Phase 3 extension
+
+The [Phase 3 handoff](phase3.md) records the additive migration, checkout normalization, companion actions, provider access, scheduling and testing.

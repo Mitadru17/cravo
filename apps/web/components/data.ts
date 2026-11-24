@@ -1,8 +1,8 @@
 export const cities = ["Bengaluru", "Chennai", "Delhi", "Hyderabad", "Mumbai", "Pune"] as const;
 export const diets = { omnivore: "No preference", eggetarian: "Eggetarian", vegetarian: "Vegetarian", vegan: "Vegan" };
-export const tools = { kettle: "Electric kettle", stove: "Stovetop", microwave: "Microwave" };
+export const tools = { kettle: "Electric kettle", stove: "Stovetop", microwave: "Microwave", thermometer: "Food thermometer" };
 export const goals = { balanced: "Eat more balanced meals", "high-protein": "Get more protein", "high-fibre": "Get more fibre" };
-export const categories = ["Groceries", "Canteen", "Eating out", "Home cooking", "Other"] as const;
+export const categories = ["Groceries", "Canteen", "Eating out", "Home cooking", "Delivery", "Other"] as const;
 
 export type Tool = keyof typeof tools;
 export type Diet = keyof typeof diets;

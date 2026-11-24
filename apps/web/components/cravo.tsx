@@ -1,7 +1,7 @@
 "use client";
 
 import {
-  ArrowDownRight, ArrowRight, ArrowUpRight, BookOpen, CalendarDays, CircleCheck, Clock3, Compass,
+  ArrowDownRight, ArrowRight, ArrowUpRight, Bell, BookOpen, CalendarDays, CircleCheck, Clock3, Compass, GitCompareArrows, PackageOpen,
   House, Leaf, MapPin, Plus, Settings2, Sparkles, Wallet,
 } from "lucide-react";
 import dynamic from "next/dynamic";
@@ -13,13 +13,21 @@ import { Alert, AsyncForm, MealImage, Modal } from "./common";
 import { Brand } from "./brand";
 import { Access, BudgetForm, ExpenseForm, Onboarding, ProfileForm } from "./forms";
 import { BudgetMeter, BudgetPage, ExpenseRows, HistoryPage } from "./ledger";
+import { KitchenNav, useNoticeRefresh } from "./kitchen";
+import type { Notice } from "./phase3-data";
 import {
   api, ApiError, cash, dateLabel, indiaToday, monthDates, type Budgets, type DashboardData,
   type Expense, type History, type Meal, type Profile, type Result, type Viewer,
 } from "./data";
 
 const foodLoading = () => <p role="status">Loading meal tools…</p>;
-const Assistant = dynamic(() => import("./food").then(module => module.Assistant), { loading: foodLoading });
+const Assistant = dynamic(() => import("./assistant").then(module => module.Assistant), { loading: foodLoading });
+const FloatingCompanion = dynamic(() => import("./assistant").then(module => module.FloatingCompanion));
+const ComparisonPage = dynamic(() => import("./comparison").then(module => module.ComparisonPage), { loading: foodLoading });
+const ContextSettings = dynamic(() => import("./kitchen").then(module => module.ContextSettings));
+const PantryPage = dynamic(() => import("./kitchen").then(module => module.PantryPage), { loading: foodLoading });
+const PlanPage = dynamic(() => import("./kitchen").then(module => module.PlanPage), { loading: foodLoading });
+const ReminderPage = dynamic(() => import("./kitchen").then(module => module.ReminderPage), { loading: foodLoading });
 const CheckIn = dynamic(() => import("./food").then(module => module.CheckIn), { loading: foodLoading });
 const Explorer = dynamic(() => import("./food").then(module => module.Explorer), { loading: foodLoading });
 const RecipeDetail = dynamic(() => import("./food").then(module => module.RecipeDetail));
@@ -30,11 +38,17 @@ const navigation = [
   { path: "/recipes", label: "Explore", icon: Compass },
   { path: "/budget", label: "Food budget", icon: Wallet },
   { path: "/history", label: "History", icon: BookOpen },
+  { path: "/compare", label: "Compare", icon: GitCompareArrows },
+  { path: "/pantry", label: "Kitchen", icon: PackageOpen },
   { path: "/assistant", label: "Ask Cravo", icon: Sparkles },
   { path: "/settings", label: "Settings", icon: Settings2 },
 ];
 const headings: Record<string, [string, string]> = {
   "/recipes": ["Explore recipes", "Find something you can make with what you have."],
+  "/compare": ["Cook or order?", "Compare the cash you’ll need, what you’ll eat and how long it’ll take."],
+  "/pantry": ["Pantry", "Use what you have before you shop for more."],
+  "/plan": ["Meal plan", "Sort out the week and turn it into a shopping list."],
+  "/reminders": ["Reminders", "Set a time for meals, planning or a budget check."],
   "/budget": ["Food budget", "See what you’ve spent and what’s left for food."],
   "/history": ["Meal history", "Review what you ate and spent, day by day."],
   "/assistant": ["Ask Cravo", "Get meal ideas using your profile and available food budget."],
@@ -44,11 +58,11 @@ const headings: Record<string, [string, string]> = {
 
 const picks = ["banana-kettle-oats", "lemon-chana-chaat", "masoor-dal-and-rice"];
 
-type Dialog = { kind: "budget" | "expense" | "erase" } | { kind: "edit" | "delete"; expense: Expense };
+type Dialog = { kind: "budget" | "erase" } | { kind: "expense"; amount?:number|null } | { kind: "edit" | "delete"; expense: Expense };
 
-function Today({ profile, data, result, featured, onMeal, onBudget, onExpense }: {
+function Today({ profile, data, result, featured, onMeal, onBudget, onExpense, alerts }: {
   profile: Profile; data: DashboardData; result: Result | null; featured: Meal[];
-  onMeal: (meal: Meal) => void; onBudget: () => void; onExpense: () => void;
+  onMeal: (meal: Meal) => void; onBudget: () => void; onExpense: () => void; alerts:Notice[];
 }) {
   const { active: budget, today } = data.budgets;
   const [monthStart, monthEnd] = monthDates(today);
@@ -61,12 +75,12 @@ function Today({ profile, data, result, featured, onMeal, onBudget, onExpense }:
   const todayNutrition = data.history.daily.at(-1);
   return <>
     <div className="page-head today-heading">
-      <div><h1>Hi, {profile.name.split(" ")[0]}<span>.</span></h1><p>Let’s find something good to eat today.</p></div>
+      <div><h1>Hi, {profile.name.split(" ")[0]}<span>.</span></h1><p>Find a meal that fits the day you’re having.</p></div>
       <button className="button secondary" onClick={onExpense}><Plus size={17} /> Log expense</button>
     </div>
     <div className="today-grid">
       <section className="today-hero">
-        <div className="hero-copy"><h2>What should<br />I eat today?</h2><p>Find meals that fit your budget, your kitchen and how you’re feeling.</p>
+        <div className="hero-copy"><h2>What should<br />I eat today?</h2><p>Start with what you have. Check what you could cook, buy or order today.</p>
           <Link className="button sunny" href="/check-in"><Sparkles size={17} /> {checkedInToday ? "Update check-in" : "Start check-in"} <ArrowRight size={17} /></Link>
         </div>
         <div className="hero-photo"><Image src="/food/thali.webp" fill sizes="(max-width: 680px) 42vw, 340px" alt="" priority /></div>
@@ -82,7 +96,11 @@ function Today({ profile, data, result, featured, onMeal, onBudget, onExpense }:
           <button className="button secondary" onClick={onBudget}>Set food budget <ArrowRight size={17} /></button></div>}
       </section>
     </div>
-    {profile.reminder && budget && budget.daily_left < 2500 &&
+    <div className="today-tools"><Link href="/compare" className="today-compare"><GitCompareArrows size={20} />
+      <span><strong>Compare cooking and ordering</strong><small>See checkout cash, portions and the time you’ll need.</small></span><ArrowUpRight size={18} />
+    </Link><KitchenNav /></div>
+    {alerts.length > 0 && <div className="reminder"><Bell size={17} /><span>{alerts[0].title}</span><Link href="/reminders">See reminders</Link></div>}
+    {profile.reminder && !alerts.length && budget && budget.daily_left < 2500 &&
       <div className="reminder"><Wallet size={17} /><span>Your food allowance is tight today.</span><Link href="/budget">Review budget</Link></div>}
     {result ? <Recommendations result={result} onMeal={onMeal} /> : featured.length > 0 &&
       <section className="featured"><div className="section-heading"><div><h2>From the recipe book</h2>
@@ -147,6 +165,7 @@ export function Cravo() {
   }, []);
 
   const profile = viewer?.profile;
+  const alerts = useNoticeRefresh(profile ? viewer?.email : undefined).filter(item=>!item.read);
   useEffect(() => {
     if (!profile) return;
     const stop = new AbortController();
@@ -211,11 +230,12 @@ export function Cravo() {
     const mode = pathname === "/register" ? "register" : pathname === "/demo" ? "demo" : "login";
     return <Access key={mode} mode={mode} onAccess={onAccess} />;
   }
-  if (!profile) return <><Onboarding onDone={onAccess} onLogout={() => void logout()} />{failure && <Alert>{failure}</Alert>}</>;
+  if (!profile) return <><Onboarding identity={viewer.email} onDone={onAccess} onLogout={() => void logout()} />{failure && <Alert>{failure}</Alert>}</>;
 
   const current = headings[pathname];
   const today = data?.budgets.today ?? indiaToday();
   const view = current ? pathname : "/today";
+  const assistantProps = {onMeal:setMeal,onExpense:(amount:number|null)=>setDialog({kind:"expense",amount})};
   const initials = profile.name.trim().slice(0, 1).toUpperCase();
   return <div className="app-shell">
     <aside className="sidebar">
@@ -231,6 +251,7 @@ export function Cravo() {
         <Link href="/today" className="mobile-logo" aria-label="Cravo Today"><Brand /></Link>
         <div className="toolbar-date"><CalendarDays size={17} /> {dateLabel(today, {weekday:"long",day:"numeric",month:"long"})}</div>
         <div className="toolbar-context"><span className="location"><MapPin size={17} /> {profile.city}</span>
+          <Link href="/reminders" className="toolbar-bell icon-button" aria-label={alerts.length ? "Reminders, "+alerts.length+" unread" : "Reminders"}><Bell size={18} />{alerts.length > 0 && <i />}</Link>
           <Link className="avatar" href="/settings" aria-label="Profile settings">{initials}</Link></div>
       </header>
       <main id="main" className="content">
@@ -241,13 +262,18 @@ export function Cravo() {
           onClick={() => setRevision(value => value + 1)}>Try again</button></div>}
         {view === "/check-in" && <CheckIn profile={profile} onResult={setResult} onMeal={setMeal} />}
         {view === "/recipes" && <Explorer onMeal={setMeal} />}
-        {view === "/assistant" && <Assistant onMeal={setMeal} />}
+        {view === "/assistant" && <Assistant {...assistantProps} />}
+        {view === "/compare" && <ComparisonPage city={profile.city} usualMinutes={profile.minutes} />}
+        {view === "/pantry" && <PantryPage />}
+        {view === "/plan" && <PlanPage />}
+        {view === "/reminders" && <ReminderPage />}
+        {view === "/settings" && <ContextSettings />}
         {view === "/settings" && <ProfileForm viewer={{...viewer, profile}} onSaved={saved => {
           setViewer({...viewer, profile: saved}); setResult(null); setNotice("Preferences updated.");
         }} onLogout={() => void logout()} onDelete={() => setDialog({kind:"erase"})} />}
         {(view === "/today" || view === "/budget" || view === "/history") && !data && !failure && <p role="status">Loading your account…</p>}
         {view === "/today" && data && <Today profile={profile} data={data} result={result} featured={featured} onMeal={setMeal}
-          onExpense={() => setDialog({kind:"expense"})} onBudget={() => setDialog({kind:"budget"})} />}
+          onExpense={() => setDialog({kind:"expense"})} onBudget={() => setDialog({kind:"budget"})} alerts={alerts} />}
         {view === "/budget" && data && <BudgetPage budgets={data.budgets} expenses={data.expenses}
           onBudget={() => setDialog({kind:"budget"})} onExpense={() => setDialog({kind:"expense"})}
           onEdit={expense => setDialog({kind:"edit",expense})} onDelete={expense => setDialog({kind:"delete",expense})} />}
@@ -257,6 +283,7 @@ export function Cravo() {
     <nav className="mobile-tabs" aria-label="Mobile navigation">{navigation.slice(0,5).map(({path,label,icon:Icon}) =>
       <Link href={path} key={path} aria-current={view === path ? "page" : undefined} className={view === path || path === "/today" && view === "/check-in" ? "active" : ""}>
         <Icon size={21} strokeWidth={1.8} /><span>{path === "/budget" ? "Budget" : label}</span></Link>)}</nav>
+    {view !== "/assistant" && !meal && !dialog && <FloatingCompanion {...assistantProps} />}
     {notice && <div className="toast" role="status"><CircleCheck size={18} />{notice}</div>}
     {meal && <RecipeDetail key={meal.id} meal={meal} onClose={() => setMeal(null)}
       onSaved={() => changed("Meal recorded.")} onOpen={async id => {
@@ -269,7 +296,7 @@ export function Cravo() {
       <BudgetForm today={today} active={data?.budgets.active ?? null} onSaved={() => changed("Food budget saved.")} /></Modal>}
     {(dialog?.kind === "expense" || dialog?.kind === "edit") && <Modal title={dialog.kind === "edit" ? "Edit expense" : "Record an expense"} onClose={() => setDialog(null)}>
       {!data?.budgets.periods.length && <p className="muted">Set a budget covering this date first. <button className="text-button" onClick={() => setDialog({kind:"budget"})}>Set budget</button></p>}
-      <ExpenseForm expense={dialog.kind === "edit" ? dialog.expense : undefined} today={today}
+      <ExpenseForm expense={dialog.kind === "edit" ? dialog.expense : undefined} suggested={dialog.kind === "expense" ? dialog.amount : undefined} today={today}
         onSaved={() => changed("Expense saved.")} /></Modal>}
     {dialog?.kind === "delete" && <Modal title="Delete expense?" onClose={() => setDialog(null)}>
       <p>Remove {dialog.expense.label} ({cash(dialog.expense.amount)}) from this budget.</p>

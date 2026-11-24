@@ -4,28 +4,32 @@ from time import monotonic
 from typing import Literal
 
 from fastapi import FastAPI, HTTPException
+from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
-from pydantic import ValidationError
 from sqlalchemy import delete, select
 
-from . import auth, ledger
+from . import acquisition, auth, companion, ledger
 from .auth import DB, Account
 from .config import ORIGINS, PRODUCTION, today
 from .models import (
+    AssistantExchange,
     Budget,
     CheckIn,
     Expense,
     Feedback,
     MealLog,
+    PantryItem,
     Profile,
     Recipe,
     Restriction,
     User,
     UserEquipment,
 )
-from .recommend import KEYS, catalog, normalize, nutrition, parse_request, recommend
+from .phase3 import router as food_router
+from .profile import profile_view, require_profile
+from .recommend import KEYS, catalog, normalize, nutrition, recommend
 from .schemas import (
     BudgetInput,
     ChatInput,
@@ -46,6 +50,7 @@ app.add_middleware(
     allow_headers=["Content-Type"],
 )
 app.include_router(auth.router)
+app.include_router(food_router)
 windows = {}
 rate_lock = Lock()
 
@@ -64,19 +69,26 @@ async def guard(request, call_next):
         ):
             return JSONResponse({"detail": "The request is too large."}, status_code=413)
     path = request.url.path
-    if request.method == "POST" and path in {
-        "/auth/login",
-        "/auth/register",
-        "/auth/demo",
-        "/assistant",
-        "/checkins",
-    }:
+    if path.startswith(("/food/discover", "/food/videos/", "/food/packs")) and request.method == "GET":
+        path = "/public-provider-read"
+    if (
+        path == "/public-provider-read"
+        or request.method == "POST"
+        and path
+        in {
+            "/auth/login",
+            "/auth/register",
+            "/auth/demo",
+            "/assistant",
+            "/checkins",
+        }
+    ):
         cutoff = int(monotonic() // 60)
         # shortcut: counters are per process, use a shared limiter before running multiple public workers
         token = request.cookies.get(auth.COOKIE, "")
         client = (
             auth.digest(token[:43])
-            if path in {"/assistant", "/checkins"} and len(token) == 43
+            if path in {"/assistant", "/checkins", "/public-provider-read"} and len(token) == 43
             else (request.client.host if request.client else "local")
         )
         with rate_lock:
@@ -87,7 +99,7 @@ async def guard(request, call_next):
             if key not in windows and len(windows) >= 2000:
                 return JSONResponse({"detail": "Please try again in a minute."}, status_code=429)
             windows[key] = windows.get(key, 0) + 1
-            if windows[key] > (40 if path == "/checkins" else 12):
+            if windows[key] > (40 if path in {"/checkins", "/public-provider-read"} else 12):
                 return JSONResponse(
                     {"detail": "Please try again in a minute."},
                     status_code=429,
@@ -103,31 +115,6 @@ async def guard(request, call_next):
 async def validation_error(_request, exc):
     errors = [{key: entry[key] for key in ("loc", "msg", "type")} for entry in exc.errors()]
     return JSONResponse({"detail": errors}, status_code=422)
-
-
-def profile_view(db, user_id):
-    profile = db.get(Profile, user_id)
-    if not profile:
-        return None
-    return dict(
-        name=profile.name,
-        city=profile.city,
-        diet=profile.diet,
-        goal=profile.goal,
-        minutes=profile.minutes,
-        reminder=profile.reminder,
-        equipment=list(
-            db.scalars(select(UserEquipment.equipment_id).where(UserEquipment.user_id == user_id))
-        ),
-        exclusions=list(db.scalars(select(Restriction.name).where(Restriction.user_id == user_id))),
-    )
-
-
-def require_profile(db, user_id):
-    profile = profile_view(db, user_id)
-    if not profile:
-        raise HTTPException(409, "Complete your profile first.")
-    return profile
 
 
 @app.get("/health")
@@ -239,7 +226,7 @@ def recipes(
     user: Account,
     q: str = "",
     diet: Literal["vegan", "vegetarian", "eggetarian"] | None = None,
-    equipment: Literal["kettle", "stove", "microwave", "none"] | None = None,
+    equipment: Literal["kettle", "stove", "microwave", "thermometer", "none"] | None = None,
 ):
     profile = profile_view(db, user.id)
     meals = catalog(db, profile["city"] if profile else "Bengaluru")
@@ -276,31 +263,53 @@ def check_in(body: CheckInInput, db: DB, user: Account):
     return result
 
 
+@app.get("/assistant/history")
+def assistant_history(db: DB, user: Account):
+    rows = db.scalars(
+        select(AssistantExchange)
+        .where(AssistantExchange.user_id == user.id)
+        .order_by(AssistantExchange.id.desc())
+        .limit(20)
+    ).all()
+    return [{"question": row.question, **row.response} for row in reversed(rows)]
+
+
+@app.delete("/assistant/history", status_code=204)
+def clear_assistant_history(db: DB, user: Account):
+    ledger.lock_account(db, user.id)
+    db.execute(delete(AssistantExchange).where(AssistantExchange.user_id == user.id))
+    db.commit()
+
+
 @app.post("/assistant")
 def assistant(body: ChatInput, db: DB, user: Account):
     profile = require_profile(db, user.id)
     balance = ledger.summarize(db, ledger.period_for(db, user.id, today()))
-    try:
-        context, understood = parse_request(body.message)
-    except ValidationError:
-        raise HTTPException(
-            422, "Check the amount, preparation time or ingredient names in your request."
-        ) from None
-    if not understood and not any(
-        word in body.message.casefold() for word in ("budget", "allowance", "spend", "days")
-    ):
-        return {
-            "message": "What should I prioritize? Try “a high-protein dinner under ₹80” or “I only have a kettle”.",
-            "result": None,
-        }
-    result = recommend(db, user.id, profile, context, balance, use_model=not user.demo)
-    if not understood and balance:
-        days = balance["days"]
-        allowance = balance["allowance"] / 100
-        message = f"Your current budget has {days} days left, with about ₹{allowance:g} per day before any daily cap."
-    else:
-        message = result["notice"] or "Here are the meals that fit your request and profile."
-    return {"message": message, "result": result}
+    latest = db.scalar(
+        select(AssistantExchange)
+        .where(AssistantExchange.user_id == user.id)
+        .order_by(AssistantExchange.id.desc())
+        .limit(1)
+    )
+    result = companion.evaluate(
+        db, user, profile, balance, body.message, latest.response if latest else None
+    )
+    ledger.lock_account(db, user.id)
+    db.add(AssistantExchange(user_id=user.id, question=body.message, response=jsonable_encoder(result)))
+    db.flush()
+    keep = (
+        select(AssistantExchange.id)
+        .where(AssistantExchange.user_id == user.id)
+        .order_by(AssistantExchange.id.desc())
+        .limit(20)
+    )
+    db.execute(
+        delete(AssistantExchange).where(
+            AssistantExchange.user_id == user.id, AssistantExchange.id.not_in(keep)
+        )
+    )
+    db.commit()
+    return result
 
 
 def log_view(log):
@@ -362,6 +371,16 @@ def create_log(body: LogInput, db: DB, user: Account):
     )
     db.add(log)
     db.flush()
+    if body.use_pantry:
+        stock = acquisition.available_pantry(db, user.id, day)
+        for part in recipe.ingredients:
+            if part.ingredient_id in stock:
+                item = db.get(PantryItem, (user.id, part.ingredient_id))
+                item.grams -= min(
+                    item.grams, acquisition.ceil_div(part.grams * body.servings, recipe.servings)
+                )
+                if not item.grams:
+                    db.delete(item)
     if budget:
         db.add(
             Expense(
@@ -386,3 +405,8 @@ def feedback(recipe_id: str, body: FeedbackInput, db: DB, user: Account):
     db.merge(Feedback(user_id=user.id, recipe_id=recipe_id, rating=body.rating))
     db.commit()
     return {"rating": body.rating}
+
+
+from .phase3 import router as food_router  # noqa: E402
+
+app.include_router(food_router)

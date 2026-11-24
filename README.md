@@ -59,3 +59,9 @@ Playwright starts both services on isolated ports and seeds a temporary database
 - [Requirements and verification results](docs/requirements.md)
 - [Original Phase 2 synopsis](Cravo_Phase_2_Mini_Project_Synopsis.pdf)
 - [Original Phase 2 evaluation deck](Cravo_Phase_2_Mini_Project_Evaluation.pptx)
+
+## Phase 3
+
+Open **Compare** to evaluate pantry cooking, groceries and recorded prepared meals. **Kitchen** holds pantry quantities, the weekly plan and reminders. **Explore** includes live educational TheMealDB discovery, saved recipes and cooking mode. The floating **Ask Cravo** companion works with text, optional browser speech and reviewed actions.
+
+See [Phase 3 handoff](docs/phase3.md) for the demo, provider permissions, setup, known limits and verification.

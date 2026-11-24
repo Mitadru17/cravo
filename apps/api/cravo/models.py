@@ -172,3 +172,94 @@ class Feedback(Base):
     recipe_id: Mapped[str] = mapped_column(ForeignKey("recipes.id"), primary_key=True)
     rating: Mapped[int]
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now, onupdate=now)
+
+
+class FoodSettings(Base):
+    __tablename__ = "food_settings"
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    area: Mapped[str] = mapped_column(String(80))
+    pincode: Mapped[str] = mapped_column(String(6))
+    preference: Mapped[str] = mapped_column(String(20))
+    timezone: Mapped[str] = mapped_column(String(60))
+    quiet_start: Mapped[str] = mapped_column(String(5))
+    quiet_end: Mapped[str] = mapped_column(String(5))
+    notifications: Mapped[bool]
+
+
+class PantryItem(Base):
+    __tablename__ = "pantry_items"
+    __table_args__ = (CheckConstraint("grams > 0"),)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    ingredient_id: Mapped[str] = mapped_column(ForeignKey("ingredients.id"), primary_key=True)
+    grams: Mapped[int]
+    expires_on: Mapped[date | None]
+
+
+class ShopQuote(Base):
+    __tablename__ = "shop_quotes"
+    __table_args__ = (CheckConstraint("price > 0"), CheckConstraint("quantity > 0"))
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    channel: Mapped[str] = mapped_column(String(16))
+    vendor: Mapped[str] = mapped_column(String(70))
+    title: Mapped[str] = mapped_column(String(100))
+    ingredient_id: Mapped[str | None] = mapped_column(ForeignKey("ingredients.id"))
+    recipe_id: Mapped[str | None] = mapped_column(ForeignKey("recipes.id"))
+    price: Mapped[int]
+    quantity: Mapped[int]
+    fees: Mapped[int | None]
+    minimum: Mapped[int]
+    minutes: Mapped[int | None]
+    available: Mapped[bool]
+    diet: Mapped[str | None] = mapped_column(String(20))
+    city: Mapped[str] = mapped_column(String(40))
+    area: Mapped[str] = mapped_column(String(80))
+    pincode: Mapped[str] = mapped_column(String(6))
+    observed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    url: Mapped[str | None] = mapped_column(String(500))
+
+
+class SavedRecipe(Base):
+    __tablename__ = "saved_recipes"
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    key: Mapped[str] = mapped_column(String(90), primary_key=True)
+    name: Mapped[str] = mapped_column(String(160))
+
+
+class PlannedMeal(Base):
+    __tablename__ = "planned_meals"
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    day: Mapped[date] = mapped_column(primary_key=True)
+    slot: Mapped[str] = mapped_column(String(12), primary_key=True)
+    recipe_id: Mapped[str] = mapped_column(ForeignKey("recipes.id"))
+    servings: Mapped[int]
+
+
+class Reminder(Base):
+    __tablename__ = "reminders"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    label: Mapped[str] = mapped_column(String(80))
+    category: Mapped[str] = mapped_column(String(20))
+    time: Mapped[str] = mapped_column(String(5))
+    enabled: Mapped[bool]
+    snooze_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
+class Notice(Base):
+    __tablename__ = "notices"
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    key: Mapped[str] = mapped_column(String(80), primary_key=True)
+    title: Mapped[str] = mapped_column(String(100))
+    path: Mapped[str] = mapped_column(String(30))
+    occurred_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    read: Mapped[bool] = mapped_column(default=False)
+
+
+class AssistantExchange(Base):
+    __tablename__ = "assistant_exchanges"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    question: Mapped[str] = mapped_column(String(500))
+    response: Mapped[dict] = mapped_column(JSON)

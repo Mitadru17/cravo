@@ -11,7 +11,18 @@ from sqlalchemy.orm import Session
 
 from .config import PRODUCTION, SessionLocal, today
 from .ledger import month
-from .models import Budget, Expense, Profile, Restriction, SessionToken, User, UserEquipment, now
+from .models import (
+    Budget,
+    Expense,
+    PantryItem,
+    Profile,
+    Restriction,
+    SessionToken,
+    ShopQuote,
+    User,
+    UserEquipment,
+    now,
+)
 from .schemas import Credentials
 
 router = APIRouter(prefix="/auth")
@@ -134,6 +145,28 @@ def demo(request: Request, response: Response, db: DB):
         db.add(Restriction(user_id=user.id, name="peanut"))
     else:
         db.add(UserEquipment(user_id=user.id, equipment_id="stove"))
+    for ingredient, amount in (("oats", 120), ("banana", 220), ("salt", 40)):
+        db.add(PantryItem(user_id=user.id, ingredient_id=ingredient, grams=amount))
+    db.add(
+        ShopQuote(
+            user_id=user.id,
+            channel="nearby",
+            vendor="Demo campus canteen",
+            title="Sample banana oats bowl",
+            recipe_id="banana-kettle-oats",
+            price=4200,
+            quantity=1,
+            fees=0,
+            minimum=0,
+            minutes=5,
+            diet="vegan",
+            available=True,
+            city="Bengaluru",
+            area="",
+            pincode="",
+            observed_at=now(),
+        )
+    )
     day = today()
     starts, ends = month(day)
     budget = Budget(

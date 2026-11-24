@@ -32,7 +32,9 @@
     ".next-playwright/types/**/*.ts",
     ".next-playwright/dev/types/**/*.ts",
     ".next-final/types/**/*.ts",
-    ".next-final/dev/types/**/*.ts"
+    ".next-final/dev/types/**/*.ts",
+    ".next-phase3/types/**/*.ts",
+    ".next-phase3/dev/types/**/*.ts"
   ],
   "exclude": [
     "node_modules",

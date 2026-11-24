@@ -89,24 +89,32 @@ function KitchenFields({ profile }: { profile: Profile }) {
   </>;
 }
 
-export function Onboarding({ onDone, onLogout }: { onDone: () => Promise<void>; onLogout: () => void }) {
-  const [step, setStep] = useState(0);
-  const [profile, setProfile] = useState(initial);
-  const [budget, setBudget] = useState("");
+export function Onboarding({ onDone, onLogout, identity }: { onDone: () => Promise<void>; onLogout: () => void; identity:string }) {
+  const key = "cravo-onboarding:" + identity;
+  const [stored] = useState<{step:number;profile:Profile;budget:string}|null>(()=>{
+    try {return JSON.parse(sessionStorage.getItem(key) ?? "null");} catch {return null;}
+  });
+  const [step, setStep] = useState(stored?.step ?? 0);
+  const [profile, setProfile] = useState(stored?.profile ?? initial);
+  const [budget, setBudget] = useState(stored?.budget ?? "");
+  function draft(nextStep:number, next:Profile, amount=budget) {
+    try {sessionStorage.setItem(key,JSON.stringify({step:nextStep,profile:next,budget:amount}));} catch {}
+  }
   const titles = ["First, the basics.", "What’s on your plate?", "Tell us about your kitchen.", "Set your food budget."];
   const copy = ["Your city helps Cravo estimate what ingredients cost.", "We’ll use this to filter and rank meal ideas.",
     "A kettle and a few minutes are enough to get started.", "Set a limit for this month or add one later from Food budget."];
   return <main id="main" className="onboarding-page">
-    <header><Brand /><button className="text-button" onClick={onLogout}>Sign out</button></header>
+    <header><Brand /><button className="text-button" onClick={()=>{sessionStorage.removeItem(key);onLogout();}}>Sign out</button></header>
     <section className="onboarding-body">
-      <div className="steps" aria-label={`Step ${step + 1} of 4`}>{titles.map((_, index) =>
-        <span key={index} className={index <= step ? "done" : ""} />)}</div>
+      <p className="onboard-progress">Step {step+1} of 4</p>
+      <div className="steps" role="progressbar" aria-label="Onboarding progress" aria-valuemin={1} aria-valuemax={4} aria-valuenow={step+1}>
+        {titles.map((_, index) => <span key={index} className={index <= step ? "done" : ""} />)}</div>
       <h1>{titles[step]}</h1><p>{copy[step]}</p>
       <AsyncForm key={step} action={async (form) => {
         const next = readProfile(form, profile);
         if (step < 3) {
           if (!next.name.trim()) throw new Error("Enter your name to continue.");
-          setProfile(next); setStep(step + 1); return;
+          draft(step+1,next);setProfile(next); setStep(step + 1); return;
         }
         const allocated = paise(form.get("budget"));
         if (allocated !== null) {
@@ -114,17 +122,19 @@ export function Onboarding({ onDone, onLogout }: { onDone: () => Promise<void>; 
           await api("budgets", "POST", { starts, ends, allocated });
         }
         await api("profile", "PUT", next);
+        sessionStorage.removeItem(key);
         await onDone();
       }}>{busy => <>
         {step === 0 && <IdentityFields profile={profile} />}
         {step === 1 && <FoodFields profile={profile} />}
         {step === 2 && <KitchenFields profile={profile} />}
-        {step === 3 && <label>Monthly amount in ₹ <small>Optional</small>
+        {step === 3 && <><p className="muted">{profile.name} · {profile.city} · {diets[profile.diet]} · {profile.equipment.length ? profile.equipment.map(tool=>tools[tool]).join(", ") : "No cooking tools"}</p>
+        <label>Monthly amount in ₹ <small>Optional</small>
           <input name="budget" type="number" min="1" max="100000" step=".01" inputMode="decimal"
-            value={budget} onChange={event => setBudget(event.target.value)} placeholder="3000" />
-        </label>}
+            value={budget} onChange={event => {setBudget(event.target.value);draft(step,profile,event.target.value);}} placeholder="3000" />
+        </label></>}
         <div className="form-actions">
-          {step > 0 && <button type="button" className="button secondary" onClick={() => setStep(step - 1)} disabled={busy}><ArrowLeft size={17} /> Back</button>}
+          {step > 0 && <button type="button" className="button secondary" onClick={event => {const form=event.currentTarget.form;const next=form?readProfile(new FormData(form),profile):profile;draft(step-1,next);setProfile(next);setStep(step-1);}} disabled={busy}><ArrowLeft size={17} /> Back</button>}
           <button className="button primary" disabled={busy}>{busy ? "Saving…" : step === 3 ? "Go to Today" : "Continue"}<ArrowRight size={17} /></button>
         </div>
       </>}</AsyncForm>
@@ -183,7 +193,7 @@ export function BudgetForm({ active, today, onSaved }: { active: Budget | null; 
   </>}</AsyncForm>;
 }
 
-export function ExpenseForm({ expense, today, onSaved }: { expense?: Expense; today: string; onSaved: () => void }) {
+export function ExpenseForm({ expense, suggested, today, onSaved }: { expense?: Expense; suggested?: number | null; today: string; onSaved: () => void }) {
   const requestKey = useRef("");
   return <AsyncForm action={async form => {
     const body = { label: form.get("label"), category: form.get("category"), amount: paise(form.get("amount")), day: form.get("day") };
@@ -195,7 +205,7 @@ export function ExpenseForm({ expense, today, onSaved }: { expense?: Expense; to
     <label>What did you buy?<input name="label" required maxLength={100} defaultValue={expense?.label} placeholder="Campus lunch" /></label>
     <div className="fields">
       <label>Amount (₹)<input name="amount" type="number" inputMode="decimal" min=".01" max="100000" step=".01" required
-        defaultValue={expense ? expense.amount / 100 : undefined} placeholder="250" /></label>
+        defaultValue={expense ? expense.amount / 100 : suggested != null ? suggested / 100 : undefined} placeholder="250" /></label>
       <label>Date<input name="day" type="date" max={today} defaultValue={expense?.day ?? today} required /></label>
     </div>
     <label>Category<select name="category" defaultValue={expense?.category ?? "Groceries"}>

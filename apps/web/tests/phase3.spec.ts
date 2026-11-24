@@ -1,0 +1,71 @@
+import { expect, test } from "@playwright/test";
+
+test("compare pantry and prepared-meal costs without recording a transaction", async ({ page }) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(window, "SpeechRecognition", { configurable: true, value: undefined });
+    Object.defineProperty(window, "webkitSpeechRecognition", { configurable: true, value: undefined });
+  });
+  await page.goto("/demo");
+  await page.getByRole("button", { name: "Open demo" }).click();
+  await expect(page.getByRole("heading", { name: "Hi, Aarav." })).toBeVisible();
+  await page.getByRole("link", { name: "Compare cooking and ordering" }).click();
+  await page.getByRole("combobox", { name: "Dish" }).selectOption("banana-kettle-oats");
+  await page.getByRole("button", { name: "Continue to limits" }).click();
+  await page.getByLabel("Maximum checkout").fill("100");
+  await page.getByRole("button", { name: "Compare options" }).click();
+  const options = page.getByRole("region", { name: "Comparison results" });
+  const home = options.locator(".acquisition-row").filter({ hasText: "Cook with your pantry" });
+  await expect(home).toContainText("Checkout cash₹0");
+  await expect(home).toContainText("Per serving used₹17.93");
+  const canteen = options.locator(".acquisition-row").filter({ hasText: "Demo campus canteen" });
+  await expect(canteen).toContainText("Checkout cash₹42");
+  await page.getByRole("button", { name: "Open Cravo companion" }).click();
+  const assistant = page.getByRole("dialog", { name: "Ask Cravo" });
+  await assistant.getByRole("button", { name: "Use microphone" }).click();
+  await expect(assistant.getByRole("status")).toContainText("Voice input is unavailable");
+  await assistant.getByRole("textbox", { name: "Ask Cravo" }).fill("Record expense ₹70");
+  await assistant.getByRole("button", { name: "Send request" }).click();
+  await assistant.getByRole("button", { name: "Review expense" }).click();
+  const expense = page.getByRole("dialog", { name: "Record an expense" });
+  await expect(expense.getByLabel("Amount (₹)")).toHaveValue("70");
+  await expense.getByRole("button", { name: "Close dialog" }).click();
+  await page.getByRole("navigation", { name: "Main navigation" }).getByRole("link", { name: "Food budget" }).click();
+  await expect(page.locator(".finance-total > strong")).toHaveText("₹1,720");
+});
+
+test("mobile recipe tools, pantry and notification settings", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/demo");
+  await page.getByRole("button", { name: "Open demo" }).click();
+  await page.getByRole("navigation", { name: "Mobile navigation" }).getByRole("link", { name: "Explore" }).click();
+  await page.getByRole("searchbox").fill("masoor dal and rice");
+  await page.getByRole("button", { name: "View Masoor dal and rice" }).click();
+  const recipe = page.getByRole("dialog", { name: "Masoor dal and rice" });
+  await recipe.getByRole("button", { name: "Save recipe" }).click();
+  await expect(recipe.getByRole("button", { name: "Saved recipe" })).toHaveAttribute("aria-pressed", "true");
+  await recipe.getByRole("button", { name: "Start cooking mode" }).click();
+  await expect(recipe.getByRole("progressbar", { name: "Cooking progress" })).toHaveAttribute("value", "1");
+  await recipe.getByRole("button", { name: "Next step" }).click();
+  await expect(recipe.getByRole("progressbar", { name: "Cooking progress" })).toHaveAttribute("value", "2");
+  await recipe.getByText("Cooking videos", { exact: true }).click();
+  await recipe.getByRole("button", { name: "Find tutorials" }).click();
+  await expect(recipe.getByRole("button", { name: "Dal fry, a stovetop variation" })).toBeVisible();
+  await recipe.getByRole("button", { name: "Close dialog" }).click();
+
+  await page.goto("/pantry");
+  await page.getByRole("combobox", { name: "Ingredient", exact: true }).selectOption("rice");
+  await page.getByLabel("Quantity (g)").fill("400");
+  await page.getByRole("button", { name: "Add ingredient" }).click();
+  await expect(page.locator(".pantry-list").getByText("400 g")).toBeVisible();
+  await page.getByRole("navigation", { name: "Kitchen tools" }).getByRole("link", { name: "Reminders" }).click();
+  await page.getByLabel("Reminder name").fill("Dinner on campus");
+  await page.getByLabel("Local time").fill("19:30");
+  await page.getByRole("button", { name: "Confirm reminder" }).click();
+  await expect(page.getByText("Dinner on campus", { exact: true })).toBeVisible();
+  await page.getByLabel("Quiet hours begin").fill("21:30");
+  await page.getByRole("button", { name: "Save preferences" }).click();
+  await expect(page.getByText("Preferences saved.", { exact: true })).toBeVisible();
+  await page.reload();
+  await expect(page.getByLabel("Quiet hours begin")).toHaveValue("21:30");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+});

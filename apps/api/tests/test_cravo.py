@@ -229,7 +229,7 @@ def test_log_is_atomic_idempotent_and_spend_optional(client):
 def test_catalog_cost_and_nutrition(client):
     account(client)
     all_recipes = client.get("/recipes").json()
-    assert len(all_recipes) == 40
+    assert len(all_recipes) >= 40
     assert len(client.get("/recipes?q=masoor&equipment=stove").json()) >= 3
     with SessionLocal() as db:
         recipe = db.get(Recipe, "banana-kettle-oats")

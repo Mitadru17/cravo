@@ -42,6 +42,12 @@ export function BudgetPage({ budgets, expenses, onBudget, onExpense, onEdit, onD
   const spending = Object.entries(rows.reduce<Record<string, number>>((sum, row) => {
     sum[row.day] = (sum[row.day] ?? 0) + row.amount; return sum;
   }, {})).sort(([a], [b]) => a.localeCompare(b));
+  const todayMs = Date.parse(budgets.today + "T12:00:00Z");
+  const week = new Date(todayMs - 6*86_400_000).toISOString().slice(0,10);
+  const weekly = expenses.filter(row=>row.day >= week && row.day <= budgets.today).reduce((sum,row)=>sum+row.amount,0);
+  const elapsed = budget ? Math.max(1, Math.floor((todayMs-Date.parse(budget.starts+"T12:00:00Z"))/86_400_000)+1) : 1;
+  const spendRate = budget?.days && budget.spent > 0 ? Math.round(budget.spent/elapsed) : 0;
+  const projected = spendRate && budget ? Math.ceil(Math.max(0,budget.remaining)/spendRate) : null;
   const maximum = Math.max(1, ...spending.map(([, amount]) => amount));
   return <>
     <div className="page-actions">
@@ -69,6 +75,14 @@ export function BudgetPage({ budgets, expenses, onBudget, onExpense, onEdit, onD
             {budget.remaining < 0 ? "You’ve overspent this food budget." : "Today’s available allowance is below ₹25."}</p>}
         </section>
       </div>
+      <section className="surface">
+        <h2>Spending pace</h2><dl className="acquisition-facts">
+          <div><dt>Confirmed over 7 days</dt><dd>{cash(weekly)}</dd></div>
+          <div><dt>Daily average this period</dt><dd>{spendRate ? cash(spendRate) : "—"}</dd></div>
+          <div><dt>Projected to run out</dt><dd>{projected !== null && projected < budget.days ? projected+" days" : "—"}</dd></div>
+        </dl>
+        {projected !== null && projected < budget.days && <p className="muted">Projection assumes the current spending pace.</p>}
+      </section>
       <div className="analytics-grid">
         <section className="surface"><h2>Spending by category</h2>
           {!distributed.length ? <p className="muted">Categories appear after your first expense.</p> :

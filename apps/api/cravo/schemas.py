@@ -16,9 +16,9 @@ from .config import today
 
 City = Literal["Bengaluru", "Chennai", "Delhi", "Hyderabad", "Mumbai", "Pune"]
 Diet = Literal["omnivore", "eggetarian", "vegetarian", "vegan"]
-Tool = Literal["kettle", "stove", "microwave"]
+Tool = Literal["kettle", "stove", "microwave", "thermometer"]
 Goal = Literal["balanced", "high-protein", "high-fibre"]
-Category = Literal["Groceries", "Canteen", "Eating out", "Home cooking", "Other"]
+Category = Literal["Groceries", "Canteen", "Eating out", "Home cooking", "Delivery", "Other"]
 Money = Annotated[int, Field(strict=True, gt=0, le=10_000_000)]
 MealCap = Annotated[int, Field(strict=True, ge=0, le=10_000_000)]
 Minutes = Annotated[int, Field(strict=True, ge=1, le=180)]
@@ -41,7 +41,7 @@ class ProfileInput(Input):
     goal: Goal
     minutes: Minutes
     exclusions: list[Word] = Field(default_factory=list, max_length=25)
-    equipment: list[Tool] = Field(default_factory=list, max_length=3)
+    equipment: list[Tool] = Field(default_factory=list, max_length=4)
     reminder: bool = True
 
 
@@ -81,7 +81,7 @@ class CheckInInput(Input):
     cap: MealCap | None = None
     mood: Literal["steady", "tired", "stressed", "energized"] = "steady"
     hunger: Literal["light", "hungry", "very hungry"] = "hungry"
-    equipment: list[Tool] | None = Field(default=None, max_length=3)
+    equipment: list[Tool] | None = Field(default=None, max_length=4)
     diet: Diet | None = None
     goal: Goal | None = None
     pantry: list[Word] = Field(default_factory=list, max_length=25)
@@ -93,6 +93,7 @@ class ChatInput(Input):
 
 
 class LogInput(Input):
+    use_pantry: bool = False
     recipe_id: Annotated[str, StringConstraints(min_length=1, max_length=75)]
     servings: int = Field(strict=True, ge=1, le=10)
     expense: Money | None = None

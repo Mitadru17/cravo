@@ -41,8 +41,8 @@ export function AsyncForm({ action, children, className = "" }: {
   </form>;
 }
 
-export function Modal({ title, onClose, children, wide }: {
-  title: string; onClose: () => void; children: ReactNode; wide?: boolean;
+export function Modal({ title, onClose, children, wide, variant = "" }: {
+  title: string; onClose: () => void; children: ReactNode; wide?: boolean; variant?: string;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
@@ -50,7 +50,7 @@ export function Modal({ title, onClose, children, wide }: {
     dialog?.showModal();
     return () => { dialog?.close(); };
   }, []);
-  return <dialog className={wide ? "modal wide" : "modal"} ref={ref} aria-labelledby="modal-title"
+  return <dialog className={`modal ${wide ? "wide" : ""} ${variant}`} ref={ref} aria-labelledby="modal-title"
     onCancel={(event) => { event.preventDefault(); onClose(); }}>
     <div className="modal-heading"><h2 id="modal-title">{title}</h2>
       <button type="button" className="icon-button" aria-label="Close dialog" onClick={onClose}><X size={22} /></button>
