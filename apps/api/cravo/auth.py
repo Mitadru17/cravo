@@ -1,0 +1,165 @@
+import hashlib
+import secrets
+from datetime import timedelta
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
+from pwdlib import PasswordHash
+from sqlalchemy import delete, select
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
+
+from .config import PRODUCTION, SessionLocal, today
+from .ledger import month
+from .models import Budget, Expense, Profile, Restriction, SessionToken, User, UserEquipment, now
+from .schemas import Credentials
+
+router = APIRouter(prefix="/auth")
+COOKIE = "cravo_session"
+LIFETIME = timedelta(days=7)
+password_hash = PasswordHash.recommended()
+DUMMY_HASH = password_hash.hash(secrets.token_urlsafe(32))
+
+
+def database():
+    with SessionLocal() as db:
+        yield db
+
+
+DB = Annotated[Session, Depends(database)]
+
+
+def digest(value):
+    return hashlib.sha256(value.encode()).hexdigest()
+
+
+def current_user(request: Request, db: DB):
+    token = request.cookies.get(COOKIE)
+    user = None
+    if token and len(token) == 43:
+        user = db.scalar(
+            select(User)
+            .join(SessionToken)
+            .where(SessionToken.digest == digest(token), SessionToken.expires > now())
+        )
+    if not user:
+        raise HTTPException(401, "Sign in to continue.")
+    return user
+
+
+Account = Annotated[User, Depends(current_user)]
+
+
+def session_response(db, user, request, response):
+    token = secrets.token_urlsafe(32)
+    previous = request.cookies.get(COOKIE)
+    if previous and len(previous) == 43:
+        db.execute(delete(SessionToken).where(SessionToken.digest == digest(previous)))
+    db.execute(
+        delete(SessionToken).where(SessionToken.user_id == user.id, SessionToken.expires <= now())
+    )
+    db.add(SessionToken(digest=digest(token), user_id=user.id, expires=now() + LIFETIME))
+    db.commit()
+    response.set_cookie(
+        COOKIE,
+        token,
+        max_age=int(LIFETIME.total_seconds()),
+        httponly=True,
+        secure=PRODUCTION,
+        samesite="lax",
+    )
+    return {"email": user.email, "demo": user.demo}
+
+
+@router.post("/register", status_code=201)
+def register(body: Credentials, request: Request, response: Response, db: DB):
+    user = User(email=body.email.casefold(), password_hash=password_hash.hash(body.password))
+    db.add(user)
+    try:
+        db.flush()
+    except IntegrityError:
+        raise HTTPException(409, "An account already exists for this email.") from None
+    return session_response(db, user, request, response)
+
+
+@router.post("/login")
+def login(body: Credentials, request: Request, response: Response, db: DB):
+    user = db.scalar(select(User).where(User.email == body.email.casefold(), User.demo.is_(False)))
+    valid, updated = password_hash.verify_and_update(
+        body.password, user.password_hash if user else DUMMY_HASH
+    )
+    if not user or not valid:
+        raise HTTPException(401, "Check your email and password.")
+    if updated:
+        user.password_hash = updated
+    return session_response(db, user, request, response)
+
+
+@router.post("/logout", status_code=204)
+def logout(request: Request, response: Response, db: DB):
+    token = request.cookies.get(COOKIE)
+    if token and len(token) == 43:
+        db.execute(delete(SessionToken).where(SessionToken.digest == digest(token)))
+        db.commit()
+    response.delete_cookie(COOKIE, httponly=True, secure=PRODUCTION, samesite="lax")
+
+
+@router.post("/demo", status_code=201)
+def demo(request: Request, response: Response, db: DB):
+    if PRODUCTION:
+        raise HTTPException(404, "Demo accounts are available in local mode.")
+    user = User(
+        email=f"demo-{secrets.token_hex(12)}@cravo.example",
+        password_hash=password_hash.hash(secrets.token_urlsafe(32)),
+        demo=True,
+    )
+    db.add(user)
+    db.flush()
+    persona = request.query_params.get("persona", "student")
+    if persona not in {"student", "hostel", "protein"}:
+        raise HTTPException(422, "Choose student, hostel or protein.")
+    db.add(
+        Profile(
+            user_id=user.id,
+            name={"student": "Aarav", "hostel": "Meera", "protein": "Kabir"}[persona],
+            city="Bengaluru",
+            diet="eggetarian" if persona == "protein" else "vegetarian",
+            goal="high-protein" if persona == "protein" else "balanced",
+            minutes=10 if persona == "hostel" else 25,
+        )
+    )
+    db.flush()
+    db.add(UserEquipment(user_id=user.id, equipment_id="kettle"))
+    if persona == "hostel":
+        db.add(Restriction(user_id=user.id, name="peanut"))
+    else:
+        db.add(UserEquipment(user_id=user.id, equipment_id="stove"))
+    day = today()
+    starts, ends = month(day)
+    budget = Budget(
+        user_id=user.id,
+        starts=starts,
+        ends=ends,
+        allocated=300_000,
+        daily_limit=5000 if persona == "hostel" else 25000,
+    )
+    db.add(budget)
+    db.flush()
+    for index, (label, category, amount) in enumerate(
+        [
+            ("Weekly groceries", "Groceries", 65000),
+            ("Campus lunches", "Canteen", 40000),
+            ("Dinner with friends", "Eating out", 23000),
+        ]
+    ):
+        db.add(
+            Expense(
+                budget_id=budget.id,
+                label=label,
+                category=category,
+                amount=amount,
+                day=max(starts, day - timedelta(days=index + 1)),
+                request_key=f"demo-{index}",
+            )
+        )
+    return session_response(db, user, request, response)

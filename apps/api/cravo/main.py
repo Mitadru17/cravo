@@ -1,0 +1,388 @@
+from datetime import UTC, timedelta
+from threading import Lock
+from time import monotonic
+from typing import Literal
+
+from fastapi import FastAPI, HTTPException
+from fastapi.exceptions import RequestValidationError
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
+from pydantic import ValidationError
+from sqlalchemy import delete, select
+
+from . import auth, ledger
+from .auth import DB, Account
+from .config import ORIGINS, PRODUCTION, today
+from .models import (
+    Budget,
+    CheckIn,
+    Expense,
+    Feedback,
+    MealLog,
+    Profile,
+    Recipe,
+    Restriction,
+    User,
+    UserEquipment,
+)
+from .recommend import KEYS, catalog, normalize, nutrition, parse_request, recommend
+from .schemas import (
+    BudgetInput,
+    ChatInput,
+    CheckInInput,
+    ExpenseCreate,
+    ExpenseInput,
+    FeedbackInput,
+    LogInput,
+    ProfileInput,
+)
+
+app = FastAPI(title="Cravo API", version="0.1.0", docs_url=None if PRODUCTION else "/docs")
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=ORIGINS,
+    allow_credentials=True,
+    allow_methods=["GET", "POST", "PUT", "DELETE"],
+    allow_headers=["Content-Type"],
+)
+app.include_router(auth.router)
+windows = {}
+rate_lock = Lock()
+
+
+@app.middleware("http")
+async def guard(request, call_next):
+    if request.method in {"POST", "PUT", "DELETE"}:
+        origin = request.headers.get("origin")
+        if (origin and origin not in ORIGINS) or request.headers.get("sec-fetch-site") == "cross-site":
+            return JSONResponse(
+                {"detail": "This request came from an unapproved origin."}, status_code=403
+            )
+        if (
+            request.headers.get("content-length", "").isdigit()
+            and int(request.headers["content-length"]) > 16_384
+        ):
+            return JSONResponse({"detail": "The request is too large."}, status_code=413)
+    path = request.url.path
+    if request.method == "POST" and path in {
+        "/auth/login",
+        "/auth/register",
+        "/auth/demo",
+        "/assistant",
+        "/checkins",
+    }:
+        cutoff = int(monotonic() // 60)
+        # shortcut: counters are per process, use a shared limiter before running multiple public workers
+        token = request.cookies.get(auth.COOKIE, "")
+        client = (
+            auth.digest(token[:43])
+            if path in {"/assistant", "/checkins"} and len(token) == 43
+            else (request.client.host if request.client else "local")
+        )
+        with rate_lock:
+            if len(windows) >= 2000:
+                for key in [key for key in windows if key[0] != cutoff]:
+                    windows.pop(key, None)
+            key = (cutoff, path, client)
+            if key not in windows and len(windows) >= 2000:
+                return JSONResponse({"detail": "Please try again in a minute."}, status_code=429)
+            windows[key] = windows.get(key, 0) + 1
+            if windows[key] > (40 if path == "/checkins" else 12):
+                return JSONResponse(
+                    {"detail": "Please try again in a minute."},
+                    status_code=429,
+                    headers={"Retry-After": "60"},
+                )
+    response = await call_next(request)
+    response.headers["Cache-Control"] = "no-store"
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    return response
+
+
+@app.exception_handler(RequestValidationError)
+async def validation_error(_request, exc):
+    errors = [{key: entry[key] for key in ("loc", "msg", "type")} for entry in exc.errors()]
+    return JSONResponse({"detail": errors}, status_code=422)
+
+
+def profile_view(db, user_id):
+    profile = db.get(Profile, user_id)
+    if not profile:
+        return None
+    return dict(
+        name=profile.name,
+        city=profile.city,
+        diet=profile.diet,
+        goal=profile.goal,
+        minutes=profile.minutes,
+        reminder=profile.reminder,
+        equipment=list(
+            db.scalars(select(UserEquipment.equipment_id).where(UserEquipment.user_id == user_id))
+        ),
+        exclusions=list(db.scalars(select(Restriction.name).where(Restriction.user_id == user_id))),
+    )
+
+
+def require_profile(db, user_id):
+    profile = profile_view(db, user_id)
+    if not profile:
+        raise HTTPException(409, "Complete your profile first.")
+    return profile
+
+
+@app.get("/health")
+def health():
+    return {"status": "ok"}
+
+
+@app.get("/me")
+def me(db: DB, user: Account):
+    return {"email": user.email, "demo": user.demo, "profile": profile_view(db, user.id)}
+
+
+@app.put("/profile")
+def save_profile(body: ProfileInput, db: DB, user: Account):
+    ledger.lock_account(db, user.id)
+    profile = db.merge(Profile(user_id=user.id, **body.model_dump(exclude={"exclusions", "equipment"})))
+    db.flush()
+    db.execute(delete(Restriction).where(Restriction.user_id == user.id))
+    db.execute(delete(UserEquipment).where(UserEquipment.user_id == user.id))
+    db.add_all(
+        Restriction(user_id=user.id, name=name)
+        for name in {normalize(value) for value in body.exclusions}
+    )
+    db.add_all(UserEquipment(user_id=user.id, equipment_id=value) for value in set(body.equipment))
+    db.commit()
+    return profile_view(db, profile.user_id)
+
+
+@app.delete("/me", status_code=204)
+def erase_account(db: DB, user: Account):
+    db.execute(delete(User).where(User.id == user.id))
+    db.commit()
+
+
+@app.get("/budgets")
+def budgets(db: DB, user: Account):
+    periods = db.scalars(
+        select(Budget).where(Budget.user_id == user.id).order_by(Budget.starts.desc())
+    ).all()
+    return {
+        "today": today(),
+        "active": ledger.summarize(db, ledger.period_for(db, user.id, today())),
+        "periods": [ledger.summarize(db, period) for period in periods],
+    }
+
+
+@app.post("/budgets")
+def set_budget(body: BudgetInput, db: DB, user: Account):
+    budget = ledger.save_budget(db, user.id, body)
+    db.commit()
+    return ledger.summarize(db, budget)
+
+
+@app.get("/expenses")
+def expenses(db: DB, user: Account, budget_id: int | None = None):
+    query = ledger.expense_query(user.id)
+    if budget_id:
+        query = query.where(Expense.budget_id == budget_id)
+    return [
+        ledger.expense_view(expense)
+        for expense in db.scalars(query.order_by(Expense.day.desc(), Expense.id.desc()))
+    ]
+
+
+@app.post("/expenses", status_code=201)
+def create_expense(body: ExpenseCreate, db: DB, user: Account):
+    ledger.lock_account(db, user.id)
+    key = str(body.request_key)
+    expense = db.scalar(ledger.expense_query(user.id).where(Expense.request_key == key))
+    if not expense:
+        budget = ledger.require_budget(db, user.id, body.day)
+        expense = Expense(
+            budget_id=budget.id, request_key=key, **body.model_dump(exclude={"request_key"})
+        )
+        db.add(expense)
+    db.commit()
+    return ledger.expense_view(expense)
+
+
+def owned_expense(db, user_id, expense_id):
+    expense = db.scalar(ledger.expense_query(user_id).where(Expense.id == expense_id))
+    if not expense:
+        raise HTTPException(404, "This expense could not be found.")
+    return expense
+
+
+@app.put("/expenses/{expense_id}")
+def edit_expense(expense_id: int, body: ExpenseInput, db: DB, user: Account):
+    ledger.lock_account(db, user.id)
+    expense = owned_expense(db, user.id, expense_id)
+    budget = ledger.require_budget(db, user.id, body.day)
+    for field, value in body.model_dump().items():
+        setattr(expense, field, value)
+    expense.budget_id = budget.id
+    db.commit()
+    return ledger.expense_view(expense)
+
+
+@app.delete("/expenses/{expense_id}", status_code=204)
+def delete_expense(expense_id: int, db: DB, user: Account):
+    ledger.lock_account(db, user.id)
+    db.delete(owned_expense(db, user.id, expense_id))
+    db.commit()
+
+
+@app.get("/recipes")
+def recipes(
+    db: DB,
+    user: Account,
+    q: str = "",
+    diet: Literal["vegan", "vegetarian", "eggetarian"] | None = None,
+    equipment: Literal["kettle", "stove", "microwave", "none"] | None = None,
+):
+    profile = profile_view(db, user.id)
+    meals = catalog(db, profile["city"] if profile else "Bengaluru")
+    needle = q[:80].strip().casefold()
+    return [
+        meal
+        for meal in meals
+        if (not diet or meal["diet"] == diet)
+        and (
+            not equipment
+            or (not meal["equipment"] if equipment == "none" else equipment in meal["equipment"])
+        )
+        and (
+            not needle
+            or needle
+            in (meal["name"] + " " + " ".join(part["name"] for part in meal["ingredients"])).casefold()
+        )
+    ]
+
+
+@app.post("/checkins")
+def check_in(body: CheckInInput, db: DB, user: Account):
+    profile = require_profile(db, user.id)
+    balance = ledger.summarize(db, ledger.period_for(db, user.id, today()))
+    result = recommend(db, user.id, profile, body, balance, use_model=not user.demo)
+    db.add(
+        CheckIn(
+            user_id=user.id,
+            context=body.model_dump(mode="json"),
+            results=[meal["id"] for meal in result["meals"]],
+        )
+    )
+    db.commit()
+    return result
+
+
+@app.post("/assistant")
+def assistant(body: ChatInput, db: DB, user: Account):
+    profile = require_profile(db, user.id)
+    balance = ledger.summarize(db, ledger.period_for(db, user.id, today()))
+    try:
+        context, understood = parse_request(body.message)
+    except ValidationError:
+        raise HTTPException(
+            422, "Check the amount, preparation time or ingredient names in your request."
+        ) from None
+    if not understood and not any(
+        word in body.message.casefold() for word in ("budget", "allowance", "spend", "days")
+    ):
+        return {
+            "message": "What should I prioritize? Try “a high-protein dinner under ₹80” or “I only have a kettle”.",
+            "result": None,
+        }
+    result = recommend(db, user.id, profile, context, balance, use_model=not user.demo)
+    if not understood and balance:
+        days = balance["days"]
+        allowance = balance["allowance"] / 100
+        message = f"Your current budget has {days} days left, with about ₹{allowance:g} per day before any daily cap."
+    else:
+        message = result["notice"] or "Here are the meals that fit your request and profile."
+    return {"message": message, "result": result}
+
+
+def log_view(log):
+    return dict(
+        id=log.id,
+        recipe_id=log.recipe_id,
+        meal=log.recipe.name,
+        servings=log.servings,
+        day=log.day,
+        nutrition=log.nutrition,
+    )
+
+
+@app.get("/history")
+def history(db: DB, user: Account):
+    items = db.scalars(
+        select(MealLog).where(MealLog.user_id == user.id).order_by(MealLog.day.desc(), MealLog.id.desc())
+    ).all()
+    day = today()
+    daily = []
+    for offset in reversed(range(7)):
+        current = day - timedelta(days=offset)
+        logs = [item for item in items if item.day == current]
+        daily.append(
+            {
+                "day": current,
+                "count": len(logs),
+                **{key: round(sum(log.nutrition[key] for log in logs), 1) for key in KEYS},
+            }
+        )
+    last = db.scalar(
+        select(CheckIn.created_at).where(CheckIn.user_id == user.id).order_by(CheckIn.id.desc()).limit(1)
+    )
+    if last and last.tzinfo is None:
+        last = last.replace(tzinfo=UTC)
+    return {"logs": [log_view(item) for item in items], "daily": daily, "last_checkin": last}
+
+
+@app.post("/logs", status_code=201)
+def create_log(body: LogInput, db: DB, user: Account):
+    ledger.lock_account(db, user.id)
+    key = str(body.request_key)
+    previous = db.scalar(select(MealLog).where(MealLog.user_id == user.id, MealLog.request_key == key))
+    if previous:
+        return log_view(previous)
+    recipe = db.get(Recipe, body.recipe_id)
+    if not recipe:
+        raise HTTPException(404, "This recipe could not be found.")
+    day = today()
+    budget = ledger.require_budget(db, user.id, day) if body.expense else None
+    log = MealLog(
+        user_id=user.id,
+        recipe_id=recipe.id,
+        recipe=recipe,
+        servings=body.servings,
+        day=day,
+        nutrition=nutrition(recipe, body.servings),
+        request_key=key,
+    )
+    db.add(log)
+    db.flush()
+    if budget:
+        db.add(
+            Expense(
+                budget_id=budget.id,
+                meal_log_id=log.id,
+                label=recipe.name,
+                category="Home cooking",
+                amount=body.expense,
+                day=day,
+                request_key=f"meal-{log.id}",
+            )
+        )
+    db.commit()
+    return log_view(log)
+
+
+@app.put("/recipes/{recipe_id}/feedback")
+def feedback(recipe_id: str, body: FeedbackInput, db: DB, user: Account):
+    if not db.get(Recipe, recipe_id):
+        raise HTTPException(404, "This recipe could not be found.")
+    ledger.lock_account(db, user.id)
+    db.merge(Feedback(user_id=user.id, recipe_id=recipe_id, rating=body.rating))
+    db.commit()
+    return {"rating": body.rating}

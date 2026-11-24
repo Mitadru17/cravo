@@ -1,0 +1,20 @@
+services:
+  postgres:
+    image: postgres:18-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: cravo
+      POSTGRES_USER: cravo
+      POSTGRES_PASSWORD: cravo-local
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - cravo-pg:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U cravo -d cravo"]
+      interval: 3s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  cravo-pg:

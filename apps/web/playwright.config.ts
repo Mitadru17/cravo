@@ -1,0 +1,17 @@
+import { defineConfig, devices } from "@playwright/test";
+
+export default defineConfig({
+  testDir: "./tests",
+  workers: 1,
+  use: {
+    baseURL: "http://127.0.0.1:3011",
+    trace: "retain-on-failure",
+    channel: process.env.CRAVO_PLAYWRIGHT_CHANNEL || undefined,
+  },
+  projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
+  webServer: [
+    { command: "../../scripts/test-api-server.sh", url: "http://127.0.0.1:8011/health", timeout: 60000 },
+    { command: "npm run dev -- --hostname 127.0.0.1 --port 3011", url: "http://127.0.0.1:3011", timeout: 60000,
+      env: { CRAVO_API_URL: "http://127.0.0.1:8011", CRAVO_NEXT_DIST_DIR: ".next-playwright", NEXT_TELEMETRY_DISABLED: "1" } },
+  ],
+});

@@ -1,0 +1,205 @@
+"use client";
+
+import { ArrowLeft, ArrowRight, Check, CookingPot, Mail, Wallet } from "lucide-react";
+import Image from "next/image";
+import Link from "next/link";
+import { useRef, useState } from "react";
+import { AsyncForm } from "./common";
+import { Brand } from "./brand";
+import { api, categories, cities, diets, goals, indiaToday, monthDates, paise, tools, values,
+  type Budget, type Expense, type Profile, type Tool, type Viewer } from "./data";
+
+const initial: Profile = {
+  name: "", city: "Bengaluru", diet: "vegetarian", goal: "balanced", minutes: 25, exclusions: [],
+  equipment: [], reminder: true,
+};
+
+export function Access({ mode, onAccess }: { mode: "login" | "register" | "demo"; onAccess: () => Promise<void> }) {
+  return <main id="main" className="access-page">
+    <Link href="/" className="access-logo" aria-label="Cravo home"><Brand /></Link>
+    <div className="access-art"><Image src="/food/thali.webp" fill sizes="(max-width: 760px) 100vw, 50vw" alt="" priority /></div>
+    <section className="access-body">
+      <Link href="/" className="back-link"><ArrowLeft size={16} /> Back to Cravo</Link>
+      <h1>{mode === "login" ? "Welcome back." : mode === "demo" ? "Try a student kitchen." : "Let’s set the table."}</h1>
+      <p>{mode === "demo" ? "Choose a sample profile to try the recommendations and spending ledger."
+        : mode === "login" ? "Sign in to your meal planner and food budget."
+        : "Create your account, then tell us how you eat and what you can cook with."}</p>
+      <AsyncForm action={async (form) => {
+        if (mode === "demo") await api("auth/demo?persona=" + String(form.get("persona")), "POST");
+        else await api("auth/" + mode, "POST", { email: form.get("email"), password: form.get("password") });
+        await onAccess();
+      }}>
+        {busy => <>
+          {mode === "demo" ? <label>Demo profile<select name="persona">
+            <option value="student">Aarav · student on a budget</option><option value="hostel">Meera · kettle only, peanut exclusion</option>
+            <option value="protein">Kabir · high-protein eggetarian</option>
+          </select></label> : <>
+            <label>Email address<input name="email" type="email" autoComplete="email" maxLength={254} required placeholder="you@example.com" /></label>
+            <label>Password<input name="password" type="password" minLength={10} maxLength={128}
+              autoComplete={mode === "login" ? "current-password" : "new-password"} required placeholder="At least 10 characters" /></label>
+          </>}
+          <button className="button primary" disabled={busy}>{busy ? "Opening Cravo…" :
+            mode === "demo" ? "Open demo" : mode === "login" ? "Sign in" : "Create account"}<ArrowRight size={18} /></button>
+        </>}
+      </AsyncForm>
+      {mode !== "demo" && <p className="switch-copy">{mode === "login" ? "New to Cravo?" : "Already have an account?"}{" "}
+        <Link href={mode === "login" ? "/register" : "/login"}>{mode === "login" ? "Create an account" : "Sign in"}</Link></p>}
+    </section>
+  </main>;
+}
+
+function readProfile(data: FormData, base: Profile) {
+  return {
+    ...base, name: String(data.get("name") ?? base.name), city: (data.get("city") ?? base.city) as Profile["city"],
+    diet: (data.get("diet") ?? base.diet) as Profile["diet"], goal: (data.get("goal") ?? base.goal) as Profile["goal"],
+    minutes: Number(data.get("minutes") ?? base.minutes),
+    exclusions: data.has("exclusions") ? values(data.get("exclusions")) : base.exclusions,
+    equipment: data.has("tools_present") ? data.getAll("equipment") as Tool[] : base.equipment,
+    reminder: data.has("reminder_present") ? data.has("reminder") : base.reminder,
+  };
+}
+
+function IdentityFields({ profile }: { profile: Profile }) {
+  return <div className="fields">
+    <label>Your name<input name="name" autoComplete="given-name" maxLength={60} required defaultValue={profile.name} placeholder="First name" /></label>
+    <label>City<select name="city" defaultValue={profile.city}>{cities.map(city => <option key={city}>{city}</option>)}</select></label>
+  </div>;
+}
+
+function FoodFields({ profile }: { profile: Profile }) {
+  return <>
+    <div className="fields">
+      <label>Diet<select name="diet" defaultValue={profile.diet}>{Object.entries(diets).map(([id, name]) => <option key={id} value={id}>{name}</option>)}</select></label>
+      <label>Nutrition goal<select name="goal" defaultValue={profile.goal}>{Object.entries(goals).map(([id, name]) => <option key={id} value={id}>{name}</option>)}</select></label>
+    </div>
+    <label>Allergies and ingredients to avoid <small>Optional. Separate individual ingredients with commas.</small>
+      <input name="exclusions" defaultValue={profile.exclusions.join(", ")} placeholder="Peanut, dairy, onion…" maxLength={550} />
+    </label>
+  </>;
+}
+
+function KitchenFields({ profile }: { profile: Profile }) {
+  return <>
+    <fieldset><legend>What can you cook with?</legend><input type="hidden" name="tools_present" value="yes" />
+      <div className="chips">{Object.entries(tools).map(([value, name]) => <label className="check-chip" key={value}>
+        <input type="checkbox" name="equipment" value={value} defaultChecked={profile.equipment.includes(value as Tool)} />
+        <CookingPot size={15} />{name}</label>)}</div><small className="muted">Leave these clear for no-cook meals.</small>
+    </fieldset>
+    <label>Usual preparation time (minutes)<input name="minutes" type="number" min="1" max="180" defaultValue={profile.minutes} required /></label>
+  </>;
+}
+
+export function Onboarding({ onDone, onLogout }: { onDone: () => Promise<void>; onLogout: () => void }) {
+  const [step, setStep] = useState(0);
+  const [profile, setProfile] = useState(initial);
+  const [budget, setBudget] = useState("");
+  const titles = ["First, the basics.", "What’s on your plate?", "Tell us about your kitchen.", "Set your food budget."];
+  const copy = ["Your city helps Cravo estimate what ingredients cost.", "We’ll use this to filter and rank meal ideas.",
+    "A kettle and a few minutes are enough to get started.", "Set a limit for this month or add one later from Food budget."];
+  return <main id="main" className="onboarding-page">
+    <header><Brand /><button className="text-button" onClick={onLogout}>Sign out</button></header>
+    <section className="onboarding-body">
+      <div className="steps" aria-label={`Step ${step + 1} of 4`}>{titles.map((_, index) =>
+        <span key={index} className={index <= step ? "done" : ""} />)}</div>
+      <h1>{titles[step]}</h1><p>{copy[step]}</p>
+      <AsyncForm key={step} action={async (form) => {
+        const next = readProfile(form, profile);
+        if (step < 3) {
+          if (!next.name.trim()) throw new Error("Enter your name to continue.");
+          setProfile(next); setStep(step + 1); return;
+        }
+        const allocated = paise(form.get("budget"));
+        if (allocated !== null) {
+          const [starts, ends] = monthDates(indiaToday());
+          await api("budgets", "POST", { starts, ends, allocated });
+        }
+        await api("profile", "PUT", next);
+        await onDone();
+      }}>{busy => <>
+        {step === 0 && <IdentityFields profile={profile} />}
+        {step === 1 && <FoodFields profile={profile} />}
+        {step === 2 && <KitchenFields profile={profile} />}
+        {step === 3 && <label>Monthly amount in ₹ <small>Optional</small>
+          <input name="budget" type="number" min="1" max="100000" step=".01" inputMode="decimal"
+            value={budget} onChange={event => setBudget(event.target.value)} placeholder="3000" />
+        </label>}
+        <div className="form-actions">
+          {step > 0 && <button type="button" className="button secondary" onClick={() => setStep(step - 1)} disabled={busy}><ArrowLeft size={17} /> Back</button>}
+          <button className="button primary" disabled={busy}>{busy ? "Saving…" : step === 3 ? "Go to Today" : "Continue"}<ArrowRight size={17} /></button>
+        </div>
+      </>}</AsyncForm>
+    </section>
+  </main>;
+}
+
+export function ProfileForm({ viewer, onSaved, onLogout, onDelete }: {
+  viewer: Viewer & { profile: Profile }; onSaved: (profile: Profile) => void;
+  onLogout: () => void; onDelete: () => void;
+}) {
+  return <>
+    <section className="surface profile-form">
+      <h2>Your meal preferences</h2>
+      <AsyncForm action={async form => {
+        const saved = await api<Profile>("profile", "PUT", readProfile(form, viewer.profile));
+        onSaved(saved);
+      }}>{busy => <>
+        <IdentityFields profile={viewer.profile} /><FoodFields profile={viewer.profile} /><KitchenFields profile={viewer.profile} />
+        <input type="hidden" name="reminder_present" value="yes" />
+        <label className="toggle-row"><input name="reminder" type="checkbox" defaultChecked={viewer.profile.reminder} /> Show a daily check-in reminder</label>
+        <button className="button primary" disabled={busy}><Check size={16} />{busy ? "Saving…" : "Save preferences"}</button>
+      </>}</AsyncForm>
+    </section>
+    <section className="surface account"><h2>Account</h2>
+      <p><Mail size={16} /> {viewer.demo ? "Local demo account" : viewer.email}</p>
+      <div className="form-actions"><button className="button secondary" onClick={onLogout}>Sign out</button>
+        <button className="text-button danger" onClick={onDelete}>Delete account</button></div>
+    </section>
+  </>;
+}
+
+export function BudgetForm({ active, today, onSaved }: { active: Budget | null; today: string; onSaved: () => void }) {
+  const [starts, ends] = monthDates(today);
+  const [kind, setKind] = useState(active ? "current" : "monthly");
+  return <AsyncForm action={async form => {
+    await api<Budget>("budgets", "POST", {
+      starts: form.get("starts"), ends: form.get("ends"), allocated: paise(form.get("allocated")),
+      daily_limit: paise(form.get("limit")),
+    });
+    onSaved();
+  }}>{busy => <>
+    <label>Budget period<select value={kind} onChange={event => setKind(event.target.value)}>
+      {active && <option value="current">Edit effective period</option>}
+      <option value="monthly">This calendar month</option><option value="custom">Custom dates</option>
+    </select></label>
+    <div className="fields" key={kind}>
+      <label>Start date<input name="starts" type="date" required defaultValue={kind === "current" ? active?.starts : starts} readOnly={kind !== "custom"} /></label>
+      <label>End date<input name="ends" type="date" required defaultValue={kind === "current" ? active?.ends : ends} readOnly={kind !== "custom"} /></label>
+    </div>
+    <label>Food budget (₹)<input name="allocated" type="number" inputMode="decimal" min=".01" max="100000" step=".01" required
+      defaultValue={active ? active.allocated / 100 : undefined} placeholder="3000" /></label>
+    <label>Personal daily cap (₹) <small>Optional</small><input name="limit" type="number" inputMode="decimal" min=".01"
+      max="100000" step=".01" defaultValue={active?.daily_limit ? active.daily_limit / 100 : undefined} /></label>
+    <button className="button primary" disabled={busy}><Wallet size={17} /> {busy ? "Saving…" : "Save budget"}</button>
+  </>}</AsyncForm>;
+}
+
+export function ExpenseForm({ expense, today, onSaved }: { expense?: Expense; today: string; onSaved: () => void }) {
+  const requestKey = useRef("");
+  return <AsyncForm action={async form => {
+    const body = { label: form.get("label"), category: form.get("category"), amount: paise(form.get("amount")), day: form.get("day") };
+    requestKey.current ||= crypto.randomUUID();
+    await api(expense ? "expenses/" + expense.id : "expenses", expense ? "PUT" : "POST",
+      expense ? body : { ...body, request_key: requestKey.current });
+    onSaved();
+  }}>{busy => <>
+    <label>What did you buy?<input name="label" required maxLength={100} defaultValue={expense?.label} placeholder="Campus lunch" /></label>
+    <div className="fields">
+      <label>Amount (₹)<input name="amount" type="number" inputMode="decimal" min=".01" max="100000" step=".01" required
+        defaultValue={expense ? expense.amount / 100 : undefined} placeholder="250" /></label>
+      <label>Date<input name="day" type="date" max={today} defaultValue={expense?.day ?? today} required /></label>
+    </div>
+    <label>Category<select name="category" defaultValue={expense?.category ?? "Groceries"}>
+      {categories.map(category => <option key={category}>{category}</option>)}</select></label>
+    <button className="button primary" disabled={busy}>{busy ? "Recording…" : expense ? "Save changes" : "Record expense"}</button>
+  </>}</AsyncForm>;
+}
