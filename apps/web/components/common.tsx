@@ -3,7 +3,7 @@
 import { ArrowRight, CircleAlert, Leaf, Utensils, X } from "lucide-react";
 import Image from "next/image";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { cash, type Meal } from "./data";
+import { cash, type ImageCredit, type Meal } from "./data";
 
 export function Alert({ children }: { children: ReactNode }) {
   return <div className="alert" role="alert"><CircleAlert size={18} /> <span>{children}</span></div>;
@@ -60,9 +60,15 @@ export function Modal({ title, onClose, children, wide, variant = "" }: {
 }
 
 export function MealImage({ meal }: { meal: Meal }) {
-  if (!meal.image) return <div className="meal-mark" aria-hidden="true"><Utensils size={19} /></div>;
+  const [failed,setFailed]=useState<string|null>(null);
+  if (!meal.image || meal.image === failed) return <div className="meal-mark" aria-hidden="true"><Utensils size={19} /></div>;
   return <Image className="meal-image" src={meal.image} alt="" width={480} height={350}
-    sizes="(max-width: 600px) 45vw, 240px" />;
+    sizes="(max-width: 600px) 45vw, 240px" onError={()=>setFailed(meal.image)} />;
+}
+
+export function PhotoCredit({ credit }: {credit?:ImageCredit|null}) {
+  if (!credit) return null;
+  return <small className="muted"><a href={credit.source} target="_blank" rel="noreferrer">Photo by {credit.author}</a> · <a href={credit.license_url} target="_blank" rel="noreferrer">{credit.license}</a> · resized</small>;
 }
 
 export function MealList({ meals, onMeal }: { meals: Meal[]; onMeal: (meal: Meal) => void }) {

@@ -1,14 +1,12 @@
-import json
-import os
 import re
 from collections import Counter
 from datetime import timedelta
 
-import httpx
 from sqlalchemy import select
 
 from .config import today
 from .inventory import totals as inventory_totals
+from .media import local_image
 from .models import Feedback, MealLog, Price, Recipe
 from .schemas import CheckInInput
 
@@ -106,7 +104,7 @@ def regional_prices(db, city, day):
 def nutrition(recipe, servings=1):
     return {
         key: round(
-            sum(part.ingredient.nutrients[key] * part.grams for part in recipe.ingredients)
+            sum((part.ingredient.nutrients.get(key) or 0) * part.grams for part in recipe.ingredients)
             * servings
             / (100 * recipe.servings),
             1,
@@ -151,9 +149,14 @@ def recipe_view(recipe, prices, day):
         equipment=sorted(tool.id for tool in recipe.equipment),
         ingredients=parts,
         nutrition=nutrition(recipe),
+        nutrition_complete=all(
+            all(part.ingredient.nutrients.get(key) is not None for key in KEYS)
+            for part in recipe.ingredients
+        ),
         instructions=recipe.instructions,
-        image=f"/food/{recipe.id}.webp" if recipe.id in IMAGES else None,
+        image=local_image("food", recipe.id, IMAGES),
         tags=recipe.tags,
+        cuisine=next((tag[8:] for tag in recipe.tags if tag.startswith("cuisine:")), None),
         cost=None if missing else sum(part["cost"] for part in parts),
         pricing="missing" if missing else "stale" if stale else "estimated",
         serving_grams=round(sum(part["grams"] for part in parts)),
@@ -236,67 +239,23 @@ def metrics(meal, context, ratings, recent):
     )
 
 
-def model_reasons(allowed):
-    key = os.getenv("GEMINI_API_KEY")
-    if not key:
-        return {}
-    from fastapi import HTTPException
+def ranked_reasons(allowed):
+    from .ai import approved_choices
 
-    from .discovery import reserve
-
-    model = os.getenv("GEMINI_MODEL", "gemma-4-26b-a4b-it")
-    gemma = model in {"gemma-4-26b-a4b-it", "gemma-4-31b-it"}
-    flash = model in {"gemini-2.5-flash-lite", "gemini-2.5-flash"}
-    if not gemma and not (flash and os.getenv("GEMINI_FREE_TIER_CONFIRMED") == "1"):
-        return {}
-    config = {"maxOutputTokens": 192, "temperature": 0}
-    if gemma:
-        config["thinkingConfig"] = {"thinkingLevel": "MINIMAL"}
-    if flash:
-        config.update(
-            responseMimeType="application/json",
-            thinkingConfig={"thinkingBudget": 0},
-            responseJsonSchema={
-                "type": "object",
-                "properties": {
-                    meal: {"type": "string", "enum": list(tags)} for meal, tags in allowed.items()
-                },
-                "required": list(allowed),
-                "additionalProperties": False,
-            },
-        )
     choices = "\n".join(
         f"{meal}: " + "; ".join(f"{label} = {reason}" for label, reason in reasons.items())
         for meal, reasons in allowed.items()
     )
     prompt = (
-        "Choose one reason label from each row. Use the recipe ID before the colon as the JSON key "
-        "and the chosen label before the equals sign as its value. For example, "
-        'the row pasta: time = quick; cost = cheap could become {"pasta":"time"}. '
-        "Output only the JSON object for these rows:\n" + choices
+        "Choose one reason label for each row. Use the recipe ID before the colon as the JSON key, "
+        "and the label before the equals sign as the value. Output only a JSON object. "
+        'For example {"pasta":"time"}. Rows:\n' + choices
     )
-    try:
-        reserve("gemini", 20)
-        response = httpx.post(
-            f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
-            headers={"x-goog-api-key": key},
-            json={"contents": [{"parts": [{"text": prompt}]}], "generationConfig": config},
-            timeout=4,
-        )
-        response.raise_for_status()
-        parts = response.json()["candidates"][0]["content"]["parts"]
-        output = "".join(part.get("text", "") for part in parts if not part.get("thought")).strip()
-        fenced = re.fullmatch(r"```(?:json)?\s*(.*?)\s*```", output, re.DOTALL)
-        data = json.loads(fenced[1] if fenced else output)
-        if (
-            isinstance(data, dict)
-            and set(data) == set(allowed)
-            and all(value in allowed[meal] for meal, value in data.items())
-        ):
-            return data
-    except (httpx.HTTPError, HTTPException, ValueError, KeyError, IndexError, TypeError):
-        return {}
-    return {}
+    return approved_choices(prompt, allowed)
+
+
+def model_reasons(allowed):
+    return ranked_reasons(allowed)[0]
 
 
 def catalog(db, city):
@@ -381,7 +340,7 @@ def recommend(db, user_id, profile, checkin: CheckInInput, balance, use_model=Tr
             "nutrition": f"Provides an estimated {meal['nutrition']['protein']:g} g protein "
             f"and {meal['nutrition']['fibre']:g} g fibre per serving.",
         }
-    reasons = model_reasons(allowed) if allowed and use_model else {}
+    reasons, explanation_source = ranked_reasons(allowed) if allowed and use_model else ({}, "template")
     for meal in chosen:
         default = {"Super-budget": "cost", "Balanced": "nutrition", "Quick": "time"}[meal["category"]]
         meal["reason"] = allowed[meal["id"]][reasons.get(meal["id"], default)]
@@ -421,7 +380,7 @@ def recommend(db, user_id, profile, checkin: CheckInInput, balance, use_model=Tr
         context=context,
         unavailable=list(WEIGHTS)[len(chosen) :],
         city=profile["city"],
-        explanation_source="gemini" if reasons else "template",
+        explanation_source=explanation_source,
     )
 
 

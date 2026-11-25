@@ -217,6 +217,7 @@ class ShopQuote(Base):
     pincode: Mapped[str] = mapped_column(String(6))
     observed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     url: Mapped[str | None] = mapped_column(String(500))
+    evidence: Mapped[dict | None] = mapped_column(JSON)
 
 
 class SavedRecipe(Base):

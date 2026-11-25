@@ -31,9 +31,11 @@ from .models import (
     CheckIn,
     Expense,
     Feedback,
+    Ingredient,
     MealLog,
     Profile,
     Recipe,
+    RecipeIngredient,
     Restriction,
     User,
     UserEquipment,
@@ -120,6 +122,8 @@ async def guard(request, call_next):
             "/assistant",
             "/checkins",
             "/food/decide",
+            "/food/compare",
+            "/food/quotes/preview",
             "/food/inventory/preview",
             "/food/inventory/photo",
             "/food/inventory/confirm",
@@ -134,7 +138,15 @@ async def guard(request, call_next):
             auth.digest(token[:43])
             if len(token) == 43
             and (
-                path in {"/assistant", "/checkins", "/food/decide", "/public-provider-read"}
+                path
+                in {
+                    "/assistant",
+                    "/checkins",
+                    "/food/decide",
+                    "/food/compare",
+                    "/food/quotes/preview",
+                    "/public-provider-read",
+                }
                 or path.startswith(("/food/inventory/", "/food/planning/"))
             )
             else (request.client.host if request.client else "local")
@@ -275,7 +287,34 @@ def recipes(
     q: str = "",
     diet: Literal["vegan", "vegetarian", "eggetarian"] | None = None,
     equipment: Literal["kettle", "stove", "microwave", "thermometer", "none"] | None = None,
+    picker: bool = False,
 ):
+    if picker and not any((q, diet, equipment)):
+        from .media import local_image
+        from .recommend import IMAGES
+
+        ingredient_names = {}
+        for key, name in db.execute(
+            select(RecipeIngredient.recipe_id, Ingredient.name).join(Ingredient)
+        ):
+            ingredient_names.setdefault(key, []).append(name)
+        return [
+            {
+                "id": key,
+                "name": name,
+                "image": local_image("food", key, IMAGES),
+                "search": " ".join(
+                    [
+                        name,
+                        *ingredient_names.get(key, []),
+                        *(tag[6:] for tag in tags if tag.startswith("alias:")),
+                    ]
+                ),
+            }
+            for key, name, tags in db.execute(
+                select(Recipe.id, Recipe.name, Recipe.tags).order_by(Recipe.name)
+            )
+        ]
     profile = profile_view(db, user.id)
     meals = catalog(db, profile["city"] if profile else "Bengaluru")
     needle = q[:80].strip().casefold()

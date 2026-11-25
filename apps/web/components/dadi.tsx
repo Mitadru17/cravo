@@ -46,7 +46,7 @@ class DadiBoundary extends Component<{ children: ReactNode }, { failed: boolean 
   render() { return this.state.failed ? <DadiMark size={112} /> : this.props.children; }
 }
 
-export function DadiVisual({ state }: { state: DadiState }) {
+export function DadiVisual({ state, animate = true, paused = false }: { state: DadiState; animate?:boolean; paused?:boolean }) {
   const prefs = useDadiPreferences();
   const [manifest, setManifest] = useState<DadiManifest | null>(null);
   const [visible, setVisible] = useState(true);
@@ -65,13 +65,13 @@ export function DadiVisual({ state }: { state: DadiState }) {
     };
   }, []);
   useEffect(() => {
-    if (prefs.mode !== "auto" || !canAnimate) return;
+    if (prefs.mode !== "auto" || !canAnimate || !animate) return;
     let alive = true;
     void getManifest().then(value => { if (alive) setManifest(value); });
     return () => { alive = false; };
-  }, [canAnimate, prefs.mode]);
+  }, [canAnimate, prefs.mode, animate]);
   if (prefs.mode === "hidden") return null;
   return <div className="dadi-visual" data-dadi-state={state} aria-hidden="true">
-    {prefs.mode === "auto" && manifest && visible && canAnimate ? <DadiBoundary><DadiModel state={state} manifest={manifest} /></DadiBoundary> : <DadiMark size={112} />}
+    {prefs.mode === "auto" && manifest && canAnimate ? <DadiBoundary><DadiModel state={state} manifest={manifest} paused={paused || !visible} /></DadiBoundary> : <DadiMark size={112} />}
   </div>;
 }

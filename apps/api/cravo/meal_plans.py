@@ -16,6 +16,7 @@ from .phase3_schema import Servings, Slot, Slug
 from .profile import require_profile
 from .recommend import DIET_ORDER, KNOWN_GROUPS, matches, normalize, recipe_view, regional_prices
 from .schemas import Input, MealCap
+from .taste import affinity, preferences
 
 router = APIRouter(prefix="/food/planning", tags=["Meal planning"])
 
@@ -124,6 +125,7 @@ def build(db, user, body):
     assumed_cost = 0
     known = True
     repeats = defaultdict(int)
+    taste = preferences(db, user.id)
     nutrient = "protein" if profile["goal"] == "high-protein" else "fibre"
 
     def remaining(day):
@@ -175,9 +177,18 @@ def build(db, user, body):
             if body.mode == "budget" and (not known or cost is None or assumed_cost + cost > cap):
                 continue
             rank = (
-                (-(meal["nutrition"][nutrient]) + repeats[recipe.id] * 6, cost or 0)
+                (
+                    -(meal["nutrition"][nutrient]) + repeats[recipe.id] * 6,
+                    cost or 0,
+                    -affinity(taste, meal),
+                )
                 if body.mode == "nutrition"
-                else (repeats[recipe.id], cost or 0, -meal["nutrition"][nutrient])
+                else (
+                    repeats[recipe.id],
+                    cost or 0,
+                    -affinity(taste, meal),
+                    -meal["nutrition"][nutrient],
+                )
             )
             candidates.append((rank, recipe, meal, cost))
         if not candidates:

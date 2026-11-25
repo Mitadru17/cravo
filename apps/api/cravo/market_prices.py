@@ -1,0 +1,216 @@
+"""Supplemental retail observations and an explicit wholesale evidence feed."""
+
+import csv
+from datetime import date, datetime, timedelta
+from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
+
+from sqlalchemy import select
+
+from .config import IST, today
+from .discovery import cached, get_json, reserve
+from .grocery_provider import grams
+from .models import RetailObservation
+
+BASE = "https://prices.openfoodfacts.org"
+AGMARKNET = "https://data.gov.in/resource/variety-wise-daily-market-prices-data-commodity"
+CITIES = {"Bengaluru": ("Bengaluru", "Bangalore"), "Delhi": ("Delhi", "New Delhi")}
+MANDI = {
+    "tomato": "tomato",
+    "onion": "onion",
+    "potato": "raw-potato",
+    "rice": "rice",
+    "cauliflower": "cauliflower",
+    "cabbage": "cabbage",
+}
+
+
+def minor(price):
+    try:
+        amount = Decimal(str(price).replace(",", "")) * 100
+        return (
+            int(amount.quantize(Decimal("1"), rounding=ROUND_HALF_UP))
+            if 0 < amount <= 100_000_000
+            else None
+        )
+    except (InvalidOperation, ValueError):
+        return None
+
+
+def open_prices(city):
+    def lookup():
+        reserve("open-prices", 18)
+        headers = {"User-Agent": "Cravo/0.6 (Open Prices retailer observation reader)"}
+        names = CITIES.get(city, (city,))
+        locations = get_json(
+            BASE + "/api/v1/locations",
+            {
+                "osm_address_city__like": names[0],
+                "osm_address_country_code": "IN",
+                "size": 30,
+            },
+            headers,
+        )
+        ids = [
+            row["id"]
+            for row in locations.get("items", [])
+            if isinstance(row, dict)
+            and row.get("osm_address_city") in names
+            and row.get("osm_address_country_code") == "IN"
+            and type(row.get("id")) is int
+        ]
+        if not ids:
+            return []
+        result = get_json(
+            BASE + "/api/v1/prices",
+            {
+                "location_id__in": ",".join(map(str, ids)),
+                "currency": "INR",
+                "size": 50,
+                "order_by": "-date",
+                "date__gte": str(today() - timedelta(days=60)),
+            },
+            headers,
+        )
+        return [
+            row
+            for row in result.get("items", [])
+            if isinstance(row, dict) and row.get("location_id") in ids
+        ]
+
+    return cached(("open-prices-city", city), lookup, 3600)
+
+
+def refresh_retail(db, city):
+    from .acquisition import PACK_MATCH, pack_matches
+    from .food_graph import upsert
+
+    for reading in open_prices(city):
+        product = reading.get("product") or {}
+        location = reading.get("location") or {}
+        proof = reading.get("proof") or {}
+        title = product.get("product_name") or ""
+        if (
+            reading.get("currency") != "INR"
+            or type(reading.get("id")) is not int
+            or not location.get("osm_name")
+            or proof.get("type") not in {"RECEIPT", "PRICE_TAG"}
+        ):
+            continue
+        try:
+            observed = date.fromisoformat(reading.get("date") or "")
+        except ValueError:
+            continue
+        if not today() - timedelta(days=60) <= observed <= today():
+            continue
+        weight = grams(product.get("quantity"))
+        price = minor(reading.get("price"))
+        name = next((key for key in PACK_MATCH if pack_matches(key, title)), None)
+        if not weight or not price or not name:
+            continue
+        upsert(
+            db,
+            RetailObservation,
+            dict(
+                provider="open-prices",
+                listing=str(reading["id"]),
+                pincode=(location.get("osm_address_postcode") or "")[:6],
+                observed_at=datetime.combine(observed, datetime.min.time(), tzinfo=IST),
+                barcode=None,
+                attributes=dict(
+                    city=city,
+                    ingredient=name,
+                    market=location["osm_name"][:100],
+                    price=price,
+                    quantity=weight,
+                    unit="g",
+                    kind="retail observation",
+                    proof=proof["type"],
+                    paise_per_kg=price * 1000 // weight,
+                    date=str(observed),
+                    url=f"{BASE}/prices/{reading['id']}",
+                ),
+            ),
+            ["provider", "listing", "pincode", "observed_at"],
+        )
+    db.commit()
+
+
+def market_rows(db, city, needs):
+    if not needs:
+        return []
+    records = db.scalars(
+        select(RetailObservation)
+        .where(
+            RetailObservation.provider.in_(("open-prices", "agmarknet")),
+            RetailObservation.observed_at >= datetime.now(IST) - timedelta(days=60),
+        )
+        .order_by(RetailObservation.observed_at.desc())
+        .limit(1000)
+    )
+    names = {part["id"]: part["name"] for part in needs}
+    result = []
+    for record in records:
+        row = record.attributes
+        if row.get("city") == city and row.get("ingredient") in names:
+            result.append({**row, "name": names[row["ingredient"]], "provider": record.provider})
+    return result[:30]
+
+
+def import_mandi(db, path, city, district):
+    """Accept the official AGMARKNET export. Prices are per 100 kg and stay wholesale."""
+    from .food_graph import upsert
+
+    counter = 0
+    with open(path, encoding="utf-8-sig", newline="") as data:
+        for original in csv.DictReader(data):
+            row = {
+                key.casefold().replace("_", " ").strip(): value.strip()
+                for key, value in original.items()
+                if key and value
+            }
+            if row.get("district", "").casefold() != district.casefold():
+                continue
+            ingredient = MANDI.get(row.get("commodity", "").casefold())
+            if not ingredient or not row.get("market"):
+                continue
+            try:
+                observed = datetime.strptime(row["arrival date"], "%d/%m/%Y").date()
+            except (KeyError, ValueError):
+                continue
+            low, modal, high = [minor(row.get(f"{label} price")) for label in ("min", "modal", "max")]
+            if not all((low, modal, high)) or not low <= modal <= high or observed > today():
+                continue
+            identity = "|".join(
+                [city, row["market"], ingredient, row.get("variety", ""), row.get("grade", "")]
+            )
+            from hashlib import sha256
+
+            upsert(
+                db,
+                RetailObservation,
+                dict(
+                    provider="agmarknet",
+                    listing=sha256(identity.encode()).hexdigest(),
+                    pincode="",
+                    observed_at=datetime.combine(observed, datetime.min.time(), tzinfo=IST),
+                    barcode=None,
+                    attributes=dict(
+                        city=city,
+                        ingredient=ingredient,
+                        market=row["market"][:100],
+                        price=modal,
+                        quantity=100,
+                        unit="kg",
+                        kind="wholesale mandi observation",
+                        date=str(observed),
+                        paise_per_kg=modal // 100,
+                        low=low // 100,
+                        high=high // 100,
+                        url=AGMARKNET,
+                    ),
+                ),
+                ["provider", "listing", "pincode", "observed_at"],
+            )
+            counter += 1
+    db.commit()
+    return counter

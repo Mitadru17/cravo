@@ -138,7 +138,7 @@ export function PermissionCenter({ profile, onCity }: { profile: Profile; onCity
         <option value="auto">3D when available</option><option value="2d">2D only</option><option value="hidden">Hide character image</option>
       </select></label>
       <label>Voice language<select value={prefs.language} onChange={event => set("language", event.target.value as DadiPreferences["language"])}>
-        <option value="en-IN">English (India)</option><option value="hi-IN">Hindi</option>
+        <option value="en-IN">English (India)</option><option value="hi-IN">Hindi</option><option value="hinglish">Hinglish</option>
       </select></label>
     </div>
     <label className="toggle-row"><input type="checkbox" checked={prefs.voice} onChange={event => set("voice", event.target.checked)} /> Voice controls</label>

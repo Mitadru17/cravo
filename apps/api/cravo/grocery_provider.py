@@ -24,8 +24,13 @@ RETAILERS = {
 
 
 def grams(pack):
+    value = str(pack).casefold().strip()
+    value = re.sub(r"^1\s+pack\s*\(([^()]*)\)$", r"\1", value)
+    suffix = re.fullmatch(r"(.+?)\s*[x×]\s*(\d{1,2})", value)
+    if suffix:
+        value = f"{suffix[2]} x {suffix[1]}"
     match = re.fullmatch(
-        r"\s*(?:(\d{1,2})\s*[x×]\s*)?(\d{1,5}(?:\.\d{1,3})?)\s*(kg|g|gm|grams)\s*", str(pack).casefold()
+        r"(?:(\d{1,2})\s*[x×]\s*)?(\d{1,5}(?:\.\d{1,3})?)\s*(kg|g|gm|gms|grams?)", value
     )
     if match:
         total = int(match[1] or "1") * Decimal(match[2]) * (1000 if match[3] == "kg" else 1)
@@ -55,6 +60,19 @@ def normalize_listing(row, pincode, instant):
     price = latest.get("priceMinor")
     if type(price) is not int or not (0 < price <= 10_000_000) or latest.get("currency") != "INR":
         price = None
+    images = row.get("imageUrls")
+    image = (
+        next(
+            (
+                url
+                for url in images
+                if isinstance(url, str) and url.startswith("https://") and len(url) <= 500
+            ),
+            None,
+        )
+        if isinstance(images, list)
+        else None
+    )
     return dict(
         id=str(row.get("id", ""))[:80],
         title=title.strip()[:180],
@@ -68,6 +86,7 @@ def normalize_listing(row, pincode, instant):
         observed_at=observed.isoformat(),
         fresh=instant - observed <= timedelta(hours=24),
         source="Rewalto shelf observation",
+        image=image,
         url=valid_url(row.get("url"), retailer[1]),
     )
 

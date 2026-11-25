@@ -52,6 +52,45 @@ def seed_catalog(db, sample_day=SAMPLE_DAY):
     for record in graph:
         if record["base_id"]:
             db.merge(IngredientVariant(id=record["id"], base_id=record["base_id"], label=record["name"]))
+    coverage = [
+        json.loads(line) for line in (DATA / "ingredient-coverage.jsonl").read_text().splitlines()
+    ]
+    for record in coverage:
+        db.merge(
+            Ingredient(**{key: val for key, val in record.items() if key not in {"key", "aliases"}})
+        )
+    for key, name, allergens in (
+        ("poha", "Rice flakes (poha, dry)", []),
+        ("basmati-rice", "White basmati rice (dry)", []),
+        ("ragi-flour", "Finger millet flour (ragi)", []),
+        ("curry-leaves", "Fresh curry leaves", []),
+        ("split-toor", "Split pigeon peas (toor dal, dry)", []),
+        ("split-urad", "Split urad dal (dry)", []),
+        ("split-moong", "Split yellow moong dal (dry)", []),
+        ("jaggery", "Cane jaggery", []),
+        ("rice-flour", "White rice flour", []),
+        ("sambar-powder", "Sambar spice blend", []),
+        ("fenugreek-greens", "Fresh fenugreek leaves (methi)", []),
+        ("sev", "Plain chickpea-flour sev", []),
+        ("idli-batter", "Fermented rice and urad idli batter", []),
+        ("fruit-salt", "Unflavoured fruit salt (leavening)", []),
+        ("maida", "Refined wheat flour (maida)", ["wheat", "gluten"]),
+        ("split-chana", "Split Bengal gram (chana dal, dry)", []),
+        ("soaked-sago", "Soaked and drained tapioca pearls (sabudana)", []),
+    ):
+        if not db.get(Ingredient, key):
+            db.add(
+                Ingredient(
+                    id=key,
+                    name=name,
+                    fdc_id=0,
+                    fdc_description="No verified composition source",
+                    nutrients={},
+                    allergens=allergens,
+                    allergens_known=key not in {"sambar-powder", "sev", "idli-batter"},
+                )
+            )
+    db.flush()
     ingredient_ids = {food["id"] for food in foods + graph}
     for line in (DATA / "recipes.txt").read_text().splitlines():
         name, description, diet, minutes, tools, tags, ingredients, *steps = line.split("|")
@@ -86,6 +125,9 @@ def seed_catalog(db, sample_day=SAMPLE_DAY):
             db.merge(RecipeIngredient(recipe_id=slug, ingredient_id=key, grams=int(grams)))
         for tool in filter(None, tools.split(",")):
             db.merge(RecipeEquipment(recipe_id=slug, equipment_id=tool))
+    from .recipe_import import import_recipes
+
+    import_recipes(db, DATA / "recipes-india.txt", coverage)
 
 
 def import_prices(db, path):

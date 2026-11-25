@@ -4,7 +4,7 @@ import { ArrowRight, Clock3, CookingPot, Flame, Leaf, Sparkles, ThumbsDown, Thum
 import { motion, useReducedMotion } from "motion/react";
 import Link from "next/link";
 import { useRef, useState } from "react";
-import { Alert, AsyncForm, Blank, MealImage, Modal } from "./common";
+import { Alert, AsyncForm, Blank, MealImage, Modal, PhotoCredit } from "./common";
 import { CookingSteps, RecipeVideos, SaveRecipe } from "./recipe-tools";
 import { RecipeIngredientCard } from "./discover";
 import { EmbeddedComparison } from "./intent";
@@ -68,7 +68,7 @@ export function Recommendations({ result, onMeal }: { result: Result; onMeal: (m
           transition={{ duration: .18, delay: reduced ? 0 : index * .04, ease: [.23, 1, .32, 1] }}>
           <div className="recommend-meta"><span><Glyph size={16} />{meal.category}</span><strong>{meal.cost === null ? "—" : cash(meal.cost)}</strong></div>
           <MealImage meal={meal} /><h3>{meal.name}</h3>
-          <div className="meal-facts"><span><Clock3 size={15} />{meal.minutes} min</span><span><Flame size={15} />{Math.round(meal.nutrition.calories)} kcal</span></div>
+          <div className="meal-facts"><span><Clock3 size={15} />{meal.minutes} min</span>{meal.nutrition_complete !== false && <span><Flame size={15} />{Math.round(meal.nutrition.calories)} kcal</span>}</div>
           <p>{meal.reason}</p>
           <button className="text-button" onClick={() => onMeal(meal)}>View recipe <ArrowRight size={16} /></button>
         </motion.article>;
@@ -84,7 +84,7 @@ export function Recommendations({ result, onMeal }: { result: Result; onMeal: (m
 }
 
 export function RecipeDetail({ meal, identity, onClose, onSaved, onOpen }: {
-  meal: Meal; identity: string; onClose: () => void; onSaved: () => void; onOpen: (id: string) => Promise<void>;
+  meal: Meal; identity: string; onClose: () => void; onSaved: (usedPantry:boolean) => void; onOpen: (id: string) => Promise<void>;
 }) {
   const [logging, setLogging] = useState(false);
   const [servings, setServings] = useState(1);
@@ -113,6 +113,7 @@ export function RecipeDetail({ meal, identity, onClose, onSaved, onOpen }: {
         {meal.reason && <p>{meal.reason}</p>}
       </div>
     </div>
+    <PhotoCredit credit={meal.image_credit} />
     <div className="recipe-toolbar">
       <label>Servings<select value={servings} onChange={event=>setServings(Number(event.target.value))}>
         {Array.from({length:10},(_,index)=><option key={index} value={index+1}>{index+1}</option>)}</select></label>
@@ -121,13 +122,13 @@ export function RecipeDetail({ meal, identity, onClose, onSaved, onOpen }: {
     </div>
     <div className="recipe-stats">
       <div><small>Est. ingredient cost</small><strong>{meal.cost === null ? "Unavailable" : cash(meal.cost*servings)}</strong></div>
-      <div><small>Energy</small><strong>{portion(meal.nutrition.calories)} kcal</strong></div>
+      {meal.nutrition_complete !== false && <><div><small>Energy</small><strong>{portion(meal.nutrition.calories)} kcal</strong></div>
       <div><small>Protein</small><strong>{portion(meal.nutrition.protein)} g</strong></div>
-      <div><small>Fibre</small><strong>{portion(meal.nutrition.fibre)} g</strong></div>
+      <div><small>Fibre</small><strong>{portion(meal.nutrition.fibre)} g</strong></div></>}
     </div>
     {meal.projected_balance != null && servings === 1 && <p className="muted">Estimated balance after this meal: {cash(meal.projected_balance)}.</p>}
     {meal.pricing !== "estimated" && <Alert>{meal.pricing === "stale" ? "This price estimate is out of date." : "Some ingredient prices are missing."}</Alert>}
-    <p className="muted">Also estimated: {meal.nutrition.carbs} g carbs and {meal.nutrition.fat} g fat per serving. USDA FoodData Central inputs.</p>
+    <p className="muted">{meal.nutrition_complete === false ? "Some ingredients lack composition data for a full nutrition estimate." : <>Also estimated: {meal.nutrition.carbs} g carbs and {meal.nutrition.fat} g fat per serving. USDA FoodData Central inputs.</>}</p>
     <h3>Ingredients and estimated cost</h3>
     <div className="ingredient-tiles">{meal.ingredients.map(part => <RecipeIngredientCard
       key={part.id} part={{ ...part, image: part.image ?? null, measure: null }} servings={servings}
@@ -177,7 +178,7 @@ export function RecipeDetail({ meal, identity, onClose, onSaved, onOpen }: {
       requestKey.current ||= crypto.randomUUID();
       await api("logs", "POST", { recipe_id: meal.id, servings: Number(form.get("servings")),
         expense: spend ? paise(form.get("expense")) : null, request_key: requestKey.current, use_pantry:form.has("usePantry") });
-      onSaved();
+      onSaved(form.has("usePantry"));
     }}>{busy => <>
       <label>Servings eaten<input name="servings" type="number" min={1} max={10} defaultValue={servings} required /></label>
       <label className="toggle-row"><input type="checkbox" name="usePantry" /> Deduct ingredients used from my pantry</label>

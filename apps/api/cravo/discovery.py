@@ -226,7 +226,53 @@ def wiki_recipe(identifier):
     rows = cached(("wikibooks-recipe", identifier), lambda: wiki_rows(identifier=identifier), 86_400)
     if not rows or rows[0]["id"] != identifier:
         raise HTTPException(404, "Recipe not found.")
-    return rows[0]
+    return cached(("wikibooks-steps", identifier), lambda: wiki_steps(rows[0]), 86_400)
+
+
+def wiki_steps(row):
+    reserve("wikibooks", 80)
+    try:
+        parsed = get_json(
+            "https://en.wikibooks.org/w/api.php",
+            {
+                "action": "parse",
+                "pageid": row["id"],
+                "prop": "wikitext|revid",
+                "format": "json",
+                "formatversion": 2,
+            },
+            {"User-Agent": "Cravo/0.6 (local food catalogue and cookbook search)"},
+        ).get("parse", {})
+    except HTTPException:
+        return row
+    text = parsed.get("wikitext", "")
+    if not isinstance(text, str):
+        return row
+    ingredients, steps = [], []
+    section = ""
+    for line in text.splitlines():
+        if heading := re.fullmatch(r"=+\s*(.*?)\s*=+", line.strip()):
+            section = heading[1].casefold()
+            continue
+        if not re.match(r"^\s*[*#]+\s*", line) or "{{" in line or "<" in line:
+            continue
+        item = re.sub(r"^\s*[*#]+\s*", "", line)
+        item = re.sub(r"\[\[(?:[^\]|]+\|)?([^\]]+)\]\]", r"\1", item).strip(" '\t")
+        if "[" in item or not item:
+            continue
+        if "ingredient" in section:
+            ingredients.append({"name": item[:220], "measure": None})
+        elif re.search(r"procedure|method|preparation|instructions|directions", section):
+            steps.append(item[:650])
+    version = parsed.get("revid")
+    return {
+        **row,
+        "inspected": True,
+        "license": "CC BY-SA 4.0",
+        "ingredients": ingredients[:30],
+        "instructions": "\n".join(steps[:18]),
+        "revision": version,
+    }
 
 
 CURATED = {

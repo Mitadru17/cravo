@@ -112,6 +112,7 @@ test("private recipe and meal planning steppers preserve fields on Back", async 
   await expect(recipe.getByRole("button", { name: "Saved recipe" })).toBeVisible();
   await recipe.getByRole("button", { name: "Close dialog" }).click();
   await nav.getByRole("link", { name: "Plan" }).click();
+  await page.getByRole("searchbox", { name: "Find a recipe" }).fill("Banana kettle oats");
   await page.getByRole("button", { name: "Choose Banana kettle oats" }).click();
   await page.getByRole("button", { name: "Continue to schedule" }).click();
   await page.getByLabel("Servings").fill("2");

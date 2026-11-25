@@ -6,19 +6,20 @@ import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { Alert, AsyncForm, Blank, Modal } from "./common";
+import { Alert, AsyncForm, Blank, Modal, PhotoCredit } from "./common";
 import { OnlinePacks, StepLine } from "./comparison";
-import { api, cash, dateLabel, diets, tools, type Meal, type Nutrients } from "./data";
+import { api, cash, dateLabel, diets, tools, type ImageCredit, type Meal, type Nutrients } from "./data";
 import { CookingSteps, RecipeVideos, SaveRecipe } from "./recipe-tools";
 
 export type CataloguePart = {
   id: string | null; name: string; grams: number | null; measure: string | null;
-  image: string | null; pantry?: number; nutrients?: Nutrients; nutrition_url?: string;
+  image: string | null; category?: string; pantry?: number; nutrients?: Nutrients; nutrition_url?: string;
 };
 type SourceRecipe = {
   id: string; name: string; status: "source" | "personal"; description: string; image: string | null;
   diet: null; minutes: number | null; cost: null; pricing: "missing"; cuisine: string | null;
   category: string | null; source: string | null; source_url: string | null; observed_at: string | null;
+  source_license?: string;
   image_source: string | null; stale: boolean; saved: boolean; video: string | null; servings: number | null;
   instructions: string[]; ingredients: CataloguePart[];
 };
@@ -29,7 +30,7 @@ export type CatalogueMeal = Meal & {
 type Recipe = CatalogueMeal | SourceRecipe;
 type Ingredient = {
   id: string; name: string; image: string | null; nutrients: Nutrients; nutrition_source: string;
-  nutrition_url: string; allergens: string[]; known: boolean; pantry: number;
+  nutrition_url: string | null; image_credit?:ImageCredit|null; allergens: string[]; known: boolean; pantry: number;
   price: { paise_per_kg: number; source: string; observed_on: string; city: string; stale: boolean } | null;
   recipes?: { id: string; name: string }[]; pincode?: string;
 };
@@ -109,7 +110,7 @@ export function RecipeIngredientCard({ part, servings, onLeave, price, observed 
       {amount && <small>{amount}</small>}
       {part.pantry !== undefined && <small>{enough ? "In your pantry" : part.pantry > 0 ? `${part.pantry} g in pantry` : "Missing from pantry"}</small>}
       {price != null && <small>{cash(price * servings)} est.{observed && " · " + dateLabel(observed)}</small>}
-      {part.nutrients && <small>{part.nutrients.protein} g protein per 100 g</small>}
+      {part.nutrients?.protein != null && <small>{part.nutrients.protein} g protein per 100 g</small>}
     </div>
   </div>;
 }
@@ -128,7 +129,8 @@ function IngredientDetail({ data, onClose, onOpen }: {
     </div>
     <h3>Nutrition per 100 g</h3><IngredientFacts nutrients={data.nutrients} />
     {data.nutrients.protein != null && <p>{data.nutrients.protein} g protein per 100 g of this source food.</p>}
-    <p className="muted">{data.nutrition_source} · <a href={data.nutrition_url} target="_blank" rel="noreferrer">USDA FoodData Central</a></p>
+    <p className="muted">{data.nutrition_source}{data.nutrition_url && <> · <a href={data.nutrition_url} target="_blank" rel="noreferrer">USDA FoodData Central</a></>}</p>
+    <PhotoCredit credit={data.image_credit} />
     <OnlinePacks pincode={data.pincode ?? ""} query={data.name.split(" (")[0]} />
     {!!data.recipes?.length && <><h3>Recipes with {data.name.toLowerCase()}</h3><ul className="work-rows">
       {data.recipes.map(meal => <li key={meal.id}><button className="text-button" onClick={() => onOpen({ type: "recipe", id: meal.id })}>{meal.name} <ArrowRight size={15} /></button></li>)}
@@ -147,6 +149,7 @@ function SourceDetail({ data, onClose, onSaved, media, cook, identity }: {
         <p>{[data.cuisine, data.category, data.minutes && `${data.minutes} min`, data.servings && `${data.servings} serving(s)`].filter(Boolean).join(" · ")}</p>
         <p>{data.source_url ? <a href={data.source_url} target="_blank" rel="noreferrer">{data.source} <ArrowUpRight size={13} /></a> : data.source}
           {data.observed_at && ` · ${data.stale ? "Cached" : "Retrieved"} ${dateLabel(data.observed_at)}`}</p>
+        {data.source_license && <p className="muted">Sections adapted from Wikibooks contributors · <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noreferrer">{data.source_license}</a></p>}
         <SaveRecipe recipe={data.id} initial={data.saved} onSaved={onSaved} />
       </div>
     </div>

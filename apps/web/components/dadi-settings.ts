@@ -3,8 +3,9 @@
 import { useSyncExternalStore } from "react";
 
 export type DadiPreferences = {
-  mode: "auto" | "2d" | "hidden"; language: "en-IN" | "hi-IN"; voice: boolean; readAloud: boolean; guidance: boolean;
+  mode: "auto" | "2d" | "hidden"; language: "en-IN" | "hi-IN" | "hinglish"; voice: boolean; readAloud: boolean; guidance: boolean;
 };
+export const speechLocale = (language: DadiPreferences["language"]) => language === "hinglish" ? "en-IN" : language;
 const defaults: DadiPreferences = { mode: "auto", language: "en-IN", voice: true, readAloud: false, guidance: true };
 const key = "cravo-dadi-preferences";
 const listeners = new Set<() => void>();

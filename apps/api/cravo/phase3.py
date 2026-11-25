@@ -8,11 +8,13 @@ from sqlalchemy import delete, select
 from . import (
     acquisition,
     catalogue,
+    checkout,
     discovery,
     food_graph,
     grocery_provider,
     inventory,
     ledger,
+    market_prices,
     planning,
 )
 from .auth import DB, Account
@@ -31,6 +33,7 @@ from .models import (
     now,
 )
 from .phase3_schema import (
+    CheckoutText,
     CompareInput,
     ContextInput,
     PantryInput,
@@ -158,6 +161,11 @@ def create_quote(body: ShopQuoteInput, db: DB, user: Account):
     return acquisition.amount_view(quote)
 
 
+@router.post("/quotes/preview")
+def preview_checkout(body: CheckoutText, user: Account):
+    return checkout.preview(body.text)
+
+
 @router.delete("/quotes/{quote_id}", status_code=204)
 def remove_quote(quote_id: int, db: DB, user: Account):
     db.delete(owned(db, ShopQuote, user.id, quote_id))
@@ -170,15 +178,20 @@ def compare_food(body: CompareInput, db: DB, user: Account):
     balance = ledger.summarize(db, ledger.period_for(db, user.id, today()))
     if body.context:
         profile = {**profile, "exclusions": profile["exclusions"] + body.context.avoid}
-    return acquisition.compare(
-        db,
-        user.id,
-        profile,
-        recipe_or_404(db, body.recipe_id),
-        body,
-        balance,
-        current_context=body.context.model_dump() if body.context else None,
-    )
+    recipe = recipe_or_404(db, body.recipe_id)
+    context = body.context.model_dump() if body.context else None
+    result = acquisition.compare(db, user.id, profile, recipe, body, balance, current_context=context)
+    if body.refresh_prices and any(part["missing"] for part in result["ingredients"]):
+        status = acquisition.refresh_shelf(db, result["ingredients"], result["location"]["pincode"])
+        try:
+            market_prices.refresh_retail(db, profile["city"])
+        except HTTPException:
+            status.append("Open Prices did not respond. Saved market observations remain available.")
+        result = acquisition.compare(
+            db, user.id, profile, recipe, body, balance, current_context=context
+        )
+        result["price_status"] = status
+    return result
 
 
 @router.get("/packs")
@@ -186,7 +199,7 @@ def online_packs(db: DB, user: Account, q: Annotated[str, Query(min_length=1, ma
     pincode = acquisition.settings(db, user.id)["pincode"]
     if not q.strip():
         raise HTTPException(422, "Enter a product or ingredient name.")
-    return grocery_provider.search_packs(q.strip(), pincode)
+    return food_graph.remember_retail(db, grocery_provider.search_packs(q.strip(), pincode), pincode)
 
 
 @router.get("/discover")

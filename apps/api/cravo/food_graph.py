@@ -1,11 +1,13 @@
 """Names and source records that bridge ingredient, retail and inventory identities."""
 
+import json
 import os
 import re
 import unicodedata
 from datetime import datetime, timedelta
 from difflib import get_close_matches
 from hashlib import sha256
+from pathlib import Path
 from typing import Annotated
 
 from fastapi import APIRouter, HTTPException, Query
@@ -62,7 +64,26 @@ ALIASES = {
     "semolina": ("semolina", "rava", "sooji", "suji", "सूजी"),
     "raw-potato": ("potato", "potatoes", "aloo", "aalu", "आलू"),
     "poha": ("poha", "flattened rice", "chira", "चिवड़ा", "চিঁড়ে"),
+    "tofu": ("tofu", "bean curd", "firm tofu"),
+    "peanuts": ("peanuts", "peanut", "groundnuts", "groundnut", "moongphali", "kadalekayi"),
+    "chickpeas": ("chickpea", "chickpeas", "kabuli chana", "chana", "garbanzo"),
+    "dry-moong": ("whole moong", "dry moong", "whole mung", "sabut moong"),
+    "split-moong": ("moong dal", "mung dal", "yellow moong dal", "hesaru bele"),
+    "split-toor": ("toor dal", "tur dal", "arhar dal", "split pigeon peas", "togari bele"),
+    "split-urad": ("urad dal", "split black gram", "uddina bele"),
+    "ragi-flour": ("ragi", "ragi flour", "finger millet flour", "nachni", "ರಾಗಿ"),
+    "curry-leaves": ("curry leaves", "kadi patta", "karibevu", "ಕರಿಬೇವು"),
+    "jaggery": ("jaggery", "gur", "gud", "bella", "গুড়"),
+    "split-chana": ("chana dal", "split bengal gram", "kadale bele"),
+    "maida": ("maida", "plain flour", "refined wheat flour"),
+    "soaked-sago": ("soaked sabudana", "soaked sago", "soaked tapioca pearls"),
 }
+NAMED_FOODS = [
+    json.loads(line)
+    for line in (Path(__file__).with_name("data") / "ingredient-coverage.jsonl").read_text().splitlines()
+]
+for food in NAMED_FOODS:
+    ALIASES[food["id"]] = tuple(dict.fromkeys((*ALIASES.get(food["id"], ()), *food["aliases"])))
 
 NONFOOD = re.compile(
     r"\b(?:detergent|dishwash\w*|soap|shampoo|toothpaste|toothbrush|saniti[sz]er|cleaner|"
@@ -97,7 +118,21 @@ CATEGORIES = {
     "fruit": ("apple", "banana", "dates", "lemon", "mango", "fruit", "orange", "guava", "papaya"),
     "dairy": ("paneer", "cheese", "curd", "milk", "yogurt", "butter", "ghee"),
     "eggs": ("egg",),
-    "meat": ("chicken", "fish", "pork", "duck", "beef", "meat", "mutton", "shrimp", "turkey"),
+    "meat": (
+        "chicken",
+        "fish",
+        "pork",
+        "duck",
+        "beef",
+        "meat",
+        "mutton",
+        "lamb",
+        "shrimp",
+        "turkey",
+        "tilapia",
+        "mackerel",
+        "salmon",
+    ),
     "oils": ("oil",),
     "spices": (
         "salt",
@@ -117,6 +152,11 @@ CATEGORIES = {
         "carrot",
         "spinach",
         "potato",
+        "brinjal",
+        "gourd",
+        "pumpkin",
+        "radish",
+        "yam",
         "corn",
         "beet",
         "vegetable",
@@ -128,11 +168,13 @@ CATEGORIES = {
 
 def words(text):
     value = unicodedata.normalize("NFKC", text).casefold()
-    return " ".join(re.sub(r"[^\w\u0900-\u097f\u0980-\u09ff]+", " ", value).split())
+    return " ".join(re.sub(r"[^\w\u0900-\u09ff\u0b80-\u0cff]+", " ", value).split())
 
 
 def category(name):
     text = words(name)
+    if re.search(r"\b(?:oat|soy|soya|almond|coconut) milk\b", text):
+        return "drinks"
     for key, terms in CATEGORIES.items():
         if any(re.search(rf"\b{term}s?\b", text) for term in terms):
             return key
@@ -162,7 +204,11 @@ def ingredient_match(db, title, *, fuzzy=False):
     clean = words(UNIT.sub(" ", title))
     if not clean or NONFOOD.search(clean):
         return None, None
-    names = {alias: key for key, aliases in ALIASES.items() for alias in aliases}
+    alias_keys = {}
+    for key, aliases in ALIASES.items():
+        for alias in aliases:
+            alias_keys.setdefault(alias, set()).add(key)
+    names = {alias: next(iter(keys)) for alias, keys in alias_keys.items() if len(keys) == 1}
     if clean in names and (row := db.get(Ingredient, names[clean])):
         return row, "matched"
     if fuzzy:
@@ -183,9 +229,7 @@ def ingredient_match(db, title, *, fuzzy=False):
 
 def ingredient_card(row, prices, pantry, day, city):
     result = ingredient_view(row, prices, pantry, day, city)
-    result.update(
-        kind="ingredient", category=category(row.name), unit="g", aliases=list(ALIASES.get(row.id, ()))
-    )
+    result.update(kind="ingredient", unit="g", aliases=list(ALIASES.get(row.id, ())))
     return result
 
 
@@ -375,15 +419,9 @@ def barcode(code: str, db: DB, user: Account):
     return find_barcode(db, code)
 
 
-@router.get("/search")
-def search(
-    db: DB,
-    user: Account,
-    q: Annotated[str, Query(max_length=100)] = "",
-    offset: Annotated[int, Query(ge=0, le=5000)] = 0,
-):
+def ingredient_search(db, q):
     term = words(q)
-    day, city, prices, pantry = profile_context(db, user.id)
+    exact = {key for key, aliases in ALIASES.items() if term and term in aliases}
     matches = {
         key for key, aliases in ALIASES.items() if term and any(term in alias for alias in aliases)
     }
@@ -396,11 +434,23 @@ def search(
                 Ingredient.id.in_(matches),
                 func.lower(Ingredient.name).contains(term, autoescape=True),
             )
-        ).order_by(case((Ingredient.id.in_(matches), 0), else_=1))
+        ).order_by(case((Ingredient.id.in_(exact), 0), (Ingredient.id.in_(matches), 1), else_=2))
     else:
         statement = statement.order_by(case((Ingredient.id.startswith("fdc-"), 1), else_=0))
-    statement = statement.order_by(Ingredient.name, Ingredient.id).offset(offset).limit(13)
-    rows = db.scalars(statement).all()
+    return statement.order_by(Ingredient.name, Ingredient.id), matches
+
+
+@router.get("/search")
+def search(
+    db: DB,
+    user: Account,
+    q: Annotated[str, Query(max_length=100)] = "",
+    offset: Annotated[int, Query(ge=0, le=5000)] = 0,
+):
+    term = words(q)
+    day, city, prices, pantry = profile_context(db, user.id)
+    statement, matches = ingredient_search(db, q)
+    rows = db.scalars(statement.offset(offset).limit(13)).all()
     products = select(GroceryVariant).join(GroceryProduct)
     if term:
         products = products.where(
@@ -484,7 +534,10 @@ def products(db: DB, user: Account, q: Annotated[str, Query(min_length=3, max_le
 @router.get("/local-offers")
 def local_offers(db: DB, user: Account, q: Annotated[str, Query(min_length=2, max_length=80)]):
     pin = settings(db, user.id)["pincode"]
-    rows = grocery_provider.search_packs(q, pin)
+    return remember_retail(db, grocery_provider.search_packs(q, pin), pin)
+
+
+def remember_retail(db, rows, pin):
     for row in rows:
         if row.get("id"):
             upsert(

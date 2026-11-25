@@ -1,12 +1,24 @@
+import re
+from dataclasses import dataclass
 from datetime import UTC, timedelta
 from decimal import ROUND_CEILING, Decimal
 from itertools import combinations
 
+from fastapi import HTTPException
 from sqlalchemy import select
 
+from . import market_prices
 from .config import IST, today
 from .inventory import totals as available_pantry
-from .models import CheckIn, FoodSettings, Ingredient, RecipeIngredient, ShopQuote, now
+from .models import (
+    CheckIn,
+    FoodSettings,
+    Ingredient,
+    RecipeIngredient,
+    RetailObservation,
+    ShopQuote,
+    now,
+)
 from .phase3_schema import ContextInput
 from .recommend import (
     DIET_ORDER,
@@ -29,6 +41,162 @@ PROVIDERS = {
 }
 INGREDIENT_CHANNELS = {"groceries", "local"}
 QUOTE_HOURS = {"groceries": 24, "local": 24 * 14, "delivery": 4, "nearby": 24}
+
+# A search phrase retrieves candidates. Only an unambiguous food form can feed a basket.
+PACK_MATCH = {
+    "oats": (
+        "oats",
+        r"\b(?:instant|quick(?:\s+cooking)?|classic|plain)\s+oats\b|\bquick\s+cooking\b.*\boats\b",
+        r"\b(?:masala|flavou?red|milk|granola|steel cut|chocolate|berry|mix)\b",
+    ),
+    "curd": (
+        "curd",
+        r"\b(?:curd|dahi|plain yogurt)\b",
+        r"\b(?:ghee|sweet|shrikh?and|flavou?red|dip|seasoning|chocolate|fruit|mishti)\b",
+    ),
+    "paneer": (
+        "paneer",
+        r"\bpaneer\b",
+        r"\b(?:masala|tikka|butter|paratha|roll|gravy|ready|wrap|pickle|pizza)\b",
+    ),
+    "rice": (
+        "rice",
+        r"\b(?:raw rice|white rice|sona masoori(?: rice)?)\b",
+        r"\b(?:brown|poha|puffed|flour|flakes|cooked|mix|idli|vermicelli)\b",
+    ),
+    "basmati-rice": ("basmati rice", r"\bbasmati\b", r"\b(?:brown|cooked|mix|flour|ready)\b"),
+    "atta": (
+        "atta",
+        r"\b(?:atta|whole wheat flour)\b",
+        r"\b(?:multigrain|ragi|maida|mix|rice|jowar|bajra|gluten free)\b",
+    ),
+    "tomato": (
+        "tomato",
+        r"\btomatoes?\b",
+        r"\b(?:puree|paste|soup|ketchup|sauce|cherry|dried|powder|chips|flavour)\b",
+    ),
+    "onion": (
+        "onion",
+        r"\bonions?\b",
+        r"\b(?:powder|paste|dried|fried|spring|flakes|rings|sauce|chips|mix)\b",
+    ),
+    "raw-potato": (
+        "potato",
+        r"\bpotato(?:es)?\b",
+        r"\b(?:chips|fries|starch|mash|powder|sweet|wedges|frozen|snack)\b",
+    ),
+    "salt": (
+        "salt",
+        r"\b(?:iodi[sz]ed salt|tata salt|table salt)\b",
+        r"\b(?:rock|black|pink|lite|low sodium|seasoning|chips)\b",
+    ),
+    "lentils": (
+        "masoor dal",
+        r"\b(?:masoor dal|red lentils)\b",
+        r"\b(?:whole|sabut|cooked|mix|soup|ready)\b",
+    ),
+    "bread": (
+        "whole wheat bread",
+        r"\b(?:whole wheat|wholemeal)\s+bread\b",
+        r"\b(?:mix|crumbs|roll|rusk|garlic)\b",
+    ),
+}
+
+
+def pack_matches(ingredient, title):
+    from .food_graph import words
+
+    rule = PACK_MATCH.get(ingredient)
+    return bool(rule and re.search(rule[1], words(title)) and not re.search(rule[2], words(title)))
+
+
+@dataclass(frozen=True)
+class ShelfOffer:
+    id: str
+    ingredient_id: str
+    vendor: str
+    quantity: int
+    price: int
+    observed_at: object
+    title: str
+    url: str | None
+    image: str | None
+    channel = "groceries"
+    fees = None
+    minutes = None
+    minimum = 0
+
+
+def shelf_offers(db, needs, pin, instant):
+    if not pin or not needs:
+        return []
+    records = db.scalars(
+        select(RetailObservation)
+        .where(
+            RetailObservation.provider == "rewalto",
+            RetailObservation.pincode == pin,
+            RetailObservation.observed_at >= instant - timedelta(days=45),
+        )
+        .order_by(RetailObservation.observed_at.desc())
+        .limit(400)
+    )
+    found = []
+    seen = set()
+    for record in records:
+        if record.listing in seen:
+            continue
+        seen.add(record.listing)
+        row = record.attributes
+        if row.get("available") is not True or not row.get("price") or not row.get("grams"):
+            continue
+        matched = [part["id"] for part in needs if pack_matches(part["id"], row["title"])]
+        if len(matched) == 1:
+            found.append(
+                ShelfOffer(
+                    "rewalto:" + record.listing,
+                    matched[0],
+                    row["vendor"],
+                    row["grams"],
+                    row["price"],
+                    record.observed_at,
+                    row["title"],
+                    row["url"],
+                    row.get("image"),
+                )
+            )
+    return found
+
+
+def refresh_shelf(db, parts, pin):
+    from .food_graph import remember_retail
+    from .grocery_provider import search_packs
+
+    if not pin:
+        return ["Set a delivery pincode to look up shelf observations."]
+    queries = [
+        (part["name"], PACK_MATCH[part["id"]][0])
+        for part in parts
+        if part["missing"] and part["id"] in PACK_MATCH
+    ]
+    # shortcut: four queries per comparison keep the free quota available, expand with provider batch access
+    status = []
+    for name, query in queries[:4]:
+        try:
+            rows = remember_retail(db, search_packs(query, pin), pin)
+        except HTTPException as error:
+            status.append(error.detail)
+            break
+        count = sum(
+            pack_matches(part["id"], row["title"])
+            for row in rows
+            for part in parts
+            if part["name"] == name
+        )
+        if not count:
+            status.append(f"{name}: no equivalent shelf listing for {pin}.")
+    if len(queries) > 4:
+        status.append("Four ingredient searches were refreshed. Other items use saved observations.")
+    return status
 
 
 def settings(db, user_id):
@@ -74,6 +242,7 @@ def amount_view(row):
         recipe_id=row.recipe_id,
         ingredient_id=row.ingredient_id,
         diet=row.diet,
+        evidence=row.evidence,
     )
 
 
@@ -93,7 +262,13 @@ def grocery_rows(needs, quotes, vendors):
             continue
         packs, offer = min(
             ((ceil_div(part["missing"], quote.quantity), quote) for quote in matches_for_part),
-            key=lambda pair: (pair[0] * pair[1].price, pair[0] * pair[1].quantity, pair[1].id),
+            key=lambda pair: (
+                not is_fresh(pair[1], now()),
+                pair[0] * pair[1].price,
+                pair[1].fees is None,
+                pair[0] * pair[1].quantity,
+                str(pair[1].id),
+            ),
         )
         rows.append(
             part
@@ -108,7 +283,15 @@ def grocery_rows(needs, quotes, vendors):
                 used_cost=ceil_div(offer.price * part["missing"], offer.quantity),
                 paise_per_kg=ceil_div(offer.price * 1000, offer.quantity),
                 observed_at=aware(offer.observed_at),
-                source="Your recorded pack price",
+                source="Rewalto shelf observation"
+                if isinstance(offer, ShelfOffer)
+                else "Your confirmed receipt"
+                if (offer.evidence or {}).get("kind") == "receipt"
+                else "Your recorded pack price",
+                freshness="historical" if not is_fresh(offer, now()) else "recent",
+                title=offer.title,
+                image=getattr(offer, "image", None),
+                listing=str(offer.id),
                 date=aware(offer.observed_at).date(),
                 url=offer.url,
             )
@@ -129,12 +312,7 @@ def basket(needs, quotes, vendors):
         evidence = [
             q
             for q in evidence
-            if any(
-                row["id"] == q.ingredient_id
-                and q.quantity == row["pack_grams"]
-                and q.price == row["pack_price"]
-                for row in vendor_rows
-            )
+            if any(row["id"] == q.ingredient_id and str(q.id) == row["listing"] for row in vendor_rows)
         ]
         bills = {q.fees for q in evidence}
         if len(bills) != 1 or None in bills:
@@ -152,6 +330,7 @@ def basket(needs, quotes, vendors):
     checkout = None if problems else sum(row["purchase"] for row in rows) + fees
     return dict(
         rows=rows,
+        subtotal=sum(row["purchase"] for row in rows) if rows else None,
         missing=missing,
         problems=problems,
         checkout=checkout,
@@ -329,37 +508,73 @@ def compare(db, user_id, profile, recipe, body, balance, *, current_context=None
         for q in quotes
         if q.channel in INGREDIENT_CHANNELS and q.ingredient_id in {part["id"] for part in needs}
     ]
+    shelf = shelf_offers(db, needs, location["pincode"], instant)
+    grocery_quotes.extend(shelf)
     vendors = sorted({(q.channel, q.vendor) for q in grocery_quotes})
-    baskets = [
-        (vendor_set, basket(needs, grocery_quotes, vendor_set))
-        for vendor_set in ((vendor,) for vendor in vendors)
-    ]
+    confirmed = [q for q in grocery_quotes if q.fees is not None]
+    baskets = []
+    for vendor in vendors:
+        vendor_set = (vendor,)
+        observed_basket = basket(needs, grocery_quotes, vendor_set)
+        verified_basket = basket(needs, confirmed, vendor_set)
+        if (
+            verified_basket["checkout"] is not None
+            and verified_basket["rows"] != observed_basket["rows"]
+        ):
+            baskets.append((vendor_set, verified_basket))
+            observed_basket["label"] = " · Shelf prices"
+        baskets.append((vendor_set, observed_basket))
     # shortcut: compare up to twelve shops in pairs, expand when real provider coverage warrants it
-    mixed = [(pair, basket(needs, grocery_quotes, pair)) for pair in combinations(vendors[:12], 2)]
+    pairs = list(combinations(vendors[:12], 2))
+    mixed = [(pair, basket(needs, grocery_quotes, pair)) for pair in pairs]
     usable_mixed = [
         (vs, row)
-        for vs, row in mixed
+        for vs, row in [*mixed, *((pair, basket(needs, confirmed, pair)) for pair in pairs)]
         if row["checkout"] is not None
         and len({(item["channel"], item["vendor"]) for item in row["rows"]}) == 2
     ]
     if usable_mixed:
         baskets.append(min(usable_mixed, key=lambda pair: (pair[1]["checkout"], pair[0])))
+    elif partial_mixed := [
+        pair
+        for pair in mixed
+        if not pair[1]["missing"] and len({row["vendor"] for row in pair[1]["rows"]}) == 2
+    ]:
+        baskets.append(
+            min(
+                partial_mixed,
+                key=lambda pair: (
+                    sum(row["freshness"] == "historical" for row in pair[1]["rows"]),
+                    pair[1]["subtotal"],
+                    pair[0],
+                ),
+            )
+        )
     for vendor_set, result in baskets:
         use_cost = result["used_cost"]
+        observed = any(row["source"] == "Rewalto shelf observation" for row in result["rows"])
+        historical = any(row["freshness"] == "historical" for row in result["rows"])
         add(
-            " + ".join(vendor for _, vendor in vendor_set),
+            " + ".join(vendor for _, vendor in vendor_set) + result.get("label", ""),
             vendor_set[0][0] if len(vendor_set) == 1 else "mixed",
             "observation",
             result["checkout"],
             owned_cost + use_cost if owned_cost is not None and use_cost is not None else None,
             meal["minutes"] + result["minutes"] if result["minutes"] is not None else None,
-            cook_problems + result["problems"],
+            cook_problems
+            + result["problems"]
+            + (
+                ["Some shelf readings are historical. Recheck price and stock before shopping."]
+                if historical
+                else []
+            ),
             rows=result["rows"],
+            subtotal=result["subtotal"],
             fees=result["fees"],
             missing=result["missing"],
             prep=meal["minutes"],
             acquisition=result["minutes"],
-            source="Your recorded pack prices",
+            source="Dated retailer shelf prices" if observed else "Your recorded pack prices",
             effort="Shop and cook",
             nutrition=meal["nutrition"],
         )
@@ -380,7 +595,14 @@ def compare(db, user_id, profile, recipe, body, balance, *, current_context=None
             )
         if quote.price < quote.minimum:
             reasons.append("Order is below the recorded minimum")
-        total = quote.price + quote.fees if quote.fees is not None and not reasons else None
+        evidence = quote.evidence or {}
+        kind = evidence.get("kind")
+        total = None
+        if not reasons:
+            if kind == "checkout":
+                total = evidence["total"]
+            elif kind != "menu" and quote.fees is not None:
+                total = quote.price + quote.fees
         add(
             quote.vendor + " · " + quote.title,
             quote.channel,
@@ -390,10 +612,15 @@ def compare(db, user_id, profile, recipe, body, balance, *, current_context=None
             quote.minutes,
             reasons,
             rows=[],
-            source="Your recorded prepared-meal quote",
+            source={
+                "checkout": "Your confirmed checkout screenshot",
+                "menu": "Published menu observation",
+                "purchase": "Your recorded purchase price",
+            }.get(kind, "Your recorded prepared-meal quote"),
             observed_at=aware(quote.observed_at),
             fees=quote.fees,
             menu_price=quote.price,
+            evidence=evidence,
             prep=0,
             acquisition=quote.minutes,
             effort="Order" if quote.channel == "delivery" else "Pick up",
@@ -456,13 +683,26 @@ def compare(db, user_id, profile, recipe, body, balance, *, current_context=None
     quote_vendors = {
         q.vendor.casefold() for q in quotes if q.recipe_id == recipe.id or q in grocery_quotes
     }
+    quote_vendors.update(row.vendor.casefold() for row in shelf)
     unavailable = [
-        {"name": name, "url": url, "reason": "No current, authorized quote for this comparison"}
+        {
+            "name": name,
+            "url": url,
+            "reason": (
+                "Import a private cart quote or record a nearby menu."
+                if name in {"Swiggy Food", "Zomato"}
+                else "No equivalent in-stock pack observed at this pincode."
+                if location["pincode"]
+                else "Set a delivery pincode to check regional coverage."
+            ),
+        }
         for name, url in PROVIDERS.items()
         if name.casefold() not in quote_vendors
     ]
     return dict(
         recipe=meal["name"],
+        recipe_id=meal["id"],
+        image=meal["image"],
         servings=serving_count,
         cap=cap,
         minutes=time_limit,
@@ -470,5 +710,6 @@ def compare(db, user_id, profile, recipe, body, balance, *, current_context=None
         options=options,
         unavailable=unavailable,
         local_ranges=ranges,
+        market_observations=market_prices.market_rows(db, profile["city"], needs),
         location=dict(city=profile["city"], area=location["area"], pincode=location["pincode"]),
     )

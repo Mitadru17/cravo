@@ -71,3 +71,9 @@ See the [Phase 4 implementation and verification notes](docs/phase4.md) and the 
 Open **Pantry → Add groceries** to read a screenshot or receipt, recognize common produce, scan a barcode, or search the Food Graph. Review the rows before adding stock or any grocery expense. Ask **Dadi** for pantry meals and use **Plan** to preview several days using shared quantities.
 
 See the [Phase 5 implementation, provider checks and Dadi asset contract](docs/phase5.md).
+
+## Phase 6
+
+Open **Compare** to see missing-food pack quantities, dated shelf observations and private prepared-food quotes. Set a real pincode for regional listings. Dadi lives beside the conversation controls and keeps her state as you navigate.
+
+See the [Phase 6 implementation and verification](docs/phase6.md).

@@ -2,29 +2,38 @@
 
 import { ArrowDownRight, ArrowLeft, ArrowRight, ArrowUpRight, Check, ChefHat, Clock3, MapPin, Plus, ShoppingBasket } from "lucide-react";
 import Link from "next/link";
+import Image from "next/image";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import { Alert, AsyncForm, Blank } from "./common";
 import { api, cash, dateLabel, diets, paise, type Meal } from "./data";
 import { channels, type Channel, type Context, type IngredientChoice, type Quote } from "./phase3-data";
+import { accepted, formats, readReceipts } from "./scan-files";
 
 type IngredientNeed = IngredientChoice & { required: number; pantry: number; missing: number; source: string | null;
   date: string | null; pack_grams?: number; packs?: number; leftover?: number; purchase?: number; paise_per_kg: number | null;
-  url?: string | null };
+  url?: string | null; title?: string; freshness?: string; pack_price?: number; image?: string | null; used_cost?:number };
 type Option = {
   name: string; channel: Channel | "home" | "mixed"; source: string; confidence: "pantry" | "estimate" | "observation"; checkout: number | null;
   per_serving: number | null; minutes: number | null; feasible: boolean; acquisition?: number | null;
   prep: number; effort: string; fees?: number | null; remaining: number | null; recommended?: boolean; explanation?: string;
   reasons: string[]; rows: IngredientNeed[]; url?: string | null; menu_price?: number; observed_at?: string;
+  subtotal?: number | null; missing?: string[]; evidence?: Partial<Record<CheckoutCharge, number | null>> & {restaurant?: string; kind?: string};
 };
 export type Comparison = {
   recipe: string; servings: number; cap: number | null; minutes: number; ingredients: IngredientNeed[];
+  recipe_id: string; image: string | null; price_status?: string[];
   request_context?: Record<string, unknown>; preference?: string;
   options: Option[]; unavailable: { name: string; url: string; reason: string }[];
   location: { city: string; area: string; pincode: string };
   local_ranges: { name: string; min: number; max: number; sources: number; freshest: string }[];
+  market_observations?: {name:string;market:string;kind:string;date:string;paise_per_kg:number;low?:number;high?:number;url:string}[];
 };
 type Draft = {recipe_id: string; servings: number; cap: string; minutes: string; pickup: string; preference: string};
+type RecipeOption = Pick<Meal,"id"|"name"|"image">;
+const chargeFields = { discount: "Discount", packaging: "Packaging", delivery: "Delivery", taxes: "Taxes", platform: "Platform fee" } as const;
+type CheckoutCharge = keyof typeof chargeFields | "total";
+type CheckoutPreview = Record<CheckoutCharge | "subtotal" | "servings", number | null> & {provider: string; restaurant: string; title: string};
 
 export function StepLine({ titles, step }: { titles:string[]; step:number }) {
   return <ol className="step-line" aria-label="Progress">{titles.map((title,index) =>
@@ -42,7 +51,7 @@ export function DiscoveryLinks({ city, area, pincode }: {city:string;area:string
 }
 
 function QuoteForm({ meals, ingredients, recipe, onSaved }: {
-  meals: Meal[]; ingredients: IngredientChoice[]; recipe: string; onSaved: () => void;
+  meals: RecipeOption[]; ingredients: IngredientChoice[]; recipe: string; onSaved: () => void;
 }) {
   const [channel, setChannel] = useState<Channel>("local");
   const [step, setStep] = useState(0);
@@ -63,6 +72,7 @@ function QuoteForm({ meals, ingredients, recipe, onSaved }: {
         price:paise(form.get("price")), fees:paise(form.get("fees")), minimum:paise(form.get("minimum")) ?? 0,
         minutes:form.get("eta") ? Number(form.get("eta")) : null, available:form.has("available"),
         diet:prepared ? form.get("diet") || null : null, url:form.get("url") || null,
+        evidence:prepared && form.get("quote-kind") !== "quote" ? {kind:form.get("quote-kind")} : null,
         observed_at: observed ? new Date(observed).toISOString() : new Date().toISOString(),
       });
       setStep(0); setItem({vendor:"",title:"",target:""}); onSaved();
@@ -90,6 +100,7 @@ function QuoteForm({ meals, ingredients, recipe, onSaved }: {
         {prepared && <label>Diet as described by seller<select name="diet"><option value="">Unknown</option>
           {Object.entries(diets).filter(([id]) => id !== "omnivore").map(([id,label]) => <option value={id} key={id}>{label}</option>)}
           <option value="omnivore">Contains meat or fish</option></select></label>}
+        {prepared && <label>Price source<select name="quote-kind"><option value="quote">Checkout quote</option><option value="menu">Published menu</option><option value="purchase">Recorded purchase</option></select></label>}
         <label>Product link (optional)<input name="url" type="url" placeholder="https://…" maxLength={500} /></label>
       </div>
       <label className="toggle-row"><input type="checkbox" name="available" defaultChecked /> Available when observed</label>
@@ -99,25 +110,75 @@ function QuoteForm({ meals, ingredients, recipe, onSaved }: {
   </div>;
 }
 
+function CheckoutImport({ meals, recipe, onSaved }: {meals:RecipeOption[];recipe:string;onSaved:()=>void}) {
+  const [preview, setPreview] = useState<CheckoutPreview | null>(null);
+  const [progress, setProgress] = useState(0);
+  const rupees = (value:number|null) => value === null ? undefined : (value / 100).toFixed(2);
+  return <div className="quote-form">
+    <StepLine titles={["Read cart", "Review quote"]} step={Number(Boolean(preview))} />
+    {!preview ? <AsyncForm action={async form => {
+      const file = form.get("checkout-image");
+      const pasted = String(form.get("text") ?? "").trim();
+      if (!pasted && !(file instanceof File && file.size)) throw new Error("Choose a cart screenshot or paste the visible quote text.");
+      const text = pasted || (await readReceipts(accepted([file as File]), false, setProgress))[0];
+      setPreview(await api<CheckoutPreview>("food/quotes/preview", "POST", {text}));
+    }}>{busy => <>
+      <p className="muted">Crop out your address and contact details. Cravo reads the image on this device and sends extracted text for review.</p>
+      <label>Checkout screenshot<input name="checkout-image" type="file" accept={formats} disabled={busy} /></label>
+      <details><summary>Paste checkout text</summary><label>Visible quote text<textarea name="text" rows={5} maxLength={9000} /></label></details>
+      {busy && <progress value={progress} max={1} aria-label="Reading checkout screenshot" />}
+      <button className="button primary" disabled={busy}>{busy ? "Reading…" : "Review extracted quote"}</button>
+    </>}</AsyncForm> : <AsyncForm action={async form => {
+      const amount = (field:string) => paise(form.get(field));
+      await api("food/quotes", "POST", {
+        channel:"delivery", vendor:form.get("provider"), title:form.get("item"), recipe_id:form.get("recipe"),
+        price:amount("subtotal"), quantity:Number(form.get("servings")), minutes:form.get("eta") ? Number(form.get("eta")) : null,
+        diet:form.get("diet") || null, observed_at:new Date().toISOString(),
+        evidence:{kind:"checkout", total:amount("total"), restaurant:form.get("restaurant"),
+          ...Object.fromEntries(Object.keys(chargeFields).map(field=>[field,amount(field)]))},
+      });
+      onSaved();
+    }}>{busy => <>
+      <p className="muted">Check the dish, serving count and final amount against the cart. A saved quote stays in your account and records no spending.</p>
+      <div className="fields">
+        <label>Delivery provider<select name="provider" defaultValue={preview.provider || ""} required><option value="">Choose provider</option><option>Swiggy Food</option><option>Zomato</option></select></label>
+        <label>Restaurant<input name="restaurant" maxLength={80} defaultValue={preview.restaurant} required /></label>
+        <label>Cart item<input name="item" maxLength={80} defaultValue={preview.title} required /></label>
+        <label>Comparable dish<select name="recipe" defaultValue={recipe} required><option value="">Choose a dish</option>{meals.map(row=><option value={row.id} key={row.id}>{row.name}</option>)}</select></label>
+        <label>Quoted servings<input name="servings" type="number" min={1} max={10} defaultValue={preview.servings ?? undefined} required /></label>
+        <label>Menu subtotal (₹)<input name="subtotal" type="number" min=".01" step=".01" defaultValue={rupees(preview.subtotal)} required /></label>
+        {Object.entries(chargeFields).map(([field,label])=><label key={field}>{label} (₹)<input name={field} type="number" min={0} step=".01" defaultValue={rupees(preview[field as CheckoutCharge])} /></label>)}
+        <label>Final checkout total (₹)<input name="total" type="number" min=".01" step=".01" defaultValue={rupees(preview.total)} required /></label>
+        <label>Delivery time (min)<input name="eta" type="number" min={1} max={180} /></label>
+        <label>Diet as described by seller<select name="diet"><option value="">Unknown</option>{Object.entries(diets).map(([id,label])=><option key={id} value={id}>{label}</option>)}</select></label>
+      </div>
+      <label className="toggle-row"><input type="checkbox" required /> I checked these details against the current cart.</label>
+      <div className="form-actions"><button type="button" className="button secondary" onClick={()=>setPreview(null)}>Read another</button><button className="button primary" disabled={busy}>Confirm private quote</button></div>
+    </>}</AsyncForm>}
+  </div>;
+}
+
 export function CompareResult({ result, compact = false }: { result:Comparison; compact?:boolean }) {
   const best = result.options.find(option => option.recommended);
   const alternative = best ? result.options.filter(option => option !== best && option.feasible && option.checkout !== null &&
     best.checkout !== null && option.checkout > best.checkout).sort((a,b) => a.checkout! - b.checkout!)[0] : undefined;
   return <section className="comparison-results" aria-label="Comparison results">
     <div className="comparison-verdict">
-      <div>{compact ? <strong>{result.recipe}</strong> : <h2>{result.recipe}</h2>}<p>{result.servings} {result.servings === 1 ? "serving" : "servings"} · {result.minutes} min limit
+      <div>{!compact && result.image && <Image className="comparison-dish" src={result.image} alt="" width={96} height={72} />}{compact ? <strong>{result.recipe}</strong> : <h2>{result.recipe}</h2>}<p>{result.servings} {result.servings === 1 ? "serving" : "servings"} · {result.minutes} min limit
         {result.cap !== null ? " · " + cash(result.cap) + " available" : ""}</p></div>
       <div><strong>{best ? best.name : "No option meets all your limits yet"}</strong>
         <p>{best?.explanation ?? "Review missing prices, equipment, time or your available budget below."}</p>
-        {alternative && best?.checkout != null && <p>Projected checkout difference of {cash(alternative.checkout! - best.checkout)} vs. {alternative.name}.</p>}</div>
+        {alternative && best?.checkout != null && <p>Projected checkout difference of {cash(alternative.checkout! - best.checkout)} vs. {alternative.name}.</p>}
+        {best && !compact && best.channel === "home" && <Link className="button secondary" href={"/recipes?recipe=" + result.recipe_id}>Open recipe <ArrowRight size={16} /></Link>}</div>
     </div>
+    {!!result.price_status?.length && <ul className="surface option-reasons">{result.price_status.map(message=><li key={message}>{message}</li>)}</ul>}
     <div className="comparison-ledger">{[...result.options].sort((a,b) => Number(Boolean(b.recommended)) - Number(Boolean(a.recommended))).map(option =>
       <article key={option.name} className={"acquisition-row " + (option.recommended ? "chosen" : "")}>
         <div className="acquisition-title"><div><h3>{option.name}</h3><p>{option.source}</p>
           {option.observed_at && <p>Observed {dateLabel(option.observed_at)}</p>}</div>
-          <span className="chip">{option.confidence === "observation" ? "Your observation" : option.confidence === "pantry" ? "From pantry" : "Estimate"}</span></div>
+          <span className="chip">{option.confidence === "observation" ? "Observed" : option.confidence === "pantry" ? "From pantry" : "Estimate"}</span></div>
         <dl className="acquisition-facts">
-          <div><dt>Checkout cash</dt><dd>{option.checkout === null ? "Unknown" : cash(option.checkout)}</dd></div>
+          <div><dt>{option.checkout === null && option.subtotal != null ? option.missing?.length ? "Matched packs subtotal" : "Whole packs subtotal" : "Checkout cash"}</dt><dd>{option.checkout === null ? option.subtotal != null ? cash(option.subtotal) : "Unknown" : cash(option.checkout)}</dd></div>
           <div><dt>Per serving used</dt><dd>{option.per_serving === null ? "Unknown" : cash(option.per_serving)}</dd></div>
           <div><dt>Total time</dt><dd>{option.minutes === null ? "Unknown" : option.minutes + " min"}</dd></div>
         </dl>
@@ -125,12 +186,18 @@ export function CompareResult({ result, compact = false }: { result:Comparison; 
           {option.fees != null && " · " + cash(option.fees) + " fees"}
           {option.remaining != null && " · " + cash(option.remaining) + " budget after checkout"}</p>
         {option.menu_price !== undefined && <p className="muted">Recorded menu subtotal {cash(option.menu_price)}</p>}
+        {option.evidence?.restaurant && <p>{option.evidence.restaurant}</p>}
+        {option.evidence && <p className="muted">{Object.entries(chargeFields).flatMap(([field,label])=>{
+          const amount=option.evidence?.[field as CheckoutCharge]; return amount != null ? [`${label} ${cash(amount)}`] : [];
+        }).join(" · ")}</p>}
         {!!option.reasons.length && <ul className="option-reasons">{option.reasons.map(reason => <li key={reason}>{reason}</li>)}</ul>}
-        {!!option.rows.length && <details className="acquisition-detail"><summary>Ingredient quantities and prices</summary>
+        {!!option.rows.length && <details className="acquisition-detail" open={!compact && option.subtotal != null}><summary>Ingredient quantities and prices</summary>
           <ul>{option.rows.map(row => <li key={row.id}><strong>{row.name}</strong><span>{row.missing} g needed
             {row.pack_grams != null ? ` · ${row.packs} × ${row.pack_grams} g · ${row.leftover} g left over · ${cash(row.purchase!)}` :
               ` · ${row.pantry} g in pantry`}{row.paise_per_kg != null ? ` · ${cash(row.paise_per_kg)}/kg` : ""}</span>
-            {row.source && <small>{row.source}{row.date && " · " + dateLabel(row.date)}</small>}
+            {row.title && <span className="pack-product">{row.image && <Image src={row.image} alt="" width={38} height={38} unoptimized />}{row.title}</span>}
+            {row.source && <small>{row.source}{row.date && " · " + dateLabel(row.date)}{row.freshness === "historical" ? " · Historical" : ""}{row.pack_price != null ? ` · ${cash(row.pack_price)} per pack` : ""}{row.source === "Rewalto shelf observation" ? " · In stock when observed" : ""}</small>}
+            {row.used_cost !== undefined && <small>Value of the portion used {cash(row.used_cost)}</small>}
             {row.url && <a href={row.url} target="_blank" rel="noreferrer" className="text-button">Open listing <ArrowUpRight size={13} /></a>}</li>)}</ul>
         </details>}
         {option.url && <a href={option.url} target="_blank" rel="noreferrer" className="text-button">Open listing <ArrowUpRight size={15} /></a>}
@@ -139,6 +206,12 @@ export function CompareResult({ result, compact = false }: { result:Comparison; 
       <ul className="work-rows">{result.local_ranges.map(row => <li key={row.name}>
         <span><strong>{row.name}</strong><small>{row.sources} shops you recorded · newest {dateLabel(row.freshest)}</small></span>
         <span>{cash(row.min)}–{cash(row.max)}/kg</span></li>)}</ul></section>}
+    {!!result.market_observations?.length && <section className="surface"><h2>Market observations</h2>
+      <ul className="work-rows">{result.market_observations.map((row,index)=><li key={`${row.url}-${index}`}>
+        <span><strong>{row.name} · {row.market}</strong><small>{row.kind} · {dateLabel(row.date)}</small></span>
+        <span>{row.low !== undefined && row.high !== undefined ? `${cash(row.low)}–${cash(row.high)}` : cash(row.paise_per_kg)}/kg</span>
+        <a className="text-button" href={row.url} target="_blank" rel="noreferrer">Source <ArrowUpRight size={14} /></a>
+      </li>)}</ul></section>}
     <details className="surface unavailable">
       <summary>Providers without matching offers</summary>
       <ul>{result.unavailable.map(provider => <li key={provider.name}><a href={provider.url} target="_blank" rel="noreferrer"
@@ -152,7 +225,7 @@ export function OnlinePacks({ pincode, query = "" }: {pincode:string;query?:stri
     available:boolean|null;fresh:boolean;observed_at:string;url:string|null;source:string}[]>();
   return <details className="surface online-packs">
     <summary>Search online grocery packs</summary>
-    <p className="muted">Rewalto observations show shelf prices, stock signals and dates. Record an all-in quote before using a listing in your comparison.</p>
+    <p className="muted">Matching packs appear in the meal comparison. Shelf readings show observed prices and stock. A private checkout quote can include delivery and other charges.</p>
     {!pincode ? <Link className="text-button" href="/settings">Set a pincode <ArrowUpRight size={15} /></Link> :
       <AsyncForm action={async form => setPacks(await api("food/packs?" + new URLSearchParams({q:String(form.get("q")).trim()})))}>
         {busy => <><label>Product or ingredient for {pincode}<input name="q" required maxLength={80} placeholder="Basmati rice" defaultValue={query} /></label>
@@ -174,7 +247,7 @@ export function ComparisonPage(props: {city:string;usualMinutes:number}) {
 function ComparisonWorkflow({ city, usualMinutes, params }: {
   city:string; usualMinutes:number; params:ReturnType<typeof useSearchParams>;
 }) {
-  const [meals, setMeals] = useState<Meal[]>([]);
+  const [meals, setMeals] = useState<RecipeOption[]>([]);
   const [ingredients, setIngredients] = useState<IngredientChoice[]>([]);
   const [quotes, setQuotes] = useState<Quote[]>([]);
   const [context, setContext] = useState<Context | null>(null);
@@ -185,11 +258,12 @@ function ComparisonWorkflow({ city, usualMinutes, params }: {
   const [step, setStep] = useState(params.get("recipe") ? 1 : 0);
   const [result, setResult] = useState<Comparison | null>(null);
   const [quoteOpen, setQuoteOpen] = useState(false);
+  const [checkoutOpen, setCheckoutOpen] = useState(false);
   const [status, setStatus] = useState("");
   useEffect(() => {
     const stop = new AbortController();
     const call = <T,>(path: string) => api<T>(path,"GET",undefined,stop.signal);
-    Promise.all([call<Meal[]>("recipes"),call<IngredientChoice[]>("food/ingredients"),call<Quote[]>("food/quotes"),call<Context>("food/context")])
+    Promise.all([call<RecipeOption[]>("recipes?picker=1"),call<IngredientChoice[]>("food/ingredients"),call<Quote[]>("food/quotes"),call<Context>("food/context")])
       .then(([m,i,q,c]) => {setMeals(m);setIngredients(i);setQuotes(q);setContext(c);setFailure("");})
       .catch(error => {if (!stop.signal.aborted) setFailure(error.message);});
     return () => stop.abort();
@@ -213,6 +287,7 @@ function ComparisonWorkflow({ city, usualMinutes, params }: {
         setResult(await api<Comparison>("food/compare","POST",{
           recipe_id:next.recipe_id,servings:next.servings,cap:paise(next.cap),minutes:Number(next.minutes),
           local_minutes:next.pickup ? Number(next.pickup) : null,preference:next.preference || null,
+          refresh_prices:true,
         }));
       }}>{busy => step === 0 ? <>
         <div className="fields"><label>Dish<select name="recipe" defaultValue={draft.recipe_id} required>
@@ -233,10 +308,14 @@ function ComparisonWorkflow({ city, usualMinutes, params }: {
     </section>
     <div aria-live="polite">{result && <CompareResult result={result} />}</div>
     <OnlinePacks pincode={context?.pincode ?? ""} />
-    <section className="surface observation-section">
+    <section className="surface observation-section" id="private-quotes">
       <div className="section-heading"><div><h2><ShoppingBasket size={21} />Your price observations</h2>
         <p className="muted">Record a real shop, grocery pack or prepared-meal quote to compare it.</p></div>
-        <button className="button secondary" aria-expanded={quoteOpen} onClick={() => setQuoteOpen(value => !value)}><Plus size={17} />Add quote</button></div>
+        <div className="form-actions"><button className="button secondary" aria-expanded={quoteOpen} onClick={() => {setQuoteOpen(value => !value);setCheckoutOpen(false);}}><Plus size={17} />Add quote</button>
+          <button className="button secondary" aria-expanded={checkoutOpen} onClick={() => {setCheckoutOpen(value => !value);setQuoteOpen(false);}}>Import checkout screenshot</button></div></div>
+      {checkoutOpen && <CheckoutImport meals={meals} recipe={draft.recipe_id} onSaved={() => {
+        setRevision(value => value + 1);setCheckoutOpen(false);setResult(null);setStatus("Private checkout quote saved. Run the comparison to include it.");
+      }} />}
       {quoteOpen && <QuoteForm meals={meals} ingredients={ingredients} recipe={draft.recipe_id} onSaved={() => {
         setRevision(value => value + 1);setQuoteOpen(false);setResult(null);setStatus("Observation saved. Run the comparison to include it.");
       }} />}

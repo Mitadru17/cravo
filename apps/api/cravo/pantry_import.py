@@ -3,7 +3,7 @@
 import hashlib
 import hmac
 import re
-from datetime import UTC, date
+from datetime import UTC, date, datetime, time
 from decimal import Decimal
 from typing import Annotated, Literal
 from uuid import UUID
@@ -13,10 +13,10 @@ from pydantic import Field, StringConstraints, model_validator
 from sqlalchemy import select
 
 from . import food_graph, inventory, ledger
-from .acquisition import aware
+from .acquisition import aware, settings
 from .auth import DB, Account
 from .catalogue import image_for
-from .config import today
+from .config import IST, today
 from .models import (
     Expense,
     GroceryVariant,
@@ -26,7 +26,9 @@ from .models import (
     PantryImport,
     PantryImportKey,
     PantryMovement,
+    ShopQuote,
 )
+from .profile import require_profile
 from .schemas import Input, MealCap
 
 router = APIRouter(prefix="/food/inventory", tags=["Smart pantry"])
@@ -107,6 +109,7 @@ class ConfirmInput(Input):
     expense_amount: MealCap | None = None
     existing_expense_id: Annotated[int, Field(strict=True, gt=0)] | None = None
     separate_payment: bool = False
+    use_pack_prices: bool = False
 
     @model_validator(mode="after")
     def check_actions(self):
@@ -369,6 +372,42 @@ def confirm(body: ConfirmInput, db: DB, user: Account):
     db.add(entry)
     db.flush()
     db.add_all(PantryImportKey(user_id=user.id, fingerprint=key, import_id=entry.id) for key in keys)
+    if body.use_pack_prices:
+        if body.method not in {"receipt", "order"} or not body.retailer or not body.purchased_on:
+            raise HTTPException(
+                422, "Enter the retailer and actual purchase date to save observed pack prices."
+            )
+        location = settings(db, user.id)
+        city = require_profile(db, user.id)["city"]
+        priced = [
+            row
+            for row in chosen
+            if row.ingredient_id and row.unit == "g" and row.quantity and row.amount
+        ]
+        if not priced:
+            raise HTTPException(422, "Review a matched food with a gram quantity and line price first.")
+        for row in priced:
+            if not db.get(Ingredient, row.ingredient_id):
+                raise HTTPException(422, "A reviewed ingredient no longer exists.")
+            db.add(
+                ShopQuote(
+                    user_id=user.id,
+                    ingredient_id=row.ingredient_id,
+                    channel="local" if body.method == "receipt" else "groceries",
+                    vendor=body.retailer[:70],
+                    title=row.name[:100],
+                    price=row.amount,
+                    quantity=row.quantity,
+                    fees=None,
+                    minimum=0,
+                    available=True,
+                    city=city,
+                    area=location["area"],
+                    pincode=location["pincode"],
+                    observed_at=datetime.combine(body.purchased_on, time.min, tzinfo=IST),
+                    evidence={"kind": "receipt"},
+                )
+            )
     if body.update_pantry:
         for row in chosen:
             part = db.get(Ingredient, row.ingredient_id) if row.ingredient_id else None

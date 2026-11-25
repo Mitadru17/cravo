@@ -136,6 +136,7 @@ export function Cravo() {
   const openMeal = useCallback((current: Meal) => { setMeal(current); setRecentMeal(current.id); }, []);
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const [notice, setNotice] = useState("");
+  const [cooked, setCooked] = useState(0);
   const [revision, setRevision] = useState(0);
 
   const reloadViewer = useCallback(async () => {
@@ -285,10 +286,10 @@ export function Cravo() {
     <nav className="mobile-tabs" aria-label="Mobile navigation">{navigation.slice(0,5).map(({path,label,icon:Icon}) =>
       <Link href={path} key={path} aria-current={view === path ? "page" : undefined} className={view === path || path === "/today" && view === "/check-in" || path === "/pantry" && view === "/pantry/import" ? "active" : ""}>
         <Icon size={21} strokeWidth={1.8} /><span>{path === "/budget" ? "Budget" : label}</span></Link>)}</nav>
-    {view !== "/assistant" && !meal && !dialog && <FloatingCompanion {...assistantProps} />}
+    <FloatingCompanion {...assistantProps} view={view} blocked={Boolean(meal || dialog)} cooked={cooked} />
     {notice && <div className="toast" role="status"><CircleCheck size={18} />{notice}</div>}
     {meal && <RecipeDetail key={meal.id} meal={meal} identity={viewer.email} onClose={() => setMeal(null)}
-      onSaved={() => changed("Meal recorded.")} onOpen={async id => {
+      onSaved={(usedPantry) => {if (usedPantry) setCooked(count => count + 1); changed("Meal recorded.");}} onOpen={async id => {
         openMeal(await api<Meal>("food/catalogue/" + id));
       }} />}
     {dialog?.kind === "budget" && <Modal title="Set a food budget" onClose={() => setDialog(null)}>

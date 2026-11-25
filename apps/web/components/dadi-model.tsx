@@ -39,11 +39,23 @@ function Character({ manifest, state }: { manifest: DadiManifest; state: DadiSta
   return <group ref={root} scale={manifest.scale.unitScale}><primitive object={model.scene} /></group>;
 }
 
-export default function DadiModel(props: { manifest: DadiManifest; state: DadiState }) {
+function IdleFrames({active}:{active:boolean}) {
+  const invalidate = useThree(state=>state.invalidate);
+  useEffect(()=>{
+    if (!active) return;
+    const timer=window.setInterval(invalidate,85);
+    return ()=>window.clearInterval(timer);
+  },[active,invalidate]);
+  return null;
+}
+
+export default function DadiModel(props: { manifest: DadiManifest; state: DadiState; paused?:boolean }) {
   const camera = props.manifest.cameras.portrait;
-  return <Canvas dpr={[1, 1.35]} camera={{ position: camera.position, fov: camera.verticalFovDegrees }}
+  const idle=props.state === "idle";
+  return <Canvas frameloop={props.paused ? "never" : idle ? "demand" : "always"} dpr={[1, 1.35]} camera={{ position: camera.position, fov: camera.verticalFovDegrees }}
     gl={{ alpha: true, antialias: false, powerPreference: "low-power" }} fallback={<DadiMark size={112} />}>
     <hemisphereLight args={[0xfff7e7, 0xaaa2a0, 2]} /><directionalLight position={[2, 3, 2]} intensity={2.2} />
     <Suspense fallback={null}><Character {...props} /></Suspense>
+    <IdleFrames active={idle && !props.paused} />
   </Canvas>;
 }

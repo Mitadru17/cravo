@@ -5,7 +5,7 @@ import Image from "next/image";
 import { useEffect, useState } from "react";
 import { Alert, AsyncForm } from "./common";
 import { api } from "./data";
-import { useDadiPreferences } from "./dadi-settings";
+import { speechLocale, useDadiPreferences } from "./dadi-settings";
 import {type Saved, type Watch} from "./phase3-data";
 
 export function VideoPlayer({ videos, dish, status }: { videos:Watch[];dish:string;status?:string }) {
@@ -96,7 +96,7 @@ export function CookingSteps({ steps, storageKey, onDone }: { steps: string[];st
     {prefs.voice && <button type="button" className="text-button" onClick={() => {
       if (!("speechSynthesis" in window)) return;
       window.speechSynthesis.cancel();
-      const utterance = new SpeechSynthesisUtterance(steps[step]); utterance.lang = prefs.language;
+      const utterance = new SpeechSynthesisUtterance(steps[step]); utterance.lang = speechLocale(prefs.language);
       window.speechSynthesis.speak(utterance);
     }}><Volume2 size={17} /> Read this step</button>}
     <div className="form-actions">

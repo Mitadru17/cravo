@@ -66,12 +66,13 @@ test("Dadi routes to the receipt flow and keeps character controls working with 
   await page.getByRole("button", { name: "Open demo" }).click();
   await page.getByRole("button", { name: "Open Cravo companion" }).click();
   const dadi = page.getByRole("dialog", { name: "Ask Dadi" });
-  await expect(dadi.locator("[data-dadi-state=greeting] img")).toBeVisible();
+  await expect(page.locator(".dadi-dock [data-dadi-state=greeting] img")).toBeVisible();
+  await expect(dadi.locator(".dadi-visual")).toHaveCount(0);
   await dadi.getByRole("button", { name: "Use microphone" }).click();
   await expect(dadi.getByRole("status")).toContainText("Voice input is unavailable");
   await dadi.getByRole("textbox", { name: "Ask Dadi" }).fill("Scan this grocery bill");
   await dadi.getByRole("button", { name: "Send request" }).click();
-  await expect(dadi.locator("[data-dadi-state=point_right]")).toBeVisible();
+  await expect(page.locator(".dadi-dock [data-dadi-state=point_right]")).toBeVisible();
   await dadi.getByRole("button", { name: "Open grocery scanner" }).click();
   await expect(page.getByRole("heading", { name: "Add your groceries" })).toBeVisible();
   await page.goto("/settings");
@@ -81,7 +82,7 @@ test("Dadi routes to the receipt flow and keeps character controls working with 
   await expect(page.getByRole("status").filter({ hasText: "In-app reminders remain available" })).toBeVisible();
   await page.getByLabel("Appearance").selectOption("hidden");
   await page.getByRole("button", { name: "Open Cravo companion" }).click();
-  await expect(dadi.locator(".dadi-visual")).toHaveCount(0);
+  await expect(page.locator(".dadi-dock .dadi-visual")).toHaveCount(0);
   await expect(dadi.getByRole("textbox", { name: "Ask Dadi" })).toBeVisible();
 });
 

@@ -413,6 +413,10 @@ input:focus-visible, select:focus-visible { outline-offset: 2px; }
 .comparison-verdict p { margin-top: 5px; color: #e4ece3; font-size: .9rem; }
 .comparison-verdict > div + div { border-left: 1px solid #6a8c78; padding-left: 15px; }
 .comparison-verdict strong { font-size: 1.05rem; }
+.comparison-dish { float: left; object-fit: cover; width: 82px; height: 68px; border-radius: 6px; margin-right: 12px; }
+.comparison-verdict .button { margin-top: 9px; }
+.pack-product { display: flex; align-items: center; gap: 7px; }
+.pack-product img { object-fit: contain; border-radius: 5px; background: var(--paper); }
 .comparison-ledger { border: 1px solid var(--line); background: var(--surface); border-radius: var(--radius); overflow: hidden; }
 .acquisition-row { padding: 14px clamp(13px, 2.5vw, 25px); border-bottom: 1px solid var(--line); display: grid; gap: 6px; }
 .acquisition-row:last-child { border: 0; }
@@ -465,12 +469,6 @@ input:focus-visible, select:focus-visible { outline-offset: 2px; }
 .cook-timer output { font-weight: 750; font-variant-numeric: tabular-nums; }
 .video-player iframe { aspect-ratio: 16 / 9; width: 100%; border: 0; border-radius: 8px; margin-top: 8px; }
 .video-player { margin-top: 6px; }
-.companion-trigger { position: fixed; z-index: 8; right: 19px; bottom: 18px; display: flex; align-items: center; gap: 5px; min-height: 46px; padding: 4px 12px 4px 6px; border-radius: 26px; background: var(--teal); color: #fff; box-shadow: 0 4px 16px #153f3533; font-size: .83rem; font-weight: 780; }
-.companion-trigger:hover { background: var(--teal-hover); }
-.companion-eyes { transform-origin: 21px 24.5px; animation: blink-slow 8s ease-in-out infinite; }
-@keyframes blink-slow { 0%, 90%, 100% { transform: scaleY(1); } 94% { transform: scaleY(.15); } }
-.modal.companion-panel { width: min(calc(100vw - 22px), 450px); max-height: min(720px, 84dvh); margin: auto 18px 17px auto; padding: 15px; }
-.companion-panel .modal-heading { margin-bottom: 4px; }
 .assistant-compact > h2 { font-size: 1.4rem; margin-bottom: 6px; }
 .assistant .conversation { max-height: 48dvh; overflow-y: auto; overscroll-behavior: contain; padding: 3px 4px; }
 .assistant-compact .conversation { max-height: 39dvh; }
@@ -482,9 +480,6 @@ input:focus-visible, select:focus-visible { outline-offset: 2px; }
   .today-tools { grid-template-columns: 1fr; }
 }
 @media (max-width: 780px) {
-  .companion-trigger { bottom: calc(67px + env(safe-area-inset-bottom)); right: 10px; min-width: 47px; justify-content: center; padding: 4px; }
-  .companion-trigger > span { display: none; }
-  .modal.companion-panel { margin: auto 10px calc(64px + env(safe-area-inset-bottom)) auto; max-height: 79dvh; }
   .toast { bottom: 70px; }
 }
 @media (max-width: 540px) {
@@ -689,6 +684,34 @@ input:focus-visible, select:focus-visible { outline-offset: 2px; }
 .picker-row[aria-pressed="true"] { background: var(--sage); color: var(--teal); }
 .picker-row[aria-pressed="false"] > svg { visibility: hidden; }
 .dadi-visual { display: grid; place-items: center; width: min(100%, 210px); height: 154px; margin: 0 auto 4px; }
+.dadi-dock { position: fixed; z-index: 8; right: 19px; bottom: 12px; display: flex; flex-direction: column; align-items: flex-end; }
+.dadi-dock[hidden] { display: none; }
+.dadi-trigger { display: flex; flex-direction: column; align-items: center; padding: 0 3px 4px; background: transparent; color: var(--teal); font-weight: 780; }
+.dadi-trigger .dadi-visual { width: 96px; height: 97px; margin: 0; }
+.dadi-trigger .dadi-visual img { width: 72px; height: 82px; object-fit: contain; }
+.dadi-trigger > span { background: var(--teal); color: #fff; padding: 4px 11px; border-radius: 20px; font-size: .78rem; }
+.dadi-trigger.dadi-trigger-small { padding: 8px; border-radius: 20px; background: var(--teal); color: #fff; }
+.dadi-trigger-small > span { padding: 0 4px; }
+.dadi-minimize { position: absolute; right: 0; bottom: 100px; min-width: 30px; min-height: 30px; background: var(--surface); border: 1px solid var(--line); }
+.dadi-trigger-small + .dadi-minimize { bottom: 48px; }
+.dadi-bubble { position: absolute; bottom: 68px; right: 88px; width: max-content; max-width: 175px; padding: 8px 12px; border-radius: 13px 13px 3px 13px; text-align: left; color: var(--teal); background: var(--surface); box-shadow: 0 2px 11px #153f351f; border: 1px solid var(--line); font-size: .83rem; }
+.dadi-conversation { position: fixed; z-index: 9; right: 120px; bottom: 24px; width: min(415px, calc(100vw - 144px)); max-height: min(630px, 77dvh); overflow: auto; box-shadow: 0 10px 40px #153f3526; }
+.dadi-conversation .section-heading { margin-bottom: 6px; }
+.dadi-conversation .form-actions { margin: 0; }
+@media (min-width: 1100px) and (min-height: 650px) {
+  .dadi-dock { right: auto; left: 61px; bottom: 86px; }
+  .dadi-bubble { right: auto; left: 50%; bottom: calc(100% + 8px); transform: translateX(-50%); border-radius: 13px 13px 13px 3px; }
+  .dadi-conversation { right: auto; left: 174px; bottom: 86px; }
+}
+@media (max-width: 760px) {
+  .dadi-dock { right: 8px; bottom: calc(64px + env(safe-area-inset-bottom)); }
+  .dadi-trigger .dadi-visual { width: 59px; height: 62px; }
+  .dadi-trigger .dadi-visual img { width: 51px; height: 58px; }
+  .dadi-trigger > span { padding: 4px 7px; font-size: .68rem; }
+  .dadi-minimize { bottom: 78px; }
+  .dadi-bubble { bottom: 36px; right: 61px; max-width: 142px; }
+  .dadi-conversation { right: 8px; bottom: calc(159px + env(safe-area-inset-bottom)); width: calc(100% - 16px); max-height: min(54dvh, 520px); }
+}
 .preference-foods { margin: 5px 0; }
 .preference-foods .chips { margin-bottom: 7px; }
 .permission-center > ul { margin-bottom: 10px; }

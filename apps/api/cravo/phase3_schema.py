@@ -43,6 +43,21 @@ class PantryInput(Input):
     expires_on: date | None = None
 
 
+class QuoteEvidence(Input):
+    kind: Literal["checkout", "menu", "purchase"]
+    total: Money | None = None
+    discount: MealCap | None = None
+    packaging: MealCap | None = None
+    delivery: MealCap | None = None
+    taxes: MealCap | None = None
+    platform: MealCap | None = None
+    restaurant: Text = ""
+
+
+class CheckoutText(Input):
+    text: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=9000)]
+
+
 class ShopQuoteInput(Input):
     channel: Channel
     vendor: RequiredText
@@ -58,10 +73,19 @@ class ShopQuoteInput(Input):
     diet: Diet | None = None
     observed_at: datetime
     url: AnyHttpUrl | None = None
+    evidence: QuoteEvidence | None = None
 
     @model_validator(mode="after")
     def validate_quote(self):
         prepared = self.channel in {"delivery", "nearby"}
+        if self.evidence and (
+            not prepared
+            or (
+                self.evidence.kind == "checkout"
+                and (self.channel != "delivery" or self.evidence.total is None)
+            )
+        ):
+            raise ValueError("A prepared checkout needs its confirmed total and delivery channel.")
         if prepared and (not self.recipe_id or self.ingredient_id or self.quantity > 10):
             raise ValueError("A prepared quote needs a recipe and 1–10 advertised servings.")
         if not prepared and (self.recipe_id or not self.ingredient_id or self.diet):
@@ -88,6 +112,7 @@ class CompareInput(Input):
     minutes: Minutes | None = None
     preference: Preference | None = None
     local_minutes: Annotated[int, Field(strict=True, ge=0, le=180)] | None = None
+    refresh_prices: bool = False
 
 
 class ReminderInput(Input):

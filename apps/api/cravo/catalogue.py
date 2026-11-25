@@ -12,6 +12,7 @@ from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from . import acquisition, discovery
 from .auth import DB, Account
 from .config import today
+from .media import ASSETS, local_image
 from .models import Ingredient, PersonalRecipe, Recipe, RecipeIngredient, RecipeSource, SavedRecipe, now
 from .profile import profile_view
 from .recommend import DIET_ORDER, PRICE_LIFETIME, normalize, recipe_view, regional_prices
@@ -37,7 +38,7 @@ class PersonalInput(Input):
 
 
 def image_for(part_id):
-    return f"/ingredients/{part_id}.webp" if part_id in PHOTO_IDS else None
+    return local_image("ingredients", part_id, PHOTO_IDS)
 
 
 def base_recipe(key, name, status, saved):
@@ -77,24 +78,37 @@ def base_recipe(key, name, status, saved):
 
 
 def local_view(row, prices, pantry, saved, day):
+    from .food_graph import category
+
     data = recipe_view(row, prices, day)
     for part, component in zip(data["ingredients"], row.ingredients):
         ingredient = component.ingredient
         part.update(
             measure=None,
             image=image_for(part["id"]),
+            category=category(ingredient.name),
             pantry=pantry.get(part["id"], 0),
             nutrients=ingredient.nutrients,
-            nutrition_url=f"https://fdc.nal.usda.gov/food-details/{ingredient.fdc_id}/nutrients",
+            nutrition_url=f"https://fdc.nal.usda.gov/food-details/{ingredient.fdc_id}/nutrients"
+            if ingredient.fdc_id
+            else None,
         )
     return {
         **base_recipe(row.id, row.name, "catalogued", saved),
         **data,
         "source": "Cravo kitchen",
         "cuisine": next((tag.split(":", 1)[1] for tag in row.tags if tag.startswith("cuisine:")), None),
+        "aliases": [tag[6:] for tag in row.tags if tag.startswith("alias:")],
+        "prep_minutes": next((int(tag[5:]) for tag in row.tags if tag.startswith("prep:")), None),
+        "cook_minutes": next((int(tag[5:]) for tag in row.tags if tag.startswith("cook:")), None),
         "source_ids": {"cravo": row.id},
         "allergens_verified": all(part["known"] for part in data["ingredients"]),
-        "image_source": "Cravo recipe illustration" if data["image"] else None,
+        "image_source": "Wikimedia Commons"
+        if data["image"] in ASSETS
+        else "Cravo recipe illustration"
+        if data["image"]
+        else None,
+        "image_credit": ASSETS.get(data["image"]),
     }
 
 
@@ -110,6 +124,7 @@ def source_view(row, saved, ingredient_map):
         image=source["image"],
         image_source=source["source"] if source["image"] else None,
         video=source["video"],
+        source_license=source.get("license"),
         instructions=[line.strip() for line in source["instructions"].splitlines() if line.strip()],
         observed_at=acquisition.aware(row.fetched_at),
         stale=now() - acquisition.aware(row.fetched_at) > EXTERNAL_TTL,
@@ -260,7 +275,11 @@ def get_source(db, key):
     if (
         row
         and now() - acquisition.aware(row.fetched_at) <= EXTERNAL_TTL
-        and (row.key.startswith("wikibooks--") or row.payload.get("instructions"))
+        and (
+            row.payload.get("inspected")
+            if row.key.startswith("wikibooks--")
+            else row.payload.get("instructions")
+        )
     ):
         return row
     try:
@@ -302,9 +321,9 @@ def catalogue(
     words = search_terms(q)
     day, city, prices, pantry = profile_context(db, user.id)
     if scope == "ingredients":
-        statement = select(Ingredient).order_by(Ingredient.name, Ingredient.id)
-        if words:
-            statement = statement.where(contains(Ingredient.name, words))
+        from .food_graph import ingredient_search
+
+        statement, _ = ingredient_search(db, q)
         rows = db.scalars(statement.offset(offset).limit(limit + 1)).all()
         return dict(
             items=[ingredient_view(item, prices, pantry, day, city) for item in rows[:limit]],
@@ -408,7 +427,10 @@ def catalogue(
     order = (Recipe.name, Recipe.id)
     if words:
         phrase = " ".join(words)
+        exact = " ".join(q.casefold().split())
         order = (
+            (func.lower(Recipe.name) == exact).desc(),
+            func.lower(cast(Recipe.tags, String)).contains(f'"alias:{exact}"', autoescape=True).desc(),
             func.lower(Recipe.name).contains(phrase, autoescape=True).desc(),
             contains(Recipe.name, words).desc(),
             *order,
@@ -446,14 +468,20 @@ def catalogue(
 
 
 def ingredient_view(item, prices, pantry, day, city):
+    from .food_graph import category
+
     price = prices.get(item.id)
     return dict(
         id=item.id,
         name=item.name,
+        category=category(item.name),
         image=image_for(item.id),
+        image_credit=ASSETS.get(image_for(item.id)),
         nutrients=item.nutrients,
         nutrition_source=item.fdc_description,
-        nutrition_url=f"https://fdc.nal.usda.gov/food-details/{item.fdc_id}/nutrients",
+        nutrition_url=f"https://fdc.nal.usda.gov/food-details/{item.fdc_id}/nutrients"
+        if item.fdc_id
+        else None,
         allergens=item.allergens,
         known=item.allergens_known,
         pantry=pantry.get(item.id, 0),

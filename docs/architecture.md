@@ -59,4 +59,6 @@ The supplied Phase 2 thali image and additional generated recipe photography are
 
 ## Phase 3 extension
 
+See the [Phase 6 commerce, catalogue and companion architecture](phase6.md) for the current retail-observation and quote flow.
+
 The [Phase 3 handoff](phase3.md) records the additive migration, checkout normalization, companion actions, provider access, scheduling and testing.

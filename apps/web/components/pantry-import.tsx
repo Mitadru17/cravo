@@ -367,6 +367,7 @@ export function PantryImportPage({ onSaved }: { onSaved: () => void }) {
           update_pantry: addStock, record_expense: expense === "both" || expense === "expense",
           expense_amount: amount, existing_expense_id: expense === "link" ? Number(form.get("existing")) : null,
           separate_payment: form.has("separate_payment"),
+          use_pack_prices: form.has("pack_prices"),
         });
         onSaved(); router.push("/pantry");
       }}>{saving => <>
@@ -377,7 +378,8 @@ export function PantryImportPage({ onSaved }: { onSaved: () => void }) {
           <label>Retailer or shop<input value={retailer} onChange={event => setRetailer(event.target.value)} maxLength={80} /></label>
           <label>Invoice or order ID<input value={order} onChange={event => setOrder(event.target.value)} maxLength={80} /></label>
           <label>Purchase date<input type="date" value={date} max={indiaToday()} onChange={event => setDate(event.target.value)} /></label>
-        </div><label className="toggle-row"><input type="checkbox" name="confirmed" required /> I purchased and kept the included items.</label></>}
+        </div><label className="toggle-row"><input type="checkbox" name="confirmed" required /> I purchased and kept the included items.</label>
+          <label className="toggle-row"><input type="checkbox" name="pack_prices" /> Save reviewed gram-based line prices for my comparisons</label></>}
         <label>What should Cravo update?<select value={expense} onChange={event => setExpense(event.target.value)}>
           <option value="pantry">Pantry only</option><option value="both">Pantry and grocery expense</option>
           <option value="expense">Grocery expense only</option><option value="link">Pantry and link a recorded expense</option>

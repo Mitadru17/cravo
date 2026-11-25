@@ -26,19 +26,21 @@ export type Expense = {
 };
 export type Meal = {
   openMedia?: boolean; openCooking?: boolean; saved?: boolean; comparison?: Comparison;
-  id: string; name: string; description: string; diet: Exclude<Diet, "omnivore">; minutes: number;
+  id: string; name: string; description: string; diet: Diet; minutes: number;
   equipment: Tool[]; instructions: string[]; tags: string[]; image: string | null; serving_grams: number;
   ingredients: { id: string; name: string; grams: number; allergens: string[]; known: boolean;
     cost: number | null; source: string | null; observed_on: string | null; image?: string | null; pantry?: number;
     nutrients?: Nutrients; nutrition_url?: string }[];
   nutrition: Nutrients; cost: number | null; pricing: "missing" | "stale" | "estimated";
+  nutrition_complete?: boolean; image_credit?: ImageCredit | null;
   allergens: string[]; category?: "Super-budget" | "Balanced" | "Quick"; reason?: string;
   projected_balance?: number | null; substitution?: { id: string; name: string; cost: number } | null;
 };
 export type Result = {
   meals: Meal[]; cap: number | null; notice: string | null; unavailable: string[];
-  rejected: Record<string, number>; city: string; explanation_source: "template" | "gemini";
+  rejected: Record<string, number>; city: string; explanation_source: "template" | "gemini" | "ollama";
 };
+export type ImageCredit = {author:string; license:string; source:string; license_url:string};
 export type History = {
   logs: { id: number; recipe_id: string; meal: string; servings: number; day: string; nutrition: Nutrients }[];
   daily: ({ day: string; count: number } & Nutrients)[];

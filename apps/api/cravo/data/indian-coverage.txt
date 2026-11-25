@@ -1,0 +1,11 @@
+Bengali|Luchi,Alur dom,Shukto,Cholar dal,Khichuri,Ghugni,Aloo posto,Begun bhaja,Machher jhol,Shorshe ilish,Chingri malai curry,Kosha mangsho,Bengali chicken curry,Dim kosha,Kolkata biryani,Mishti doi,Payesh,Lau ghonto
+Karnataka|Bisi bele bath,Ragi mudde,Tomato saaru,Akki rotti,Ragi rotti,Neer dosa,Set dosa,Thatte idli,Vangi bath,Karnataka-style lemon chitranna,Gojju avalakki,Maddur vada,Mangalorean fish curry,Chicken sukka,Kori rotti
+Tamil Nadu|Idli,Plain dosa,Onion uttapam,Ven pongal,Semolina vegetable upma,Tomato rasam,Sambar,Kootu,Beans poriyal,Lemon rice with peanuts,Cucumber curd rice,Coconut rice,Chettinad chicken,Kothu parotta,Kara kuzhambu,Sakkarai pongal
+Kerala|Appam,Puttu,Kadala curry,Avial,Cabbage thoran,Olan,Malabar biryani,Kerala parotta,Fish molee,Kerala beef fry,Kerala egg roast,Malabar-style pepper chicken
+Andhra and Telangana|Pesarattu,Tamarind pulihora,Gongura pachadi,Tomato pappu,Gutti vankaya,Andhra chicken curry,Hyderabadi biryani,Bagara rice,Mirchi ka salan,Hyderabadi egg khagina
+Punjab and North India|Rajma rice bowl,Chana masala,Chole bhature,Dal makhani,Dal tadka,Kadhi pakora,Aloo paratha,Paneer paratha,Matar paneer,Palak paneer,Paneer bhurji,Butter chicken,Chicken tikka,Keema pulao,Besan chilla,Aloo gobi,Jeera aloo,Baingan bharta
+Gujarati|Khaman dhokla,Khandvi,Methi thepla,Handvo,Undhiyu,Gujarati dal,Gujarati kadhi,Sev tameta nu shaak,Muthiya,Masala chaas
+Maharashtrian|Kanda poha,Misal pav,Vada pav,Sabudana khichdi,Thalipeeth,Pithla,Bharli vangi,Usal,Pav bhaji,Malvani fish curry,Zunka,Kothimbir vadi
+Rajasthan|Dal baati churma,Gatte ki sabzi,Ker sangri,Bajra roti,Panchmel dal,Laal maas,Rajasthani lahsun chutney,Jowar khichdi
+Northeast|Aloo pitika,Masor tenga,Manipuri singju,Eromba,Naga-style ginger pork,Pukhlein,Jadoh,Bai,Berma chutney,Sikkim momo,Thukpa
+Other Indian regions|Kanika,Dahi baigana,Dalma,Aloo chokha,Dahi chura,Litti chokha,Goan prawn curry,Vindaloo,Kashmiri dum aloo,Rogan josh,Himachali madra,Kafuli,Bhopali keema pulao

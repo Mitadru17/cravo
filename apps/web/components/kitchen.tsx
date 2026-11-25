@@ -157,6 +157,7 @@ export function PantryPage() {
 
 type Plan = { start:string;end:string;meals:CalendarMeal[];
   shopping:{id:string;name:string;grams:number;missing:number}[] };
+type RecipeOption = Pick<Meal,"id"|"name"|"image"> & {search:string};
 
 function DatePlus(day: string, offset: number) {
   const value = new Date(day + "T12:00:00Z");
@@ -169,13 +170,13 @@ export function PlanPage() {
   const [start, setStart] = useState(() => query.get("when") ?? indiaToday());
   const [days, setDays] = useState(7);
   const [plan, setPlan] = useState<Plan | null>(null);
-  const [meals, setMeals] = useState<Meal[]>([]);
+  const [meals, setMeals] = useState<RecipeOption[]>([]);
   const [error, setError] = useState("");
   const [revision, setRevision] = useState(0);
   const [message, setMessage] = useState("");
   useEffect(() => {
     const stop = new AbortController();
-    Promise.all([api<Plan>("food/plan?start="+start+"&days="+days,"GET",undefined,stop.signal),api<Meal[]>("recipes","GET",undefined,stop.signal)])
+    Promise.all([api<Plan>("food/plan?start="+start+"&days="+days,"GET",undefined,stop.signal),api<RecipeOption[]>("recipes?picker=1","GET",undefined,stop.signal)])
       .then(([schedule,catalog])=>{setPlan(schedule);setMeals(catalog);setError("");})
       .catch(failure=>{if(!stop.signal.aborted)setError(failure.message);});
     return () => stop.abort();
@@ -215,7 +216,7 @@ export function PlanPage() {
 }
 
 function PlanEditor({ start, recipes, initial, slot, onSaved }: {
-  start: string; recipes: Meal[]; initial: string; slot: string; onSaved: () => void;
+  start: string; recipes: RecipeOption[]; initial: string; slot: string; onSaved: () => void;
 }) {
   const [recipe, setRecipe] = useState(initial);
   const [term, setTerm] = useState("");
@@ -227,8 +228,8 @@ function PlanEditor({ start, recipes, initial, slot, onSaved }: {
     {step === 0 ? <AsyncForm key="dish" action={async () => setStep(1)}>{() => <>
       <label>Find a recipe<input type="search" value={term} onChange={event => setTerm(event.target.value)} placeholder="Search dishes or ingredients" /></label>
       <div className="food-picker-list" aria-label="Plan recipe options">{recipes.filter(meal =>
-        (meal.name + " " + meal.ingredients.map(part => part.name).join(" ")).toLowerCase().includes(term.toLowerCase()
-      )).slice(0, 15).map(meal => <button key={meal.id} className="picker-row" type="button" aria-pressed={recipe === meal.id}
+        meal.search.toLowerCase().includes(term.trim().toLowerCase())
+      ).slice(0, 15).map(meal => <button key={meal.id} className="picker-row" type="button" aria-pressed={recipe === meal.id}
         onClick={() => setRecipe(meal.id)} aria-label={"Choose " + meal.name}><FoodImage food={meal} /><span>{meal.name}</span><Check size={15} /></button>)}</div>
       {recipe && <p role="status">Selected · {recipes.find(meal => meal.id === recipe)?.name}</p>}
       <button className="button primary" disabled={!recipe}>Continue to schedule <ArrowRight size={17} /></button>
