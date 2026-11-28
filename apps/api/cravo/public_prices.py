@@ -1,0 +1,373 @@
+"""Advisory prices from public storefronts, without customer sessions or checkout."""
+
+import json
+import re
+from collections import Counter
+from decimal import Decimal, InvalidOperation
+from pathlib import Path
+from urllib.parse import quote, urlencode, urlsplit
+from urllib.robotparser import RobotFileParser
+
+import httpx
+from fastapi import HTTPException
+
+from . import discovery, food_graph, grocery_provider, location
+from .config import today
+from .models import now
+
+SOURCES = json.loads(Path(__file__).with_name("data").joinpath("public-prices.json").read_text())
+HOSTS = {"blinkit.com", "bbnow.bigbasket.com", "magicpin.in"}
+PHOTO_HOSTS = {"cdn.grofers.com", "cdn.zeptonow.com", "www.bbassets.com"}
+AGENT = {"User-Agent": "Cravo/0.8 (public price comparison)"}
+NEXT = re.compile(r'<script[^>]*id="__NEXT_DATA__"[^>]*>(.*?)</script>', re.S)
+LD = re.compile(r'<script[^>]*type="application/ld\+json"[^>]*>(.*?)</script>', re.S)
+MAGICPIN_VENUE = r"/Restaurant/[A-Za-z0-9-]+/store/[A-Za-z0-9]+"
+MAX_BYTES = 2_000_000
+
+
+def web_page(url):
+    host = urlsplit(url).netloc
+    if not discovery.valid_url(url, HOSTS):
+        return None
+
+    def robots():
+        parser = RobotFileParser()
+        try:
+            response = httpx.get(f"https://{host}/robots.txt", headers=AGENT, timeout=3)
+            # RFC 9309 permits public page reads when robots.txt itself is unavailable.
+            if response.status_code in (403, 404, 410):
+                parser.parse([])
+            else:
+                response.raise_for_status()
+                parser.parse(response.text.splitlines())
+        except httpx.HTTPError:
+            return False
+        return parser
+
+    def load():
+        policy = discovery.cached(("retailer-robots", host), robots, 86_400)
+        if not policy or not policy.can_fetch("Cravo", url):
+            return None
+        discovery.reserve("public-price-pages", 90)
+        try:
+            target = url
+            for _ in range(2):
+                with httpx.stream("GET", target, headers=AGENT, timeout=5) as response:
+                    if host == "bbnow.bigbasket.com" and response.status_code == 308:
+                        path = response.headers.get("location", "")
+                        expected = re.escape(urlsplit(url).path) + r"[a-z0-9-]+/"
+                        if re.fullmatch(expected, path) and policy.can_fetch(
+                            "Cravo", f"https://{host}{path}"
+                        ):
+                            target = f"https://{host}{path}"
+                            continue
+                        return None
+                    content_type = response.headers.get("content-type", "")
+                    if response.status_code != 200 or (content_type and "text/html" not in content_type):
+                        return None
+                    data = bytearray()
+                    for chunk in response.iter_bytes():
+                        data.extend(chunk)
+                        if len(data) > MAX_BYTES:
+                            return None
+                    return data.decode(response.encoding or "utf-8", errors="replace"), now().isoformat()
+        except (httpx.HTTPError, UnicodeError):
+            return None
+
+    try:
+        return discovery.cached(("public-price-page", url), load, 1800)
+    except HTTPException:
+        return None
+
+
+def paise(value):
+    if type(value) not in (str, int, float) or len(str(value)) > 16:
+        return None
+    try:
+        amount = Decimal(str(value)) * 100
+        if 0 < amount <= 10_000_000 and amount == int(amount):
+            return int(amount)
+    except (InvalidOperation, ValueError, OverflowError):
+        pass
+    return None
+
+
+def next_props(markup):
+    match = NEXT.search(markup)
+    return json.loads(match[1])["props"]["pageProps"] if match else {}
+
+
+def product_price(source, markup):
+    if source["vendor"] == "Blinkit":
+        for text in LD.findall(markup):
+            row = json.loads(text)
+            if (
+                isinstance(row, dict)
+                and row.get("@type") == "Product"
+                and str(row.get("sku")) == source["sku"]
+            ):
+                offer = row.get("offers") or {}
+                if offer.get("priceCurrency") == "INR":
+                    return paise(offer.get("price")), row.get("image")
+    if source["vendor"] == "BigBasket":
+        products = next_props(markup).get("productDetails", {}).get("children", [])
+        for row in products:
+            if str(row.get("id")) == source["sku"] and row.get("w", "").replace(" ", "") == source[
+                "pack"
+            ].replace(" ", ""):
+                price = row["pricing"]["discount"]["prim_price"]["sp"]
+                image = next(iter(row.get("images", [])), {}).get("m")
+                return paise(price), image
+    return None, None
+
+
+def matches(query, title):
+    aliases = {
+        "biriyani": "biryani",
+        "briyani": "biryani",
+        "paneeer": "paneer",
+        "dahi": "curd",
+        "tomatoes": "tomato",
+        "onions": "onion",
+        "potatoes": "potato",
+        "bananas": "banana",
+    }
+
+    def tokens(text):
+        return {aliases.get(word, word) for word in food_graph.words(text).split()}
+
+    terms = tokens(query)
+    return bool(terms) and terms <= tokens(title)
+
+
+def catalog_sources(term, size, unit, acceptable):
+    # Rewalto's public catalog supplies SKUs. The local catalog prices come from the storefronts.
+    def lookup():
+        discovery.reserve("rewalto-public-catalog", 60)
+        base = "https://api.rewalto.com/v1/prices"
+        products = discovery.get_json(base + "/search", {"q": term})["data"]["products"]
+        sources = []
+        for product in products:
+            title, pack, slug = product["name"], product.get("packSize"), product["slug"]
+            if not pack or not matches(term, title) or not acceptable(term, title):
+                continue
+            if size and unit and grocery_provider.pack_size(pack) != (size, unit):
+                continue
+            if not re.fullmatch(r"[a-z0-9-]{9,200}", slug):
+                continue
+            if not {"blinkit", "bigbasket"}.intersection(product.get("retailers", [])):
+                continue
+            discovery.reserve("rewalto-public-catalog", 60)
+            detail = discovery.get_json(base + "/products/" + slug, {})["data"]
+            for retailer, vendor, path in (
+                ("blinkit", "Blinkit", "https://blinkit.com/prn/product/prid/"),
+                ("bigbasket", "BigBasket", "https://bbnow.bigbasket.com/pd/"),
+            ):
+                sku = next(
+                    (
+                        row.get("retailerSku")
+                        for row in detail["offers"]
+                        if row["retailer"] == retailer
+                        and re.fullmatch(r"\d{1,14}", str(row.get("retailerSku")))
+                    ),
+                    None,
+                )
+                if sku:
+                    sources.append(
+                        {
+                            "vendor": vendor,
+                            "title": title,
+                            "pack": pack,
+                            "sku": str(sku),
+                            "url": path + str(sku) + ("/" if retailer == "bigbasket" else ""),
+                        }
+                    )
+            if sources:
+                return sources
+        return []
+
+    # shortcut: look up one catalog product, extend when there is a paginated storefront search.
+    try:
+        return discovery.cached(("public-pack-catalog", term, size, unit), lookup, 3600)
+    except (HTTPException, ValueError, KeyError, AttributeError, TypeError):
+        return []
+
+
+def grocery_rows(query, selected, acceptable):
+    term = food_graph.words(food_graph.UNIT.sub(" ", query))
+    size, unit = food_graph.weight(query)
+    sources = []
+    for source in SOURCES["groceries"]:
+        title, pack = source["title"], source["pack"]
+        if not matches(term, title) or not acceptable(term, title):
+            continue
+        if size and unit and (size, unit) != grocery_provider.pack_size(pack):
+            continue
+        sources.append(source)
+    if not sources and len(term) >= 2:
+        sources = catalog_sources(term, size, unit, acceptable)
+    rows = []
+    for source in sources:
+        title, pack = source["title"], source["pack"]
+        quantity, pack_unit = grocery_provider.pack_size(pack)
+        url, near_pin = source["url"], ""
+        if source["vendor"] == "Blinkit" and selected["pincode"]:
+            # The delivery post office is a better proxy than the polygon centre for a large PIN.
+            centre = next(
+                (
+                    row
+                    for row in location.postal_areas(selected["city"])
+                    if row["pincode"] == selected["pincode"]
+                ),
+                None,
+            )
+            lat, lon, scope = (
+                (round(centre["lat"], 3), round(centre["lon"], 3), "postal area")
+                if centre
+                else location.map_centre({**selected, "point": None})
+            )
+            if scope == "postal area":
+                url += "?" + urlencode({"lat": lat, "lon": lon})
+                near_pin = selected["pincode"]
+        page = web_page(url) if source.get("sku") else None
+        price, photo = None, None
+        if page:
+            try:
+                price, photo = product_price(source, page[0])
+            except (ValueError, KeyError, AttributeError, TypeError):
+                pass
+        if price:
+            checked, evidence = page[1], "web"
+        elif source.get("price") and not page and today().isoformat() <= source["expires"]:
+            price, checked, evidence = source["price"], "", "indexed"
+            url, near_pin = source["url"], ""
+        else:
+            continue
+        rows.append(
+            {
+                "id": "web:" + source["vendor"] + ":" + source.get("sku", title),
+                "title": title,
+                "vendor": source["vendor"],
+                "price": price,
+                "pack": pack,
+                "pack_quantity": quantity,
+                "pack_unit": pack_unit,
+                "url": url,
+                "image": discovery.valid_url(photo, PHOTO_HOSTS),
+                "source": evidence,
+                "near_pin": near_pin,
+                "checked_at": checked,
+            }
+        )
+    return rows
+
+
+def magicpin_menu(page):
+    markup, checked = page
+    props = next_props(markup)
+    venue = props["merchantData"]
+    categories = list(reversed(props["deliveryData"]["catalog"]["categories"]))
+    rows = {}
+    while categories:
+        category = categories.pop()
+        categories.extend(reversed(category.get("sub_categories", [])))
+        for item in category.get("items", []):
+            price = paise(item.get("display_price"))
+            if (
+                price
+                and not item.get("disabled")
+                and item.get("in_stock") is not False
+                and item.get("name")
+                and item.get("id")
+            ):
+                rows[item["id"]] = {
+                    "title": re.sub(r"\bpaneeer\b", "Paneer", str(item["name"]), flags=re.I)[:160],
+                    "price": price,
+                    "area": str(venue["locality"])[:80],
+                    "restaurant": str(venue["name"])[:120],
+                    "checked_at": checked,
+                    "source": "web",
+                    "vendor": "Magicpin",
+                }
+    return list(rows.values())
+
+
+def local_menus(selected, known):
+    city = "Bangalore" if selected["city"] == "Bengaluru" else selected["city"]
+    area = menu_area(selected, known)
+    if not area:
+        return []
+    place = "/" + quote(city, safe="") + "/" + quote(area.strip().replace(" ", "-"), safe="")
+    root = "https://magicpin.in"
+    directory = web_page(root + "/india" + place + "/Restaurant/")
+    if not directory:
+        return []
+    paths = re.findall(re.escape(place) + MAGICPIN_VENUE + r'(?=[/"?])', directory[0], re.I)
+    urls = (root + path + "/delivery" for path in dict.fromkeys(paths))
+    known_urls = {menu["url"] for menu in known}
+    # shortcut: read two nearby public menus, expand with a locality menu index.
+    return [url for url in urls if url not in known_urls][:2]
+
+
+def menu_area(selected, known):
+    area = selected["area"]
+    normalized = food_graph.words(area).replace(" ", "")
+    if selected["city"] == "Bengaluru" and (
+        selected["pincode"] == "560094" or normalized in {"nagashettyhalli", "sanjaynagar"}
+    ):
+        return "Sanjay Nagar"
+    return area or next(
+        (menu["area"] for menu in known if menu.get("pincode") == selected["pincode"]), ""
+    )
+
+
+def food_rows(query, selected, cap=None):
+    if not query.strip():
+        return []
+    rows = []
+    known = [menu for menu in SOURCES["menus"] if menu["city"] == selected["city"]]
+    area = menu_area(selected, known).casefold()
+    if area == "sanjay nagar":
+        known = [menu for menu in known if "sanjay nagar" in menu["area"].casefold()]
+    elif selected["city"] == "Bengaluru" and selected["pincode"] in {"560059", "560060", "560098"}:
+        known = [menu for menu in known if "sanjay nagar" not in menu["area"].casefold()]
+    for menu in known + [{"vendor": "Magicpin", "url": url} for url in local_menus(selected, known)]:
+        if menu["vendor"] == "Magicpin":
+            page = web_page(menu["url"])
+            if page:
+                try:
+                    rows.extend({**row, "url": menu["url"]} for row in magicpin_menu(page))
+                    continue
+                except (ValueError, KeyError, AttributeError, TypeError):
+                    pass
+        if menu.get("expires") and today().isoformat() <= menu["expires"]:
+            rows.extend(
+                {
+                    **item,
+                    "restaurant": menu["restaurant"],
+                    "area": menu["area"],
+                    "source": "indexed",
+                    "vendor": menu["vendor"],
+                    "url": menu["url"],
+                    "checked_at": "",
+                }
+                for item in menu["items"]
+            )
+    seen = set()
+    results = []
+    for row in rows:
+        key = (row["vendor"], row["restaurant"], row["title"].casefold())
+        if (
+            key not in seen
+            and (cap is None or row["price"] <= cap)
+            and (matches(query, row["title"]) or matches(query, row["restaurant"]))
+        ):
+            seen.add(key)
+            results.append(row)
+    limited = []
+    counts = Counter()
+    for row in sorted(results, key=lambda row: (area not in row["area"].casefold(), row["price"])):
+        if counts[row["vendor"]] < 8:
+            limited.append(row)
+            counts[row["vendor"]] += 1
+    return sorted(limited, key=lambda row: row["price"])

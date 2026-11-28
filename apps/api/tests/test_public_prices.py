@@ -1,0 +1,168 @@
+import json
+from datetime import date
+from urllib.parse import parse_qs, urlsplit
+
+from test_cravo import account
+
+from cravo import location, public_prices
+
+CHECKED = "2026-11-26T04:00:00+00:00"
+
+
+def page_props(props):
+    data = json.dumps({"props": {"pageProps": props}})
+    return f'<script id="__NEXT_DATA__">{data}</script>', CHECKED
+
+
+def test_public_grocery_prices_keep_pack_and_location_scope(client, monkeypatch):
+    account(client)
+    client.put("/food/location", json={"city": "Bengaluru", "pincode": "560060"}).raise_for_status()
+    monkeypatch.setattr(public_prices, "today", lambda: date(2026, 11, 26))
+    monkeypatch.setattr(
+        location,
+        "postal_areas",
+        lambda _: [
+            {"pincode": "560060", "lat": 12.9155752, "lon": 77.4815823},
+        ],
+    )
+    monkeypatch.setattr(public_prices, "catalog_sources", lambda *_: [])
+
+    def page(url):
+        if urlsplit(url).netloc == "blinkit.com":
+            assert parse_qs(urlsplit(url).query) == {"lat": ["12.916"], "lon": ["77.482"]}
+            data = json.dumps(
+                {
+                    "@type": "Product",
+                    "sku": "329500",
+                    "offers": {"price": "105", "priceCurrency": "INR"},
+                }
+            )
+            return f'<script type="application/ld+json">{data}</script>', CHECKED
+        return page_props(
+            {
+                "productDetails": {
+                    "children": [
+                        {
+                            "id": 40096747,
+                            "w": "200 g",
+                            "pricing": {"discount": {"prim_price": {"sp": 76}}},
+                        }
+                    ]
+                }
+            }
+        )
+
+    monkeypatch.setattr(public_prices, "web_page", page)
+    result = (
+        client.get("/food/commerce/grocery-web", params={"q": "Paneer 200 g"}).raise_for_status().json()
+    )
+    prices = {row["vendor"]: row for row in result["items"]}
+    assert {vendor: row["price"] for vendor, row in prices.items()} == {
+        "Blinkit": 10500,
+        "BigBasket": 7600,
+        "Zepto": 9700,
+    }
+    assert prices["Blinkit"]["near_pin"] == "560060" and prices["BigBasket"]["near_pin"] == ""
+    assert prices["Zepto"]["source"] == "indexed" and prices["Zepto"]["checked_at"] == ""
+    assert all(row["pack_quantity"] == 200 for row in prices.values())
+    wrong_pack = client.get("/food/commerce/grocery-web", params={"q": "Paneer 400 g"})
+    assert wrong_pack.raise_for_status().json()["items"] == []
+    basket = client.post(
+        "/food/commerce/basket",
+        json={
+            "lines": [{"offers": [prices["Blinkit"]["id"]], "required": 200}],
+        },
+    )
+    assert basket.status_code == 409
+
+
+def test_public_menu_respects_budget_and_city_and_reads_nested_categories(client, monkeypatch):
+    account(client)
+    client.put("/food/location", json={"city": "Bengaluru", "pincode": "560060"}).raise_for_status()
+    monkeypatch.setattr(public_prices, "today", lambda: date(2026, 11, 26))
+
+    def page(url):
+        if "Falthu-Dhaba" not in url:
+            return None
+        items = [
+            {"id": 1, "name": "Paneeer Biryani", "display_price": 120},
+            {"id": 2, "name": "Kadhai Paneer Biryani", "display_price": 125, "in_stock": False},
+        ]
+        return page_props(
+            {
+                "merchantData": {"name": "Falthu Dhaba", "locality": "Kengeri"},
+                "deliveryData": {"catalog": {"categories": [{"sub_categories": [{"items": items}]}]}},
+            }
+        )
+
+    monkeypatch.setattr(public_prices, "web_page", page)
+    response = client.get("/food/commerce/food-web", params={"q": "Paneer biryani under 200"})
+    rows = response.raise_for_status().json()["items"]
+    assert [(row["vendor"], row["price"], row["source"]) for row in rows] == [
+        ("Magicpin", 12000, "web"),
+        ("Swiggy", 15900, "indexed"),
+    ]
+    all_rows = client.get("/food/commerce/food-web", params={"q": "Paneer biryani"}).json()["items"]
+    assert [(row["vendor"], row["price"]) for row in all_rows if row["restaurant"] == "Jio Foods"] == [
+        ("Zomato", 24000),
+        ("Swiggy", 25000),
+        ("Zomato", 26000),
+    ]
+    assert not any(row["vendor"] == "Ownly" for row in all_rows)
+
+
+def test_public_catalog_discovers_product_links_without_forwarding_customer_location(monkeypatch):
+    responses = []
+
+    def get_json(url, params):
+        responses.append((url, params))
+        if url.endswith("/search"):
+            return {
+                "data": {
+                    "products": [
+                        {
+                            "name": "Whole Wheat Atta",
+                            "packSize": "1 kg",
+                            "slug": "whole-wheat-atta-123",
+                            "retailers": ["bigbasket"],
+                        }
+                    ]
+                }
+            }
+        return {"data": {"offers": [{"retailer": "bigbasket", "retailerSku": "123456"}]}}
+
+    monkeypatch.setattr(public_prices.discovery, "get_json", get_json)
+    monkeypatch.setattr(public_prices.discovery, "cached", lambda _, fetch, __: fetch())
+    monkeypatch.setattr(public_prices.discovery, "reserve", lambda *_: None)
+    sources = public_prices.catalog_sources("wheat atta", 1000, "g", lambda *_: True)
+    assert sources[0]["url"] == "https://bbnow.bigbasket.com/pd/123456/"
+    assert [params for _, params in responses] == [{"q": "wheat atta"}, {}]
+
+
+def test_north_bengaluru_biryani_includes_approved_local_apps(client, monkeypatch):
+    account(client)
+    client.put(
+        "/food/location", json={"city": "Bengaluru", "area": "Nagashettyhalli", "pincode": "560094"}
+    ).raise_for_status()
+    monkeypatch.setattr(public_prices, "today", lambda: date(2026, 11, 26))
+    monkeypatch.setattr(public_prices, "web_page", lambda _: None)
+    rows = (
+        client.get("/food/commerce/food-web", params={"q": "Chicken biriyani"})
+        .raise_for_status()
+        .json()["items"]
+    )
+    assert [(row["vendor"], row["price"]) for row in rows] == [
+        ("Swiggy", 17000),
+        ("Swiggy", 18000),
+        ("Zomato", 19000),
+        ("Zomato", 19900),
+        ("Zomato", 19900),
+        ("Swiggy", 23000),
+    ]
+    assert all("Sanjay Nagar" in row["area"] for row in rows)
+    within = (
+        client.get("/food/commerce/food-web", params={"q": "Chicken biriyani under 200"})
+        .raise_for_status()
+        .json()["items"]
+    )
+    assert len(within) == 5 and max(row["price"] for row in within) <= 20000

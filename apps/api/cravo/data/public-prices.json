@@ -1,0 +1,71 @@
+{
+  "groceries": [
+    {"vendor":"Blinkit","title":"Amul Fresh Malai Paneer","pack":"200 g","sku":"329500","url":"https://blinkit.com/prn/amul-fresh-malai-paneer/prid/329500","price":9500,"expires":"2026-12-10"},
+    {"vendor":"BigBasket","title":"Amul Fresh Malai Paneer","pack":"200 g","sku":"40096747","url":"https://bbnow.bigbasket.com/pd/40096747/amul-malai-fresh-paneer-200-g/","price":7600,"expires":"2026-12-10"},
+    {"vendor":"Zepto","title":"Amul Fresh Malai Paneer","pack":"200 g","url":"https://www.zepto.com/pn/amul-fresh-malai-paneer/pvid/54099eb2-2d08-4013-a822-a3eebc72f19f?region_id=5ca7734d","price":9700,"expires":"2026-12-10"},
+    {"vendor":"BigBasket","title":"Amul Taaza Toned Milk","pack":"500 ml","sku":"40090894","url":"https://bbnow.bigbasket.com/pd/40090894/amul-taaza-500-ml-pouch/"},
+    {"vendor":"BigBasket","title":"Amul Curd Creamy & Tasty","pack":"450 g","sku":"40332424","url":"https://bbnow.bigbasket.com/pd/40332424/amul-curd-creamy-tasty-500-g-pouch/","price":2800,"expires":"2026-12-10"},
+    {"vendor":"Zepto","title":"Amul Taaza Toned Fresh Milk","pack":"500 ml","url":"https://www.zepto.com/brand/Amul/ba5d8ed8-73e9-4207-b74c-3322faf31bb6","price":2900,"expires":"2026-12-10"},
+    {"vendor":"Zepto","title":"Amul Curd Pouch","pack":"450 g","url":"https://www.zepto.com/brand/Amul/ba5d8ed8-73e9-4207-b74c-3322faf31bb6","price":2800,"expires":"2026-12-10"}
+  ],
+  "menus": [
+    {
+      "vendor":"Swiggy","city":"Bengaluru","area":"Sanjay Nagar, New BEL Road","restaurant":"Shetty's Kitchen",
+      "url":"https://www.swiggy.com/city/bangalore/shettys-kitchen-sanjay-nagar-new-bel-road-rest1463187?query=Bhurji&source=collection&subSource=seo_dish_city","expires":"2026-12-10",
+      "items":[{"title":"Chicken dum biryani","price":17000},{"title":"Chicken nati biryani","price":18000},{"title":"Egg biryani","price":13000},{"title":"Paneer biryani","price":14000},{"title":"Veg biryani","price":12000},{"title":"Dal khichdi","price":12000}]
+    },
+    {
+      "vendor":"Swiggy","city":"Bengaluru","area":"Sanjay Nagar","restaurant":"Papanna's Biryani",
+      "url":"https://www.swiggy.com/city/bangalore/papannas-biryani-gmr-layout-sanjay-nagar-rest1046093","expires":"2026-12-10",
+      "items":[{"title":"Chicken Biryani","price":23000}]
+    },
+    {
+      "vendor":"Zomato","city":"Bengaluru","area":"Sanjay Nagar","restaurant":"Kerala Brothers Restaurant",
+      "url":"https://www.zomato.com/bangalore/kerala-brothers-restaurant-sanjay-nagar-bangalore/order","expires":"2026-12-10",
+      "items":[{"title":"Chicken Biryani","price":19000},{"title":"Kizhi Chicken Biryani","price":19900},{"title":"Pothi Chicken Biryani","price":19900},{"title":"Egg Biryani","price":17000},{"title":"Veg Biryani","price":16000},{"title":"Plain Dosa","price":8000},{"title":"Appam with Kadala Curry","price":12000},{"title":"Kerala Chicken Curry","price":14000}]
+    },
+    {
+      "vendor":"Magicpin","city":"Bengaluru","area":"Sanjay Nagar","restaurant":"Nuthira Kitchen",
+      "url":"https://magicpin.in/Bangalore/Sanjay-Nagar/Restaurant/Nuthira-Kitchen/store/1591294/delivery","items":[]
+    },
+    {
+      "vendor":"Magicpin","city":"Bengaluru","area":"Sanjay Nagar","restaurant":"Mukkatis Food & Beverages",
+      "url":"https://magicpin.in/Bangalore/Sanjay-Nagar/Restaurant/Mukkatis-Food-and-Beverages/store/334caa/delivery","items":[]
+    },
+    {
+      "vendor":"Magicpin","city":"Bengaluru","area":"Kengeri","pincode":"560060","restaurant":"Falthu Dhaba",
+      "url":"https://magicpin.in/Bangalore/Kengeri/Restaurant/Falthu-Dhaba/store/641444/delivery","expires":"2026-12-10",
+      "items":[{"title":"Paneer Kolhapuri Biryani","price":12500},{"title":"Veg Biryani","price":11500}]
+    },
+    {
+      "vendor":"Magicpin","city":"Bengaluru","area":"Kengeri Satellite Town","restaurant":"Northern Masala",
+      "url":"https://magicpin.in/Bangalore/Kengeri-Satellite-Town/Restaurant/Northern-Masala/store/3ab98b/delivery","expires":"2026-12-10",
+      "items":[{"title":"Paneer Biryani","price":25000},{"title":"Veg Hyderabadi Biryani","price":23000}]
+    },
+    {
+      "vendor":"Swiggy","city":"Bengaluru","area":"Kengeri","restaurant":"Sri Skanda Sagar",
+      "url":"https://www.swiggy.com/city/bangalore/sri-skanda-sagar-kengeri-rajarajeshwari-nagar-rest1171513","expires":"2026-12-10",
+      "items":[{"title":"Paneer Biryani","price":15900},{"title":"Ghee Rice","price":13500}]
+    },
+    {
+      "vendor":"Swiggy","city":"Bengaluru","area":"Rajarajeshwari Nagar","restaurant":"Mandara Grand",
+      "url":"https://www.swiggy.com/city/bangalore/mandara-grand-rajarajeshwari-nagar-rest208550?query=Briyani&source=collection&subSource=seo_dish_city","expires":"2026-12-10",
+      "items":[{"title":"Paneer Biryani","price":25000},{"title":"Veg Biryani","price":20000},{"title":"Hyderabadi Biryani","price":22000}]
+    },
+    {
+      "vendor":"Swiggy","city":"Bengaluru","area":"Mylasandra, RR Nagar","restaurant":"Jio Foods",
+      "url":"https://www.swiggy.com/city/bangalore/jio-foods-mailasandra-rajarajeshwari-nagar-rest597102","expires":"2026-12-10",
+      "items":[{"title":"Paneer Biryani","price":25000},{"title":"Veg Biryani","price":20000}]
+    },
+    {
+      "vendor":"Zomato","city":"Bengaluru","area":"Mylasandra, RR Nagar","restaurant":"Jio Foods",
+      "url":"https://www.zomato.com/bangalore/jio-foods-kengeri-bangalore/order","expires":"2026-12-10",
+      "items":[{"title":"Paneer Biryani","price":24000},{"title":"Paneer Tikka Biryani","price":26000},{"title":"Veg Biryani","price":18000}]
+    },
+    {
+      "vendor":"Ownly","city":"Hyderabad","area":"Hyderabad","restaurant":"Paradise Biryani",
+      "url":"https://ownly.food/hyd","expires":"2026-12-10",
+      "items":[{"title":"Paneer Biryani","price":31900},{"title":"Special Royal Chicken Biryani","price":24900}]
+    }
+  ]
+}

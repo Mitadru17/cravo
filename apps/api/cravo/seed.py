@@ -76,6 +76,10 @@ def seed_catalog(db, sample_day=SAMPLE_DAY):
         ("fruit-salt", "Unflavoured fruit salt (leavening)", []),
         ("maida", "Refined wheat flour (maida)", ["wheat", "gluten"]),
         ("split-chana", "Split Bengal gram (chana dal, dry)", []),
+        ("white-peas", "Whole white peas (dry)", []),
+        ("bakers-yeast", "Active dry baker’s yeast", []),
+        ("carom", "Carom seeds (ajwain)", []),
+        ("cane-vinegar", "Cane vinegar", []),
         ("soaked-sago", "Soaked and drained tapioca pearls (sabudana)", []),
     ):
         if not db.get(Ingredient, key):
@@ -125,9 +129,11 @@ def seed_catalog(db, sample_day=SAMPLE_DAY):
             db.merge(RecipeIngredient(recipe_id=slug, ingredient_id=key, grams=int(grams)))
         for tool in filter(None, tools.split(",")):
             db.merge(RecipeEquipment(recipe_id=slug, equipment_id=tool))
+    from .market_prices import import_mandi
     from .recipe_import import import_recipes
 
     import_recipes(db, DATA / "recipes-india.txt", coverage)
+    import_mandi(db, DATA / "agmarknet-bengaluru-2026-11-25.csv", "Bengaluru", "Bengaluru")
 
 
 def import_prices(db, path):

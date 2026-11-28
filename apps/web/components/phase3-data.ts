@@ -4,7 +4,7 @@ export type Context = {
   area: string; pincode: string; preference: "balanced" | "low-cost" | "convenience"; timezone: string;
   quiet_start: string; quiet_end: string; notifications: boolean;
 };
-export type Watch = {id: string; title: string; channel: string; origin: string;thumbnail?: string; duration?: string | null};
+export type Watch = {id: string; title: string; channel: string; origin: string;thumbnail?: string; duration?: string | null; views?:number | null};
 export type Saved = { key: string; name: string };
 export type Notice = { key: string; title: string; path: string; occurred_at: string; read: boolean };
 export type Reminder = {
@@ -21,4 +21,4 @@ export type Quote = {
   quantity: number; observed_at: string; city: string; area: string; pincode: string; fresh: boolean;
 };
 export const navPaths = new Set(["/today", "/budget", "/history", "/pantry", "/settings", "/check-in",
-  "/reminders", "/plan", "/compare", "/recipes", "/pantry/import"]);
+  "/reminders", "/plan", "/compare", "/markets", "/recipes", "/pantry/import"]);

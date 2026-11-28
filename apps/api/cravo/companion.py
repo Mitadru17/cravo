@@ -23,6 +23,7 @@ DESTINATIONS = {
     "today": "/today",
     "scanner": "/pantry/import",
     "comparison": "/compare",
+    "markets": "/markets",
     "recipes": "/recipes",
 }
 
@@ -46,6 +47,30 @@ def response(message, *, result=None, actions=None, recipes=None):
 
 def evaluate(db, user, profile, balance, message, previous=None, *, active_recipe=None):
     text = message.casefold().strip()
+    delivery = re.fullmatch(
+        r"(?:please )?(?:find|check|search for|compare|show me)\s+(.+?)\s+(?:for delivery|(?:on|from) (?:zomato|swiggy)(?: and (?:zomato|swiggy))?)[?.!]*",
+        message,
+        re.I,
+    )
+    if delivery:
+        dish = delivery[1].strip()[:80]
+        return response(
+            f"Look up {dish} in Prepared food to see Swiggy menu prices and reviewed delivery quotes for your area.",
+            actions=[navigation("comparison", "Compare food delivery", mode="prepared", q=dish)],
+        )
+    groceries = re.fullmatch(
+        r"(?:please )?(?:compare|check|find|show(?: me)?)\s+(?:grocery prices? for\s+|prices? (?:for|of)\s+)?"
+        r"(.+?)(?:\s+prices?|\s+(?:on|across) (?:blinkit|zepto|bigbasket|instamart)(?: and (?:blinkit|zepto|bigbasket|instamart))?)?[?.!]*",
+        message,
+        re.I,
+    )
+    if groceries and re.search(r"\b(?:prices?|blinkit|zepto|bigbasket|instamart)\b", text):
+        product = groceries[1].strip()[:80]
+        if len(product) >= 2:
+            return response(
+                f"Compare {product} by pack size, retailer and source pincode.",
+                actions=[navigation("comparison", "Compare grocery prices", q=product)],
+            )
     if re.search(r"\b(?:scan|import|photograph)\b", text) and re.search(
         r"\b(?:receipt|bill|barcode|groceries|screenshot|order)\b", text
     ):

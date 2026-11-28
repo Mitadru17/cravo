@@ -1,11 +1,14 @@
 "use client";
 
-import { ArrowDownRight, ArrowLeft, ArrowRight, ArrowUpRight, Check, ChefHat, Clock3, MapPin, Plus, ShoppingBasket } from "lucide-react";
+import { VisualSearch } from "./visual-search";
+import { FoodImage } from "./food-image";
+import { ArrowDownRight, ArrowLeft, ArrowRight, ArrowUpRight, Check, ChefHat, Clock3, MapPin, Plus, ShoppingBasket, Volume2 } from "lucide-react";
 import Link from "next/link";
 import Image from "next/image";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import { Alert, AsyncForm, Blank } from "./common";
+import { dadiCue, useDadiPreferences } from "./dadi-settings";
 import { api, cash, dateLabel, diets, paise, type Meal } from "./data";
 import { channels, type Channel, type Context, type IngredientChoice, type Quote } from "./phase3-data";
 import { accepted, formats, readReceipts } from "./scan-files";
@@ -50,25 +53,26 @@ export function DiscoveryLinks({ city, area, pincode }: {city:string;area:string
         target="_blank" rel="noreferrer">{label} <ArrowUpRight size={14} /></a>)}</div>;
 }
 
-function QuoteForm({ meals, ingredients, recipe, onSaved }: {
-  meals: RecipeOption[]; ingredients: IngredientChoice[]; recipe: string; onSaved: () => void;
+export function QuoteForm({ meals, ingredients, recipe, onSaved, standalone = false, initialVendor = "", initialTitle = "" }: {
+  meals: RecipeOption[]; ingredients: IngredientChoice[]; recipe: string; onSaved: () => void; standalone?:boolean;
+  initialVendor?:string; initialTitle?:string;
 }) {
-  const [channel, setChannel] = useState<Channel>("local");
+  const [channel, setChannel] = useState<Channel>(initialVendor ? "delivery" : standalone ? "nearby" : "local");
   const [step, setStep] = useState(0);
-  const [item, setItem] = useState({ vendor:"", title:"", target: "" });
+  const [item, setItem] = useState({ vendor:initialVendor, title:initialTitle, target: "" });
   const prepared = channel === "delivery" || channel === "nearby";
   return <div className="quote-form">
     <StepLine titles={["Source", "Price and availability"]} step={step} />
     <AsyncForm key={step} action={async form => {
       if (step === 0) {
-        setItem({ vendor:String(form.get("shop")).trim(), title:String(form.get("title")).trim(), target:String(form.get("target")) });
+        setItem({ vendor:String(form.get("shop")).trim(), title:String(form.get("title")).trim(), target:String(form.get("target") ?? "") });
         setStep(1);
         return;
       }
       const observed = String(form.get("observed") ?? "");
       await api("food/quotes", "POST", {
         channel, vendor:item.vendor, title:item.title, ingredient_id:prepared ? null : item.target,
-        recipe_id:prepared ? item.target : null, quantity:Number(form.get("quantity")),
+        recipe_id:prepared ? item.target || null : null, quantity:Number(form.get("quantity")),
         price:paise(form.get("price")), fees:paise(form.get("fees")), minimum:paise(form.get("minimum")) ?? 0,
         minutes:form.get("eta") ? Number(form.get("eta")) : null, available:form.has("available"),
         diet:prepared ? form.get("diet") || null : null, url:form.get("url") || null,
@@ -79,10 +83,10 @@ function QuoteForm({ meals, ingredients, recipe, onSaved }: {
     }}>{busy => step === 0 ? <>
       <div className="fields">
         <label>Acquisition method<select value={channel} onChange={event => {setChannel(event.target.value as Channel);setItem({...item,target:""});}}>
-          {Object.entries(channels).map(([id,name]) => <option key={id} value={id}>{name}</option>)}</select></label>
-        <label>{prepared ? "Comparable dish" : "Product ingredient"}<select key={channel} name="target" defaultValue={item.target || (prepared ? recipe : "")} required>
+          {Object.entries(channels).filter(([id]) => !standalone || id === "nearby" || id === "delivery").map(([id,name]) => <option key={id} value={id}>{name}</option>)}</select></label>
+        {!standalone && <label>{prepared ? "Comparable dish" : "Product ingredient"}<select key={channel} name="target" defaultValue={item.target || (prepared ? recipe : "")} required>
           <option value="">Choose {prepared ? "a recipe" : "an ingredient"}</option>{(prepared ? meals : ingredients).map(row =>
-            <option key={row.id} value={row.id}>{row.name}</option>)}</select></label>
+            <option key={row.id} value={row.id}>{row.name}</option>)}</select></label>}
       </div>
       <div className="fields">
         <label>Store or provider<input name="shop" placeholder="Your kirana, canteen or delivery app" maxLength={70} defaultValue={item.vendor} required /></label>
@@ -100,7 +104,7 @@ function QuoteForm({ meals, ingredients, recipe, onSaved }: {
         {prepared && <label>Diet as described by seller<select name="diet"><option value="">Unknown</option>
           {Object.entries(diets).filter(([id]) => id !== "omnivore").map(([id,label]) => <option value={id} key={id}>{label}</option>)}
           <option value="omnivore">Contains meat or fish</option></select></label>}
-        {prepared && <label>Price source<select name="quote-kind"><option value="quote">Checkout quote</option><option value="menu">Published menu</option><option value="purchase">Recorded purchase</option></select></label>}
+        {prepared && <label>Price source<select name="quote-kind" defaultValue={standalone ? "menu" : "quote"}><option value="quote">Checkout quote</option><option value="menu">Published menu</option><option value="purchase">Recorded purchase</option></select></label>}
         <label>Product link (optional)<input name="url" type="url" placeholder="https://…" maxLength={500} /></label>
       </div>
       <label className="toggle-row"><input type="checkbox" name="available" defaultChecked /> Available when observed</label>
@@ -110,7 +114,7 @@ function QuoteForm({ meals, ingredients, recipe, onSaved }: {
   </div>;
 }
 
-function CheckoutImport({ meals, recipe, onSaved }: {meals:RecipeOption[];recipe:string;onSaved:()=>void}) {
+export function CheckoutImport({ meals, recipe, onSaved, standalone = false }: {meals:RecipeOption[];recipe:string;onSaved:()=>void;standalone?:boolean}) {
   const [preview, setPreview] = useState<CheckoutPreview | null>(null);
   const [progress, setProgress] = useState(0);
   const rupees = (value:number|null) => value === null ? undefined : (value / 100).toFixed(2);
@@ -131,7 +135,7 @@ function CheckoutImport({ meals, recipe, onSaved }: {meals:RecipeOption[];recipe
     </>}</AsyncForm> : <AsyncForm action={async form => {
       const amount = (field:string) => paise(form.get(field));
       await api("food/quotes", "POST", {
-        channel:"delivery", vendor:form.get("provider"), title:form.get("item"), recipe_id:form.get("recipe"),
+        channel:"delivery", vendor:form.get("provider"), title:form.get("item"), recipe_id:form.get("recipe") || null,
         price:amount("subtotal"), quantity:Number(form.get("servings")), minutes:form.get("eta") ? Number(form.get("eta")) : null,
         diet:form.get("diet") || null, observed_at:new Date().toISOString(),
         evidence:{kind:"checkout", total:amount("total"), restaurant:form.get("restaurant"),
@@ -141,10 +145,13 @@ function CheckoutImport({ meals, recipe, onSaved }: {meals:RecipeOption[];recipe
     }}>{busy => <>
       <p className="muted">Check the dish, serving count and final amount against the cart. A saved quote stays in your account and records no spending.</p>
       <div className="fields">
-        <label>Delivery provider<select name="provider" defaultValue={preview.provider || ""} required><option value="">Choose provider</option><option>Swiggy Food</option><option>Zomato</option></select></label>
+        <label>Delivery provider<select name="provider" defaultValue={preview.provider || ""} required>
+          <option value="">Choose provider</option>
+          {["Swiggy Food", "Zomato", "Toing", "Ownly", "Magicpin"].map(name => <option key={name}>{name}</option>)}
+        </select></label>
         <label>Restaurant<input name="restaurant" maxLength={80} defaultValue={preview.restaurant} required /></label>
         <label>Cart item<input name="item" maxLength={80} defaultValue={preview.title} required /></label>
-        <label>Comparable dish<select name="recipe" defaultValue={recipe} required><option value="">Choose a dish</option>{meals.map(row=><option value={row.id} key={row.id}>{row.name}</option>)}</select></label>
+        {!standalone && <label>Comparable dish<select name="recipe" defaultValue={recipe} required><option value="">Choose a dish</option>{meals.map(row=><option value={row.id} key={row.id}>{row.name}</option>)}</select></label>}
         <label>Quoted servings<input name="servings" type="number" min={1} max={10} defaultValue={preview.servings ?? undefined} required /></label>
         <label>Menu subtotal (₹)<input name="subtotal" type="number" min=".01" step=".01" defaultValue={rupees(preview.subtotal)} required /></label>
         {Object.entries(chargeFields).map(([field,label])=><label key={field}>{label} (₹)<input name={field} type="number" min={0} step=".01" defaultValue={rupees(preview[field as CheckoutCharge])} /></label>)}
@@ -159,6 +166,7 @@ function CheckoutImport({ meals, recipe, onSaved }: {meals:RecipeOption[];recipe
 }
 
 export function CompareResult({ result, compact = false }: { result:Comparison; compact?:boolean }) {
+  const {readAloud} = useDadiPreferences();
   const best = result.options.find(option => option.recommended);
   const alternative = best ? result.options.filter(option => option !== best && option.feasible && option.checkout !== null &&
     best.checkout !== null && option.checkout > best.checkout).sort((a,b) => a.checkout! - b.checkout!)[0] : undefined;
@@ -168,6 +176,8 @@ export function CompareResult({ result, compact = false }: { result:Comparison; 
         {result.cap !== null ? " · " + cash(result.cap) + " available" : ""}</p></div>
       <div><strong>{best ? best.name : "No option meets all your limits yet"}</strong>
         <p>{best?.explanation ?? "Review missing prices, equipment, time or your available budget below."}</p>
+        {readAloud && <button type="button" className="text-button" onClick={() => dadiCue(best?.explanation ||
+          "Review the available prices and time for each option.", "point_right", true, true)}><Volume2 size={16} /> Hear the comparison</button>}
         {alternative && best?.checkout != null && <p>Projected checkout difference of {cash(alternative.checkout! - best.checkout)} vs. {alternative.name}.</p>}
         {best && !compact && best.channel === "home" && <Link className="button secondary" href={"/recipes?recipe=" + result.recipe_id}>Open recipe <ArrowRight size={16} /></Link>}</div>
     </div>
@@ -221,17 +231,19 @@ export function CompareResult({ result, compact = false }: { result:Comparison; 
 }
 
 export function OnlinePacks({ pincode, query = "" }: {pincode:string;query?:string}) {
+  const [term,setTerm] = useState(query);
   const [packs,setPacks]=useState<{id:string;title:string;vendor:string;pack:string;price:number|null;paise_per_kg:number|null;
     available:boolean|null;fresh:boolean;observed_at:string;url:string|null;source:string}[]>();
   return <details className="surface online-packs">
     <summary>Search online grocery packs</summary>
     <p className="muted">Matching packs appear in the meal comparison. Shelf readings show observed prices and stock. A private checkout quote can include delivery and other charges.</p>
     {!pincode ? <Link className="text-button" href="/settings">Set a pincode <ArrowUpRight size={15} /></Link> :
-      <AsyncForm action={async form => setPacks(await api("food/packs?" + new URLSearchParams({q:String(form.get("q")).trim()})))}>
-        {busy => <><label>Product or ingredient for {pincode}<input name="q" required maxLength={80} placeholder="Basmati rice" defaultValue={query} /></label>
-        <button className="button primary" disabled={busy}><ShoppingBasket size={16} />{busy?"Searching…":"Search pack prices"}</button></>}</AsyncForm>}
-    {packs && (packs.length ? <ul className="work-rows">{packs.map((offer,index) => <li key={offer.id+index}>
-      <span><strong>{offer.title}</strong><small>{offer.vendor} · {offer.pack || "Unknown size"} · {offer.source} · {dateLabel(offer.observed_at)}
+      <AsyncForm action={async () => setPacks(await api("food/packs?" + new URLSearchParams({q:term})))}>
+        {busy => <><VisualSearch scope="groceries" label="Search online grocery packs" value={term}
+          placeholder="Basmati rice" onSearch={value => setTerm(value.slice(0,80))} />
+        <button className="button primary" disabled={busy || term.length < 2}><ShoppingBasket size={16} />{busy?"Searching…":"Search pack prices"}</button></>}</AsyncForm>}
+    {packs && (packs.length ? <ul className="work-rows">{packs.map((offer,index) => <li key={offer.id+index} className="public-price-row">
+      <FoodImage food={{name:offer.title}} ingredient /><span><strong>{offer.title}</strong><small>{offer.vendor} · {offer.pack || "Unknown size"} · {offer.source} · {dateLabel(offer.observed_at)}
         {offer.fresh ? "" : " · Outdated"} · {offer.available===true?"In stock":offer.available===false?"Out of stock":"Stock unknown"}</small></span>
       <span>{offer.price!==null?cash(offer.price):"Price unavailable"}{offer.paise_per_kg!==null && <small>{cash(offer.paise_per_kg)}/kg</small>}</span>
       {offer.url && <a className="text-button" href={offer.url} target="_blank" rel="noreferrer">View listing <ArrowUpRight size={14} /></a>}
@@ -277,7 +289,7 @@ function ComparisonWorkflow({ city, usualMinutes, params }: {
       <StepLine titles={["Choose a meal", "Set your limits"]} step={step} />
       <AsyncForm key={step} action={async form => {
         if (!step) {
-          setDraft({...draft,recipe_id:String(form.get("recipe")),servings:Number(form.get("servings"))});
+          setDraft({...draft,servings:Number(form.get("servings"))});
           setStep(1);setResult(null);return;
         }
         const next = {...draft,cap:String(form.get("cap")),minutes:String(form.get("minutes")),
@@ -290,10 +302,11 @@ function ComparisonWorkflow({ city, usualMinutes, params }: {
           refresh_prices:true,
         }));
       }}>{busy => step === 0 ? <>
-        <div className="fields"><label>Dish<select name="recipe" defaultValue={draft.recipe_id} required>
-          <option value="">Select a dish</option>{meals.map(meal => <option value={meal.id} key={meal.id}>{meal.name}</option>)}</select></label>
+        <div className="fields"><div><VisualSearch scope="recipes" label="Choose a dish"
+          value={meals.find(meal => meal.id === draft.recipe_id)?.name} choices={meals}
+          onPick={meal => setDraft({...draft,recipe_id:meal.id})} /></div>
           <label>Servings<input name="servings" type="number" min={1} max={10} defaultValue={draft.servings} required /></label></div>
-        <button className="button primary" disabled={!meals.length}>Continue to limits <ArrowRight size={17} /></button>
+        <button className="button primary" disabled={!draft.recipe_id}>Continue to limits <ArrowRight size={17} /></button>
       </> : <>
         <p className="comparison-selection"><ChefHat size={18} />{meals.find(row => row.id === draft.recipe_id)?.name ?? "Selected meal"} · {draft.servings} serving{draft.servings === 1 ? "" : "s"}</p>
         <div className="fields"><label>Maximum checkout (₹)<input name="cap" type="number" min={0} max="100000" step=".01" defaultValue={draft.cap} placeholder="Use today’s allowance" /></label>

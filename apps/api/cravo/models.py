@@ -184,6 +184,7 @@ class FoodSettings(Base):
     quiet_start: Mapped[str] = mapped_column(String(5))
     quiet_end: Mapped[str] = mapped_column(String(5))
     notifications: Mapped[bool]
+    location: Mapped[dict | None] = mapped_column(JSON)
 
 
 class PantryItem(Base):

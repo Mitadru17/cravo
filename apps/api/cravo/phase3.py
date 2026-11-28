@@ -70,6 +70,9 @@ def get_context(db: DB, user: Account):
 @router.put("/context")
 def save_context(body: ContextInput, db: DB, user: Account):
     ledger.lock_account(db, user.id)
+    row = db.get(FoodSettings, user.id)
+    if row and (row.area, row.pincode) != (body.area, body.pincode):
+        row.location = None
     db.merge(FoodSettings(user_id=user.id, **body.model_dump()))
     db.commit()
     return body

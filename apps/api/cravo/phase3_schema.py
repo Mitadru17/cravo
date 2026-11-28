@@ -86,8 +86,8 @@ class ShopQuoteInput(Input):
             )
         ):
             raise ValueError("A prepared checkout needs its confirmed total and delivery channel.")
-        if prepared and (not self.recipe_id or self.ingredient_id or self.quantity > 10):
-            raise ValueError("A prepared quote needs a recipe and 1–10 advertised servings.")
+        if prepared and (self.ingredient_id or self.quantity > 10):
+            raise ValueError("A prepared quote needs 1–10 advertised servings.")
         if not prepared and (self.recipe_id or not self.ingredient_id or self.diet):
             raise ValueError(
                 "An ingredient quote needs a catalog ingredient and a pack weight in grams."

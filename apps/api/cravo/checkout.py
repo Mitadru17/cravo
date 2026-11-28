@@ -14,6 +14,14 @@ FIELDS = {
 }
 AMOUNT = re.compile(r"(?:₹|rs\.?\s*|inr\s*|[\s:])\s*-?\s*(\d[\d,]*(?:\.\d{1,2})?)\s*$", re.I)
 PERSONAL = re.compile(r"@|\b(?:address|contact|phone|deliver to|payment)\b|\b\d{8,}\b", re.I)
+PROVIDERS = {
+    "swiggy": "Swiggy Food",
+    "swiggy food": "Swiggy Food",
+    "zomato": "Zomato",
+    "toing": "Toing",
+    "ownly": "Ownly",
+    "magicpin": "Magicpin",
+}
 
 
 def preview(text):
@@ -22,8 +30,9 @@ def preview(text):
     provider = restaurant = title = ""
     servings = None
     for line in clean:
-        if re.fullmatch(r"(?:swiggy(?: food)?|zomato)(?: cart| checkout)?", line, re.I):
-            provider = "Zomato" if line.lower().startswith("zomato") else "Swiggy Food"
+        name = re.sub(r" (?:cart|checkout)$", "", line.casefold())
+        if name in PROVIDERS:
+            provider = PROVIDERS[name]
             continue
         if PERSONAL.search(line):
             continue

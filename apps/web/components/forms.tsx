@@ -6,6 +6,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { AsyncForm } from "./common";
 import { StepLine } from "./comparison";
+import { DetectLocation, type ShoppingLocation } from "./shopping-location";
 import { Brand } from "./brand";
 import { api, cash, categories, cities, diets, goals, indiaToday, monthDates, paise, tools, values,
   type Budget, type Expense, type Profile, type Tool, type Viewer } from "./data";
@@ -60,10 +61,10 @@ function readProfile(data: FormData, base: Profile) {
   };
 }
 
-function IdentityFields({ profile }: { profile: Profile }) {
+function IdentityFields({ profile, detected }: { profile: Profile; detected?:ShoppingLocation }) {
   return <div className="fields">
     <label>Your name<input name="name" autoComplete="given-name" maxLength={60} required defaultValue={profile.name} placeholder="First name" /></label>
-    <label>City<select name="city" defaultValue={profile.city}>{cities.map(city => <option key={city}>{city}</option>)}</select></label>
+    <label>City<select key={detected?.city} name="city" defaultValue={detected?.city ?? profile.city}>{cities.map(city => <option key={city}>{city}</option>)}</select></label>
   </div>;
 }
 
@@ -92,14 +93,15 @@ function KitchenFields({ profile }: { profile: Profile }) {
 
 export function Onboarding({ onDone, onLogout, identity }: { onDone: () => Promise<void>; onLogout: () => void; identity:string }) {
   const key = "cravo-onboarding:" + identity;
-  const [stored] = useState<{step:number;profile:Profile;budget:string}|null>(()=>{
+  const [stored] = useState<{step:number;profile:Profile;budget:string;location?:ShoppingLocation}|null>(()=>{
     try {return JSON.parse(sessionStorage.getItem(key) ?? "null");} catch {return null;}
   });
   const [step, setStep] = useState(stored?.step ?? 0);
+  const [detected, setDetected] = useState(stored?.location);
   const [profile, setProfile] = useState(stored?.profile ?? initial);
   const [budget, setBudget] = useState(stored?.budget ?? "");
   function draft(nextStep:number, next:Profile, amount=budget) {
-    try {sessionStorage.setItem(key,JSON.stringify({step:nextStep,profile:next,budget:amount}));} catch {}
+    try {sessionStorage.setItem(key,JSON.stringify({step:nextStep,profile:next,budget:amount,location:detected}));} catch {}
   }
   const titles = ["First, the basics.", "What’s on your plate?", "Tell us about your kitchen.", "Set your food budget."];
   const copy = ["Your city helps Cravo estimate what ingredients cost.", "We’ll use this to filter and rank meal ideas.",
@@ -123,10 +125,21 @@ export function Onboarding({ onDone, onLogout, identity }: { onDone: () => Promi
           await api("budgets", "POST", { starts, ends, allocated });
         }
         await api("profile", "PUT", next);
+        if (detected?.city === next.city && detected.pincode) {
+          try { await api("food/location", "PUT", {
+            city:detected.city, area:detected.area, pincode:detected.pincode,
+            state:detected.state, source:detected.source, point:detected.point,
+            pincode_approximate:detected.pincode_approximate,
+          }); }
+          catch { /* The saved profile can use the toolbar location editor. */ }
+        }
         sessionStorage.removeItem(key);
         await onDone();
       }}>{busy => <>
-        {step === 0 && <IdentityFields profile={profile} />}
+        {step === 0 && <><IdentityFields profile={profile} detected={detected} />
+          <DetectLocation onDetected={setDetected} />
+          {detected && <p role="status" className="location-found">{[detected.area,detected.city,
+            detected.pincode_approximate ? `Suggested pincode ${detected.pincode}` : detected.pincode].filter(Boolean).join(" · ")}</p>}</>}
         {step === 1 && <FoodFields profile={profile} />}
         {step === 2 && <KitchenFields profile={profile} />}
         {step === 3 && <><p className="muted">{profile.name} · {profile.city} · {diets[profile.diet]} · {profile.equipment.length ? profile.equipment.map(tool=>tools[tool]).join(", ") : "No cooking tools"}</p>

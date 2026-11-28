@@ -1,0 +1,661 @@
+[
+  {
+    "type": "node",
+    "id": 1464156665,
+    "center": {
+      "lat": 12.9423147,
+      "lon": 77.6150065
+    },
+    "tags": {
+      "addr:postcode": "560095",
+      "addr:street": "Adugodi main road",
+      "name": "More Supermarket",
+      "shop": "supermarket"
+    }
+  },
+  {
+    "type": "node",
+    "id": 1464791102,
+    "center": {
+      "lat": 12.935716,
+      "lon": 77.6218199
+    },
+    "tags": {
+      "name": "Nilgiris",
+      "shop": "convenience"
+    }
+  },
+  {
+    "type": "node",
+    "id": 1465190491,
+    "center": {
+      "lat": 12.935012,
+      "lon": 77.6233499
+    },
+    "tags": {
+      "name": "Sowbhagya Traders",
+      "shop": "supermarket"
+    }
+  },
+  {
+    "type": "node",
+    "id": 1465777960,
+    "center": {
+      "lat": 12.9418577,
+      "lon": 77.6159961
+    },
+    "tags": {
+      "addr:postcode": "560095",
+      "addr:street": "Adugodi main road",
+      "name": "Forum bakery",
+      "shop": "convenience"
+    }
+  },
+  {
+    "type": "node",
+    "id": 1468014995,
+    "center": {
+      "lat": 12.9364151,
+      "lon": 77.6144033
+    },
+    "tags": {
+      "name": "Safal Supermarket",
+      "shop": "supermarket"
+    }
+  },
+  {
+    "type": "node",
+    "id": 1468235026,
+    "center": {
+      "lat": 12.9364451,
+      "lon": 77.6170968
+    },
+    "tags": {
+      "name": "Nandini Shoppe",
+      "shop": "convenience"
+    }
+  },
+  {
+    "type": "node",
+    "id": 1468516373,
+    "center": {
+      "lat": 12.936754,
+      "lon": 77.6247439
+    },
+    "tags": {
+      "addr:postcode": "560095",
+      "name": "HMS Mutton center",
+      "shop": "butcher"
+    }
+  },
+  {
+    "type": "node",
+    "id": 1468540675,
+    "center": {
+      "lat": 12.9382962,
+      "lon": 77.626001
+    },
+    "tags": {
+      "name": "Namdhari's fresh",
+      "shop": "supermarket"
+    }
+  },
+  {
+    "type": "node",
+    "id": 1468540684,
+    "center": {
+      "lat": 12.9364455,
+      "lon": 77.6255862
+    },
+    "tags": {
+      "name": "OM Stationery and xerox",
+      "shop": "convenience"
+    }
+  },
+  {
+    "type": "node",
+    "id": 1468540736,
+    "center": {
+      "lat": 12.937363,
+      "lon": 77.626659
+    },
+    "tags": {
+      "name": "Brown Tree Super",
+      "shop": "supermarket"
+    }
+  },
+  {
+    "type": "node",
+    "id": 1469643919,
+    "center": {
+      "lat": 12.9362945,
+      "lon": 77.6149366
+    },
+    "tags": {
+      "name": "Babys Planet",
+      "shop": "convenience"
+    }
+  },
+  {
+    "type": "node",
+    "id": 1470523370,
+    "center": {
+      "lat": 12.9364168,
+      "lon": 77.6164628
+    },
+    "tags": {
+      "name": "Reliance Footprint",
+      "shop": "convenience"
+    }
+  },
+  {
+    "type": "node",
+    "id": 1470523388,
+    "center": {
+      "lat": 12.9365946,
+      "lon": 77.6176725
+    },
+    "tags": {
+      "name": "Hopcoms",
+      "shop": "convenience"
+    }
+  },
+  {
+    "type": "node",
+    "id": 1470634295,
+    "center": {
+      "lat": 12.9362348,
+      "lon": 77.6210315
+    },
+    "tags": {
+      "name": "Hot Chips",
+      "shop": "convenience"
+    }
+  },
+  {
+    "type": "node",
+    "id": 1474324419,
+    "center": {
+      "lat": 12.9372827,
+      "lon": 77.6245142
+    },
+    "tags": {
+      "name": "Sumith Provision & Condiments",
+      "shop": "convenience"
+    }
+  },
+  {
+    "type": "node",
+    "id": 1474324424,
+    "center": {
+      "lat": 12.9356619,
+      "lon": 77.619186
+    },
+    "tags": {
+      "name": "DHL couriers",
+      "shop": "convenience"
+    }
+  },
+  {
+    "type": "node",
+    "id": 1474324438,
+    "center": {
+      "lat": 12.9374604,
+      "lon": 77.6242714
+    },
+    "tags": {
+      "name": "Crystal Stationeries",
+      "shop": "convenience"
+    }
+  },
+  {
+    "type": "node",
+    "id": 1474351217,
+    "center": {
+      "lat": 12.9361926,
+      "lon": 77.6147442
+    },
+    "tags": {
+      "name": "Sports Planet",
+      "shop": "convenience"
+    }
+  },
+  {
+    "type": "node",
+    "id": 2285469554,
+    "center": {
+      "lat": 12.9334024,
+      "lon": 77.6298023
+    },
+    "tags": {
+      "name": "Food Mall",
+      "shop": "convenience"
+    }
+  },
+  {
+    "type": "node",
+    "id": 2542686705,
+    "center": {
+      "lat": 12.9308637,
+      "lon": 77.623075
+    },
+    "tags": {
+      "name": "Food Triangle",
+      "shop": "supermarket"
+    }
+  },
+  {
+    "type": "node",
+    "id": 3016052466,
+    "center": {
+      "lat": 12.9386176,
+      "lon": 77.6288681
+    },
+    "tags": {
+      "addr:postcode": "560047",
+      "addr:street": "Inner Ring Road",
+      "name": "Mark & Spencer",
+      "shop": "supermarket"
+    }
+  },
+  {
+    "type": "node",
+    "id": 3490677458,
+    "center": {
+      "lat": 12.9319665,
+      "lon": 77.6179178
+    },
+    "tags": {
+      "name": "Food Basics",
+      "shop": "supermarket"
+    }
+  },
+  {
+    "type": "node",
+    "id": 3955672810,
+    "center": {
+      "lat": 12.9337036,
+      "lon": 77.6229616
+    },
+    "tags": {
+      "addr:postcode": "560034",
+      "name": "Nature's Basket",
+      "opening_hours": "8:00-22:00",
+      "shop": "supermarket"
+    }
+  },
+  {
+    "type": "node",
+    "id": 4392379191,
+    "center": {
+      "lat": 12.9360738,
+      "lon": 77.6194476
+    },
+    "tags": {
+      "name": "Bangalore Horticulture Fruits and Vegetables",
+      "name:en": "Bangalore Horticulture Fruits and Vegetables",
+      "shop": "greengrocer"
+    }
+  },
+  {
+    "type": "node",
+    "id": 5033066528,
+    "center": {
+      "lat": 12.9355095,
+      "lon": 77.6187649
+    },
+    "tags": {
+      "name": "Sanoop Provision Stores",
+      "shop": "convenience"
+    }
+  },
+  {
+    "type": "node",
+    "id": 9950801617,
+    "center": {
+      "lat": 12.9411457,
+      "lon": 77.627647
+    },
+    "tags": {
+      "name": "Cigarette Shop",
+      "shop": "convenience"
+    }
+  },
+  {
+    "type": "node",
+    "id": 9961663317,
+    "center": {
+      "lat": 12.9416715,
+      "lon": 77.627858
+    },
+    "tags": {
+      "name": "Classic Chicken Center",
+      "shop": "butcher"
+    }
+  },
+  {
+    "type": "node",
+    "id": 9961663417,
+    "center": {
+      "lat": 12.9415499,
+      "lon": 77.6278423
+    },
+    "tags": {
+      "name": "Sri Balaji Provision Store",
+      "shop": "grocery"
+    }
+  },
+  {
+    "type": "node",
+    "id": 10095556717,
+    "center": {
+      "lat": 12.9436376,
+      "lon": 77.6284598
+    },
+    "tags": {
+      "name": "Sasta Mandi",
+      "shop": "greengrocer"
+    }
+  },
+  {
+    "type": "node",
+    "id": 10095556917,
+    "center": {
+      "lat": 12.9436474,
+      "lon": 77.62853
+    },
+    "tags": {
+      "name": "KK Store",
+      "shop": "convenience"
+    }
+  },
+  {
+    "type": "node",
+    "id": 10105887517,
+    "center": {
+      "lat": 12.94215,
+      "lon": 77.6279445
+    },
+    "tags": {
+      "name": "Sri Venkateshwara Vegetables and Fruits",
+      "shop": "greengrocer"
+    }
+  },
+  {
+    "type": "node",
+    "id": 10111481930,
+    "center": {
+      "lat": 12.9352769,
+      "lon": 77.6299633
+    },
+    "tags": {
+      "name": "KM Shukla Store",
+      "shop": "convenience"
+    }
+  },
+  {
+    "type": "node",
+    "id": 10819508449,
+    "center": {
+      "lat": 12.9350462,
+      "lon": 77.6249939
+    },
+    "tags": {
+      "addr:street": "8th Main Road",
+      "name": "Coorg Fresh Vegetables and Fruits",
+      "shop": "greengrocer"
+    }
+  },
+  {
+    "type": "node",
+    "id": 11385580186,
+    "center": {
+      "lat": 12.9418935,
+      "lon": 77.6231805
+    },
+    "tags": {
+      "name": "Satvik Aahar",
+      "shop": "supermarket"
+    }
+  },
+  {
+    "type": "node",
+    "id": 11505695835,
+    "center": {
+      "lat": 12.9338285,
+      "lon": 77.629995
+    },
+    "tags": {
+      "name": "The Organic World",
+      "shop": "supermarket"
+    }
+  },
+  {
+    "type": "node",
+    "id": 13246318505,
+    "center": {
+      "lat": 12.9341448,
+      "lon": 77.6164544
+    },
+    "tags": {
+      "amenity": "food_court",
+      "name": "Belgian Waffle"
+    }
+  },
+  {
+    "type": "way",
+    "id": 347159335,
+    "center": {
+      "lat": 12.940415775,
+      "lon": 77.61991135
+    },
+    "tags": {
+      "name": "Reliance Fresh",
+      "shop": "supermarket"
+    }
+  },
+  {
+    "type": "node",
+    "id": 8984816719,
+    "center": {
+      "lat": 12.9084569,
+      "lon": 77.5119601
+    },
+    "tags": {
+      "addr:postcode": "560098",
+      "addr:street": "Old Manipal Hospital Road",
+      "name": "Reliance Smart Point",
+      "shop": "supermarket"
+    }
+  },
+  {
+    "type": "node",
+    "id": 13276814996,
+    "center": {
+      "lat": 12.9036676,
+      "lon": 77.5078566
+    },
+    "tags": {
+      "name": "Vishal Mega Mart",
+      "shop": "supermarket"
+    }
+  },
+  {
+    "type": "node",
+    "id": 13276814998,
+    "center": {
+      "lat": 12.9040944,
+      "lon": 77.5080064
+    },
+    "tags": {
+      "name": "Top in Town",
+      "shop": "supermarket"
+    }
+  },
+  {
+    "type": "node",
+    "id": 14085332420,
+    "center": {
+      "lat": 12.9038987,
+      "lon": 77.5122395
+    },
+    "tags": {
+      "addr:postcode": "560098",
+      "addr:street": "Srinivasapura cross, Uttarahalli road",
+      "name": "Shopping City Hyper Market",
+      "opening_hours": "Mo-Su 07:30-22:00",
+      "shop": "supermarket"
+    }
+  },
+  {
+    "type": "node",
+    "id": 11283011578,
+    "center": {
+      "lat": 12.8953421,
+      "lon": 77.5392996
+    },
+    "tags": {
+      "name": "Family Super Market",
+      "shop": "convenience"
+    }
+  },
+  {
+    "type": "node",
+    "id": 12539064793,
+    "center": {
+      "lat": 12.9132031,
+      "lon": 77.5209553
+    },
+    "tags": {
+      "addr:postcode": "560098",
+      "addr:street": "BEML Layout, IV Stage 3 Block, 4th Stage, Rajarajeshwari Nagar",
+      "name": "Shopping City Hypermarket",
+      "shop": "supermarket"
+    }
+  },
+  {
+    "type": "way",
+    "id": 525509200,
+    "center": {
+      "lat": 12.891876239999998,
+      "lon": 77.5423787
+    },
+    "tags": {
+      "name": "ಚೌಡೇಶ್ವರಿ ಮತ್ತು ಶನಿಮಹಾತ್ಮ",
+      "name:en": "Shopwell",
+      "shop": "supermarket"
+    }
+  },
+  {
+    "type": "node",
+    "id": 5168531367,
+    "center": {
+      "lat": 12.9263972,
+      "lon": 77.502667
+    },
+    "tags": {
+      "name": "Metro Cash and Carry",
+      "shop": "supermarket"
+    }
+  },
+  {
+    "type": "node",
+    "id": 1463571018,
+    "center": {
+      "lat": 12.9209843,
+      "lon": 77.5202713
+    },
+    "tags": {
+      "name": "Food World",
+      "shop": "supermarket"
+    }
+  },
+  {
+    "type": "node",
+    "id": 2996236146,
+    "center": {
+      "lat": 12.9244128,
+      "lon": 77.5190496
+    },
+    "tags": {
+      "name": "Namdhari's Fresh",
+      "shop": "supermarket"
+    }
+  },
+  {
+    "type": "node",
+    "id": 4210647488,
+    "center": {
+      "lat": 12.9188235,
+      "lon": 77.5203753
+    },
+    "tags": {
+      "name": "Hopcoms",
+      "shop": "supermarket"
+    }
+  },
+  {
+    "type": "node",
+    "id": 13240199712,
+    "center": {
+      "lat": 12.9281615,
+      "lon": 77.5180785
+    },
+    "tags": {
+      "name": "Petrichor",
+      "shop": "greengrocer"
+    }
+  },
+  {
+    "type": "node",
+    "id": 1463547878,
+    "center": {
+      "lat": 12.9358801,
+      "lon": 77.5176749
+    },
+    "tags": {
+      "addr:street": "Bangalore-Mysore Road",
+      "name": "Star Bazaar",
+      "shop": "supermarket"
+    }
+  },
+  {
+    "type": "node",
+    "id": 951468562,
+    "center": {
+      "lat": 12.9410374,
+      "lon": 77.542039
+    },
+    "tags": {
+      "addr:street": "80 Feet Road Girinagar",
+      "name": "Nilgiris Store",
+      "shop": "convenience"
+    }
+  },
+  {
+    "type": "node",
+    "id": 4243891304,
+    "center": {
+      "lat": 12.9357187,
+      "lon": 77.5345513
+    },
+    "tags": {
+      "addr:postcode": "560085",
+      "addr:street": "100 Feet Outer Ring Road",
+      "name": "Campus Mart",
+      "shop": "convenience"
+    }
+  },
+  {
+    "type": "node",
+    "id": 5303068058,
+    "center": {
+      "lat": 12.9397235,
+      "lon": 77.5424829
+    },
+    "tags": {
+      "name": "Charan Stores",
+      "shop": "convenience"
+    }
+  }
+]

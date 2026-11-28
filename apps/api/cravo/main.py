@@ -13,14 +13,17 @@ from sqlalchemy import delete, select
 from . import (
     auth,
     catalogue,
+    commerce,
     companion,
     food_graph,
     grocery_vision,
     intent,
     inventory,
     ledger,
+    location,
     meal_plans,
     pantry_import,
+    swiggy,
     taste,
 )
 from .auth import DB, Account
@@ -31,6 +34,7 @@ from .models import (
     CheckIn,
     Expense,
     Feedback,
+    FoodSettings,
     Ingredient,
     MealLog,
     Profile,
@@ -71,6 +75,9 @@ app.include_router(pantry_import.router)
 app.include_router(grocery_vision.router)
 app.include_router(meal_plans.router)
 app.include_router(taste.router)
+app.include_router(location.router)
+app.include_router(commerce.router)
+app.include_router(swiggy.router)
 windows = {}
 rate_lock = Lock()
 
@@ -105,6 +112,8 @@ async def guard(request, call_next):
                 "/food/graph/products",
                 "/food/graph/barcode/",
                 "/food/graph/local-offers",
+                "/food/location/markets",
+                "/food/commerce/groceries",
             )
         )
         or path == "/food/catalogue"
@@ -124,6 +133,7 @@ async def guard(request, call_next):
             "/food/decide",
             "/food/compare",
             "/food/quotes/preview",
+            "/food/location/resolve",
             "/food/inventory/preview",
             "/food/inventory/photo",
             "/food/inventory/confirm",
@@ -190,6 +200,9 @@ def me(db: DB, user: Account):
 @app.put("/profile")
 def save_profile(body: ProfileInput, db: DB, user: Account):
     ledger.lock_account(db, user.id)
+    existing = db.get(Profile, user.id)
+    if existing and existing.city != body.city and (settings := db.get(FoodSettings, user.id)):
+        settings.area, settings.pincode, settings.location = "", "", None
     profile = db.merge(Profile(user_id=user.id, **body.model_dump(exclude={"exclusions", "equipment"})))
     db.flush()
     db.execute(delete(Restriction).where(Restriction.user_id == user.id))

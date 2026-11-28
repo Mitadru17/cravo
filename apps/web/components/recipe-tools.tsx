@@ -1,45 +1,48 @@
 "use client";
 
-import { ArrowLeft, ArrowRight, ArrowUpRight, Bookmark, CirclePlay, Clock3, Search, Volume2 } from "lucide-react";
-import Image from "next/image";
+import { ArrowLeft, ArrowRight, ArrowUpRight, Bookmark, Clock3, Volume2 } from "lucide-react";
 import { useEffect, useState } from "react";
-import { Alert, AsyncForm } from "./common";
+import { Alert } from "./common";
 import { api } from "./data";
-import { speechLocale, useDadiPreferences } from "./dadi-settings";
+import { dadiCue, useDadiPreferences } from "./dadi-settings";
 import {type Saved, type Watch} from "./phase3-data";
 
-export function VideoPlayer({ videos, dish, status }: { videos:Watch[];dish:string;status?:string }) {
-  const [selected,setSelected]=useState<Watch | null>(null);
-  const search="https://www.youtube.com/results?search_query=" + encodeURIComponent(dish+" recipe");
-  return <div className="video-player">
-    {selected && <iframe key={selected.id} src={"https://www.youtube-nocookie.com/embed/"+selected.id+"?autoplay=1"}
-      title={selected.title} allow="autoplay; encrypted-media; picture-in-picture" allowFullScreen referrerPolicy="strict-origin-when-cross-origin" />}
-    {videos.length ? <ul className="work-rows">{videos.map(video=><li key={video.id}>
-      <button className="text-button" onClick={()=>setSelected(video)}>
-        {video.thumbnail ? <Image src={video.thumbnail} width={80} height={45} alt="" /> : <CirclePlay size={18} />}{video.title}</button>
-      <small>{video.channel}{video.duration && " · " + video.duration.replace(/^PT/, "").toLowerCase()}</small><a className="icon-button" href={"https://www.youtube.com/watch?v="+video.id}
-        target="_blank" rel="noreferrer" aria-label={"Open " + video.title + " on YouTube"}><ArrowUpRight size={17} /></a></li>)}</ul> :
-      <p className="muted">{status === "unconfigured" ? "Live video search needs a YouTube API key." :
-        status === "unavailable" ? "Video search is temporarily unavailable." : "No suitable tutorial was returned."}</p>}
-    <a href={search} target="_blank" rel="noreferrer" className="text-button">Search YouTube <ArrowUpRight size={15} /></a>
-  </div>;
-}
-
 export function RecipeVideos({ id, name, openInitially = false }: { id:string;name:string;openInitially?:boolean }) {
-  const [result,setResult]=useState<{videos:Watch[];status:string}>();
-  const [language,setLanguage]=useState("en");
-  const [state,setState]=useState("");
-  return <details className="quote-detail" open={openInitially || undefined}>
+  const [result, setResult] = useState<{key:string;videos:Watch[]}>();
+  const [language, setLanguage] = useState("en");
+  const [opened, setOpened] = useState(openInitially);
+  const searchKey = id + ":" + language;
+  useEffect(() => {
+    if (!opened || result?.key === searchKey) return;
+    const stop = new AbortController();
+    api<{videos:Watch[]}>("food/videos/" + encodeURIComponent(id) + "?language=" + language, "GET", undefined, stop.signal)
+      .then(value => setResult({key:searchKey, videos:value.videos}))
+      .catch(() => {if (!stop.signal.aborted) setResult({key:searchKey, videos:[]});});
+    return () => stop.abort();
+  }, [opened, id, language, searchKey, result?.key]);
+
+  const pending = opened && result?.key !== searchKey;
+  const video = result?.key === searchKey ? result.videos[0] : undefined;
+  const url = video ? "https://www.youtube.com/watch?v=" + video.id :
+    "https://www.youtube.com/results?search_query=" + encodeURIComponent(name + " recipe" + (language === "hi" ? " Hindi" : ""));
+  return <details className="quote-detail" open={openInitially || undefined}
+    onToggle={event => setOpened(event.currentTarget.open)}>
     <summary>Cooking videos</summary>
-    <AsyncForm action={async () => {
-      const result=await api<{videos:Watch[];status:string}>("food/videos/"+id+"?language="+language);
-      setResult(result);setState(language);
-    }}>{busy => <div className="form-actions">
-      <label>Language<select value={language} onChange={event=>setLanguage(event.target.value)}>
-        <option value="en">English</option><option value="hi">Hindi</option></select></label>
-      <button className="button secondary" disabled={busy}><Search size={16} />{busy?"Looking…":"Find tutorials"}</button>
-    </div>}</AsyncForm>
-    {result && <VideoPlayer key={state} videos={result.videos} status={result.status} dish={name} />}
+    <div className="video-player">
+      {pending && <p role="status" className="muted">Finding a cooking video…</p>}
+      {video && <>
+        <iframe key={video.id} src={"https://www.youtube-nocookie.com/embed/" + video.id} loading="lazy"
+          title={video.title} allow="encrypted-media; picture-in-picture" allowFullScreen referrerPolicy="strict-origin-when-cross-origin" />
+        <strong>{video.title}</strong>
+        <p className="muted">{video.channel}{video.views != null && " · " +
+          new Intl.NumberFormat("en-IN").format(video.views) + " views"}</p>
+      </>}
+      {!pending && <div className="video-actions">
+        <a href={url} target="_blank" rel="noreferrer" className="button secondary">{video ? "Watch on YouTube" : "Find this recipe on YouTube"} <ArrowUpRight size={15} /></a>
+        <label>Language<select value={language} onChange={event => setLanguage(event.target.value)}>
+          <option value="en">English</option><option value="hi">Hindi</option></select></label>
+      </div>}
+    </div>
   </details>;
 }
 
@@ -74,6 +77,7 @@ export function CookingSteps({ steps, storageKey, onDone }: { steps: string[];st
   function move(next: number) {
     try { sessionStorage.setItem(key, String(next)); } catch {}
     setStep(next);
+    dadiCue(steps[next], "cooking_guide");
   }
   function finish() {
     try { sessionStorage.removeItem(key); } catch {}
@@ -93,12 +97,7 @@ export function CookingSteps({ steps, storageKey, onDone }: { steps: string[];st
     <div className="section-heading"><h3>Cooking mode</h3><span>Step {step+1} of {steps.length}</span></div>
     <progress aria-label="Cooking progress" value={step+1} max={steps.length} />
     <p className="cook-instruction" aria-live="polite">{steps[step]}</p>
-    {prefs.voice && <button type="button" className="text-button" onClick={() => {
-      if (!("speechSynthesis" in window)) return;
-      window.speechSynthesis.cancel();
-      const utterance = new SpeechSynthesisUtterance(steps[step]); utterance.lang = speechLocale(prefs.language);
-      window.speechSynthesis.speak(utterance);
-    }}><Volume2 size={17} /> Read this step</button>}
+    {prefs.readAloud && <button type="button" className="text-button" onClick={() => dadiCue(steps[step], "cooking_guide", true, true)}><Volume2 size={17} /> Read this step</button>}
     <div className="form-actions">
       <button className="button secondary" disabled={step===0} onClick={()=>move(step-1)}><ArrowLeft size={17} />Previous</button>
       <button className="button primary" onClick={()=>step===steps.length-1?finish():move(step+1)}>

@@ -67,8 +67,30 @@ export function DadiVisual({ state, animate = true, paused = false }: { state: D
   useEffect(() => {
     if (prefs.mode !== "auto" || !canAnimate || !animate) return;
     let alive = true;
-    void getManifest().then(value => { if (alive) setManifest(value); });
-    return () => { alive = false; };
+    let stop = () => {};
+    let started = false;
+    const load = () => void getManifest().then(value => {if (alive) setManifest(value);});
+    function wake() {
+      if (started) return;
+      started = true;
+      if (typeof window.requestIdleCallback === "function") {
+        const frame = window.requestIdleCallback(load,{timeout:1300});
+        stop = () => window.cancelIdleCallback(frame);
+      } else {
+        const job = window.setTimeout(load,400);
+        stop = () => window.clearTimeout(job);
+      }
+    }
+    const desktop = window.matchMedia("(min-width: 801px)");
+    const timer = desktop.matches ? window.setTimeout(wake,1600) : 0;
+    window.addEventListener("pointerdown",wake,{once:true,passive:true});
+    window.addEventListener("keydown",wake,{once:true});
+    return () => {
+      alive=false;
+      window.clearTimeout(timer);stop();
+      window.removeEventListener("pointerdown",wake);
+      window.removeEventListener("keydown",wake);
+    };
   }, [canAnimate, prefs.mode, animate]);
   if (prefs.mode === "hidden") return null;
   return <div className="dadi-visual" data-dadi-state={state} aria-hidden="true">

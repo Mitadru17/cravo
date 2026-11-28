@@ -1,10 +1,11 @@
 "use client";
 
-import { ArrowRight, Barcode, Search } from "lucide-react";
-import { useEffect, useId, useState } from "react";
-import { Alert, Blank } from "./common";
+import { ArrowLeft, ArrowRight, Barcode, Search } from "lucide-react";
+import { useEffect, useState } from "react";
+import { Alert, Blank, Modal } from "./common";
 import { api, cash, dateLabel, type Nutrients } from "./data";
-import { FoodImage } from "./discover";
+import { FoodImage } from "./food-image";
+import { PhotoChoice, SearchField } from "./visual-search";
 
 export type GraphItem = {
   id: string; kind: "ingredient" | "product"; name: string; category: string; image?: string | null;
@@ -13,28 +14,43 @@ export type GraphItem = {
   source?: string; source_url?: string; allergens?: string[]; ingredients_text?: string; region?: string | null;
   price?: { paise_per_kg: number; city: string; observed_on: string; stale: boolean } | null;
 };
-type SearchPage = { ingredients: GraphItem[]; products: GraphItem[]; next_offset: number | null };
+type SearchPage = { ingredients: GraphItem[]; products: GraphItem[]; next_offset: number | null; total: number };
 
-export function ProductSearch({ onPick, initial = "", onCustom, allowProducts = true }: {
+type PickerProps = {
   onPick: (item: GraphItem) => void; initial?: string; onCustom?: (name: string) => void; allowProducts?: boolean;
-}) {
+};
+
+export function ProductSearch(props: PickerProps) {
+  const [open,setOpen] = useState(false);
+  const label = props.allowProducts === false ? "Find an ingredient" : "Find an ingredient or product";
+  return <><button type="button" className="visual-search-trigger" aria-haspopup="dialog" onClick={() => setOpen(true)}><Search size={21} /> {props.initial || label}</button>
+    {open && <Modal title={label} onClose={() => setOpen(false)} wide variant="visual-search-dialog">
+      <ProductPicker {...props} onPick={item => {setOpen(false);props.onPick(item);}}
+        onCustom={props.onCustom ? name => {setOpen(false);props.onCustom?.(name);} : undefined} />
+    </Modal>}</>;
+}
+
+function ProductPicker({ onPick, initial = "", onCustom, allowProducts = true }: PickerProps) {
   const [query, setQuery] = useState(initial);
-  const [page, setPage] = useState<SearchPage>();
+  const [remotePage, setPage] = useState<{key:string;value:SearchPage}>();
+  const [offset, setOffset] = useState(0);
   const [more, setMore] = useState<GraphItem[]>([]);
   const [error, setError] = useState("");
   const [provider, setProvider] = useState(false);
   const [busy, setBusy] = useState(false);
-  const searchId = useId();
   const term = query.trim();
+  const searchKey = offset + ":" + term;
+  const page = remotePage?.key === searchKey ? remotePage.value : undefined;
   useEffect(() => {
     const abort = new AbortController();
     const timer = window.setTimeout(() => {
       setError(""); setMore([]); setProvider(false); setBusy(false);
-      api<SearchPage>("food/graph/search?q=" + encodeURIComponent(term), "GET", undefined, abort.signal).then(setPage)
+      api<SearchPage>("food/graph/search?" + new URLSearchParams({q:term,offset:String(offset)}), "GET", undefined, abort.signal)
+        .then(value => setPage({key:searchKey,value}))
         .catch(error => { if (!abort.signal.aborted) setError(error.message); });
     }, 160);
     return () => { window.clearTimeout(timer); abort.abort(); };
-  }, [term]);
+  }, [term, offset, searchKey]);
 
   async function external() {
     setError(""); setBusy(true);
@@ -46,38 +62,27 @@ export function ProductSearch({ onPick, initial = "", onCustom, allowProducts = 
     } finally { setBusy(false); }
   }
 
-  async function moreLocal() {
-    if (!page || page.next_offset === null) return;
-    setError(""); setBusy(true);
-    try {
-      const next = await api<SearchPage>("food/graph/search?q=" + encodeURIComponent(term) + "&offset=" + page.next_offset);
-      setPage({ ...page, next_offset: next.next_offset, ingredients: [...page.ingredients, ...next.ingredients] });
-    } catch (failure) {
-      setError(failure instanceof Error ? failure.message : "Could not load more foods.");
-    } finally { setBusy(false); }
-  }
   const products = allowProducts ? [...new Map([...(page?.products ?? []), ...more].map(item => [item.id, item])).values()] : [];
   const items = [...(page?.ingredients ?? []), ...products];
   return <section className="food-picker" aria-label="Food search">
-    <label className="search" htmlFor={searchId}><Search size={18} /><span className="sr-only">Find an ingredient or product</span>
-      <input id={searchId} type="search" value={query} maxLength={100} onChange={event => setQuery(event.target.value)}
-        placeholder="Search paneer, atta, tamatar…" /></label>
+    <SearchField label={allowProducts ? "Find an ingredient or product" : "Find an ingredient"} value={query}
+      onChange={value => {setQuery(value);setOffset(0);}} placeholder="Search paneer, atta, tamatar…" autoFocus />
     {error && <Alert>{error}</Alert>}
     {!page && !error && <div className="picker-skeleton" role="status" aria-label="Finding foods" />}
-    {items.length > 0 && <div className="food-picker-list">{items.map(item =>
-      <button type="button" key={item.kind + item.id} className="picker-row" onClick={() => onPick(item)}>
-        <FoodImage food={item} ingredient />
-        <span><strong>{item.name}</strong>
-          <small>{[item.brand, item.pack, item.region || (item.kind === "product" ? item.source : null),
-            item.pantry ? `${item.pantry} g in pantry` : null].filter(Boolean).join(" · ")}</small>
-          <small>{item.price ? `${cash(item.price.paise_per_kg)}/kg · ${item.price.city} ${item.price.stale ? "older estimate" : "estimate"}` : item.nutrients?.protein != null ? `${item.nutrients.protein} g protein / 100 g` : null}</small>
-        </span><ArrowRight size={15} />
-      </button>)}</div>}
+    {items.length > 0 && <div className="photo-options">{items.map(item =>
+      <PhotoChoice key={item.kind + item.id} item={{...item,detail:[item.brand,item.pack,item.region,
+        item.pantry ? `${item.pantry} g in pantry` : null,
+        item.price ? `${cash(item.price.paise_per_kg)}/kg reference` : item.source].filter(Boolean).join(" · ")}}
+        onPick={() => onPick(item)} />)}</div>}
     {page && !items.length && <Blank title="No local matches">Try a regional name or a shorter spelling.</Blank>}
     {provider && !products.length && <p className="muted" role="status">No packaged products matched this search.</p>}
     <div className="form-actions">
       {allowProducts && term.length >= 3 && <button type="button" className="button secondary" disabled={busy} onClick={() => void external()}><Barcode size={17} /> {busy ? "Searching…" : "Search packaged products"}</button>}
-      {page?.next_offset != null && <button type="button" className="button secondary" disabled={busy} onClick={() => void moreLocal()}>More ingredients</button>}
+      {(offset > 0 || page?.next_offset != null) && <nav className="picker-pages" aria-label="Ingredient picker pages">
+        <button className="icon-button" type="button" aria-label="Previous ingredients page" onClick={() => setOffset(offset - 12)} disabled={offset === 0}><ArrowLeft size={17} /></button>
+        <span>Page {offset/12 + 1}{page?.total ? " of " + Math.ceil(page.total/12) : ""}</span>
+        <button className="icon-button" type="button" aria-label="Next ingredients page" onClick={() => setOffset(offset + 12)} disabled={page?.next_offset == null}><ArrowRight size={17} /></button>
+      </nav>}
       {onCustom && term && <button type="button" className="text-button" onClick={() => onCustom(term)}>Add “{term}” as a custom food <ArrowRight size={15} /></button>}
     </div>
   </section>;

@@ -1,9 +1,10 @@
 "use client";
 
-import { ArrowRight, CircleAlert, Leaf, Utensils, X } from "lucide-react";
+import { ArrowRight, CircleAlert, Leaf, X } from "lucide-react";
 import Image from "next/image";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { cash, type ImageCredit, type Meal } from "./data";
+import { foodPhoto } from "./food-photos";
 
 export function Alert({ children }: { children: ReactNode }) {
   return <div className="alert" role="alert"><CircleAlert size={18} /> <span>{children}</span></div>;
@@ -45,14 +46,22 @@ export function Modal({ title, onClose, children, wide, variant = "" }: {
   title: string; onClose: () => void; children: ReactNode; wide?: boolean; variant?: string;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
+  const titleId = useId();
   useEffect(() => {
     const dialog = ref.current;
     dialog?.showModal();
+    dialog?.querySelector<HTMLElement>("[data-initial-focus]")?.focus();
     return () => { dialog?.close(); };
   }, []);
-  return <dialog className={`modal ${wide ? "wide" : ""} ${variant}`} ref={ref} aria-labelledby="modal-title"
-    onCancel={(event) => { event.preventDefault(); onClose(); }}>
-    <div className="modal-heading"><h2 id="modal-title">{title}</h2>
+  return <dialog className={`modal ${wide ? "wide" : ""} ${variant}`} ref={ref} aria-labelledby={titleId}
+    onKeyDown={(event) => {
+      if (event.key !== "Escape") return;
+      event.preventDefault();
+      event.stopPropagation();
+      onClose();
+    }}
+    onCancel={(event) => { event.preventDefault(); event.stopPropagation(); onClose(); }}>
+    <div className="modal-heading"><h2 id={titleId}>{title}</h2>
       <button type="button" className="icon-button" aria-label="Close dialog" onClick={onClose}><X size={22} /></button>
     </div>
     {children}
@@ -61,9 +70,11 @@ export function Modal({ title, onClose, children, wide, variant = "" }: {
 
 export function MealImage({ meal }: { meal: Meal }) {
   const [failed,setFailed]=useState<string|null>(null);
-  if (!meal.image || meal.image === failed) return <div className="meal-mark" aria-hidden="true"><Utensils size={19} /></div>;
-  return <Image className="meal-image" src={meal.image} alt="" width={480} height={350}
-    sizes="(max-width: 600px) 45vw, 240px" onError={()=>setFailed(meal.image)} />;
+  const exact = meal.image === failed ? null : meal.image;
+  const fallback = exact ? null : foodPhoto(meal.name);
+  return <span className="meal-photo"><Image className="meal-image" src={exact ?? fallback!.src} alt="" width={480} height={350}
+    sizes="(max-width: 600px) 45vw, 240px" onError={()=>setFailed(meal.image)} />
+    {fallback && <small className="photo-reference">{fallback.label}</small>}</span>;
 }
 
 export function PhotoCredit({ credit }: {credit?:ImageCredit|null}) {

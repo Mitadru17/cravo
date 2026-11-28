@@ -1,15 +1,17 @@
 "use client";
 
-import { Apple, ArrowLeft, ArrowRight, ArrowUpRight, Bean, Bookmark, Carrot, Clock3, CupSoda, Droplets, Egg, Fish, Milk, Plus, Search, SlidersHorizontal, Sprout, Utensils, Wheat } from "lucide-react";
-import Image from "next/image";
+import { ArrowLeft, ArrowRight, ArrowUpRight, Bookmark, Clock3, Plus, SlidersHorizontal, Utensils } from "lucide-react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { useEffect, useState } from "react";
 import { Alert, AsyncForm, Blank, Modal, PhotoCredit } from "./common";
 import { OnlinePacks, StepLine } from "./comparison";
 import { api, cash, dateLabel, diets, tools, type ImageCredit, type Meal, type Nutrients } from "./data";
 import { CookingSteps, RecipeVideos, SaveRecipe } from "./recipe-tools";
+import { FoodImage } from "./food-image";
+import { VisualSearch } from "./visual-search";
+import { DishSteps, DishValue, FoodPriceLink, type DishStep } from "./dish-detail";
 
 export type CataloguePart = {
   id: string | null; name: string; grams: number | null; measure: string | null;
@@ -34,28 +36,11 @@ type Ingredient = {
   price: { paise_per_kg: number; source: string; observed_on: string; city: string; stale: boolean } | null;
   recipes?: { id: string; name: string }[]; pincode?: string;
 };
-type Page<T> = { items: T[]; next_offset: number | null; state?: "ready" | "restricted" | "unavailable" };
+type Page<T> = { items: T[]; next_offset: number | null; total: number; state?: "ready" | "restricted" | "unavailable" };
 type Panel = "local" | "saved" | "ingredients" | "products";
 const DiscoverProducts = dynamic(() => import("./discover-products").then(module => module.DiscoverProducts));
 type Selection = { type: "recipe" | "ingredient"; id: string };
 type Props = { onMeal: (meal: Meal) => void; identity: string };
-
-const foodIcons = { grains: Wheat, pulses: Bean, fruit: Apple, dairy: Milk, eggs: Egg, meat: Fish,
-  oils: Droplets, spices: Sprout, vegetables: Carrot, drinks: CupSoda };
-
-export function FoodImage({ food, ingredient = false }: {
-  food: { name: string; image?: string | null; category?: string | null }; ingredient?: boolean;
-}) {
-  const [failed, setFailed] = useState<string | null>(null);
-  const category = food.category as keyof typeof foodIcons;
-  const Icon = ingredient ? (foodIcons[category] ?? Sprout) : Utensils;
-  return <span className={"food-visual" + (ingredient ? " food-visual-ingredient" : "")}>
-    {food.image && failed !== food.image ? <Image src={food.image} alt="" fill
-      sizes={ingredient ? "(max-width: 580px) 45vw, 180px" : "(max-width: 580px) 94vw, (max-width: 960px) 43vw, 320px"}
-      onError={() => setFailed(food.image ?? null)} /> :
-      <span className="food-visual-icon" aria-hidden>{<Icon size={30} />}</span>}
-  </span>;
-}
 
 export function RecipeCard({ meal, onOpen, children }: {
   meal: Recipe | Meal; onOpen: () => void; children?: React.ReactNode;
@@ -108,6 +93,8 @@ export function RecipeIngredientCard({ part, servings, onLeave, price, observed 
       {part.id ? <Link href={"/recipes?ingredient=" + part.id} onClick={onLeave} className="text-button">{part.name} <ArrowUpRight size={13} /></Link> :
         <strong>{part.name}</strong>}
       {amount && <small>{amount}</small>}
+      {part.grams != null && part.pantry !== undefined && !enough && <Link className="text-button ingredient-buy" onClick={onLeave}
+        href={{pathname:"/compare",query:{q:part.name.split(" (")[0],required_g:Math.ceil(part.grams * servings - part.pantry)}}}>Compare packs <ArrowUpRight size={13} /></Link>}
       {part.pantry !== undefined && <small>{enough ? "In your pantry" : part.pantry > 0 ? `${part.pantry} g in pantry` : "Missing from pantry"}</small>}
       {price != null && <small>{cash(price * servings)} est.{observed && " · " + dateLabel(observed)}</small>}
       {part.nutrients?.protein != null && <small>{part.nutrients.protein} g protein per 100 g</small>}
@@ -142,8 +129,11 @@ function SourceDetail({ data, onClose, onSaved, media, cook, identity }: {
   data: SourceRecipe; onClose: () => void; onSaved: () => void; media: boolean; cook: boolean; identity: string;
 }) {
   const [cooking, setCooking] = useState(cook && !!data.instructions.length);
-  return <Modal title={data.name} onClose={onClose} wide>
-    <div className="canonical-intro">
+  const [step,setStep] = useState<DishStep>(cook || media ? "method" : "overview");
+  const router = useRouter();
+  return <Modal title={data.name} onClose={onClose} wide variant="dish-dialog">
+    <DishSteps step={step} onStep={setStep} />
+    {step === "overview" && <><div className="canonical-intro">
       <FoodImage food={data} /><div>
         {data.description && <p>{data.description}</p>}
         <p>{[data.cuisine, data.category, data.minutes && `${data.minutes} min`, data.servings && `${data.servings} serving(s)`].filter(Boolean).join(" · ")}</p>
@@ -154,14 +144,26 @@ function SourceDetail({ data, onClose, onSaved, media, cook, identity }: {
       </div>
     </div>
     <p className="result-notice">Cost, nutrition and dietary suitability are unverified for this recipe. Check the recipe and ingredient labels before cooking.</p>
-    <h3>Ingredients</h3>
+    <div className="dish-quick-actions"><FoodPriceLink name={data.name} onLeave={onClose} />
+      <button type="button" className="button secondary" onClick={() => setStep("ingredients")}>Browse ingredients <ArrowRight size={16} /></button>
+      <button type="button" className="button secondary" onClick={() => setStep("value")}>Cook vs order <ArrowRight size={16} /></button>
+    </div></>}
+    {step === "ingredients" && <><h3>Ingredients</h3>
+    <VisualSearch scope="ingredients" label="Find a recipe ingredient" choices={data.ingredients.map(part => ({...part,id:part.id || part.name}))}
+      onPick={item => {
+        const part = data.ingredients.find(part => (part.id || part.name) === item.id);
+        onClose();
+        router.push(part?.id ? "/recipes?ingredient=" + encodeURIComponent(part.id) : "/compare?q=" + encodeURIComponent(item.name));
+      }} />
     {data.ingredients.length ? <div className="ingredient-tiles">{data.ingredients.map((part, index) =>
       <RecipeIngredientCard key={index} part={part} servings={1} onLeave={onClose} />)}</div> : <p className="muted">Ingredient information is unavailable.</p>}
-    <h3>How to make it</h3>
+    </>}
+    {step === "value" && <DishValue name={data.name} onLeave={onClose} cookCost={null} />}
+    {step === "method" && <><h3>How to make it</h3>
     {cooking ? <CookingSteps steps={data.instructions} storageKey={identity + ":" + data.id} onDone={() => setCooking(false)} /> : data.instructions.length ?
       <><ol className="steps-list">{data.instructions.map((line, index) => <li key={index}>{line}</li>)}</ol>
         <button className="button secondary" onClick={() => setCooking(true)}>Start cooking mode</button></> : <p className="muted">{data.source_url ? "Open the linked recipe for the written method." : "Instructions are unavailable."}</p>}
-    <RecipeVideos id={data.id} name={data.name} openInitially={media} />
+    <RecipeVideos id={data.id} name={data.name} openInitially={media} /></>}
   </Modal>;
 }
 
@@ -205,61 +207,114 @@ function RecipeEditor({ onClose, onCreated }: { onClose: () => void; onCreated: 
   </Modal>;
 }
 
+const pageSize = 12;
+const panels = [["local", "Recipes"], ["ingredients", "Ingredients"], ["products", "Products"], ["saved", "Saved"]] as const;
+function pageNumber(input: string | null) {
+  const value = Number(input);
+  return Number.isInteger(value) && value > 1 ? Math.min(value, 417) : 1;
+}
+
+function PageLinks({ page, total, href, label }: {page:number;total:number;href:(page:number)=>string;label:string}) {
+  const last = Math.max(1,Math.ceil(total/pageSize));
+  if (last === 1 && page === 1) return null;
+  const visible = [...new Set([1,page-1,page,page+1,last])].filter(value => value >= 1 && value <= last).sort((a,b) => a-b);
+  return <nav className="catalog-pagination" aria-label={label}>
+    {page > 1 && <Link href={href(page-1)} aria-label="Previous page"><ArrowLeft size={17} /></Link>}
+    {visible.map((number,index) => <span key={number}>
+      {index > 0 && number-visible[index-1] > 1 && <span aria-hidden="true">…</span>}
+      <Link href={href(number)} aria-label={"Page " + number} aria-current={number === page ? "page" : undefined}>{number}</Link>
+    </span>)}
+    {page < last && <Link href={href(page+1)} aria-label="Next page"><ArrowRight size={17} /></Link>}
+  </nav>;
+}
+
 export function Discover(props: Props) {
   const params = useSearchParams();
-  return <DiscoverView key={params.toString()} {...props}
-    initial={params.get("q") ?? ""} initialPanel={params.get("view") === "saved" ? "saved" : params.get("view") === "products" ? "products" : "local"}
-    direct={params.get("ingredient") ? { type: "ingredient", id: params.get("ingredient")! } :
-      params.get("recipe") ? { type: "recipe", id: params.get("recipe")! } : null}
+  const ingredient = params.get("ingredient");
+  const recipe = params.get("recipe");
+  return <DiscoverView key={(ingredient || recipe || "") + params.get("media") + params.get("cook")} {...props}
+    direct={ingredient ? {type:"ingredient",id:ingredient} : recipe ? {type:"recipe",id:recipe} : null}
     media={params.get("media") === "1"} cook={params.get("cook") === "1"} />;
 }
 
-function DiscoverView({ initial, initialPanel, direct, media, cook, onMeal, identity }: Props & {
-  initial: string; initialPanel: Panel; direct: Selection | null; media: boolean; cook: boolean;
+function DiscoverView({ direct, media, cook, onMeal, identity }: Props & {
+  direct: Selection | null; media: boolean; cook: boolean;
 }) {
-  const [query, setQuery] = useState(initial);
-  const [panel, setPanel] = useState<Panel>(initialPanel);
-  const [diet, setDiet] = useState("");
-  const [equipment, setEquipment] = useState("");
-  const [minutes, setMinutes] = useState("");
+  const params = useSearchParams();
+  const current = params.get("q") ?? "";
+  const view = params.get("view");
+  const panel: Panel = view === "ingredients" || view === "saved" || view === "products" ? view : "local";
+  const diet = params.get("diet") ?? "";
+  const equipment = params.get("equipment") ?? "";
+  const minutes = params.get("minutes") ?? "";
+  const cuisine = params.get("cuisine") ?? "";
+  const page = pageNumber(params.get("page"));
+  const externalPage = pageNumber(params.get("source_page"));
+  const [cuisines, setCuisines] = useState<string[]>([]);
   const [refresh, setRefresh] = useState(0);
   const [editor, setEditor] = useState(false);
-  const [local, setLocal] = useState<Page<Recipe | Ingredient> | null>(null);
-  const [remote, setRemote] = useState<Page<Recipe> | null>(null);
-  const [error, setError] = useState("");
-  const [externalPending, setExternalPending] = useState(false);
-  const [loading, setLoading] = useState(false);
+  const [localResult, setLocal] = useState<{key:string;value:Page<Recipe | Ingredient>}>();
+  const [sourceResult, setRemote] = useState<{key:string;value:Page<Recipe>}>();
+  const [failure, setError] = useState<{key:string;message:string}>();
   const [selection, setSelection] = useState(direct);
   const [detail, setDetail] = useState<Recipe | Ingredient | null>(null);
   const [detailError, setDetailError] = useState("");
-  const mountedSearch = useRef<AbortController | null>(null);
-  const controls = new URLSearchParams({ q: query.trim() });
+  const controls = new URLSearchParams({ q: current.trim() });
   if (panel === "local") {
     if (diet) controls.set("diet", diet);
     if (equipment) controls.set("equipment", equipment);
     if (minutes) controls.set("minutes", minutes);
+    if (cuisine) controls.set("cuisine", cuisine);
   }
   const search = controls.toString();
-  const constrained = /₹|\b(?:under|below|vegan|vegetarian|eggetarian|kettle|stove|microwave|quick|tired)\b|\d+[- ]*min/i.test(query);
-  const progressive = panel === "local" && query.trim().length >= 3 && !diet && !equipment && !minutes && !constrained;
-  const select = (item: Selection) => { setDetail(null); setDetailError(""); setSelection(item); };
+  const constrained = /₹|\b(?:under|below|vegan|vegetarian|eggetarian|kettle|stove|microwave|quick|tired)\b|\d+[- ]*min/i.test(current);
+  const progressive = panel === "local" && page === 1 && current.trim().length >= 3 && !diet && !equipment && !minutes && !cuisine && !constrained;
+  const localPath = `food/catalogue?${search}&scope=${panel}&offset=${(page-1)*pageSize}`;
+  const sourcePath = `food/catalogue?${search}&scope=external&offset=${(externalPage-1)*pageSize}`;
+  const localKey = refresh + ":" + localPath;
+  const sourceKey = refresh + ":" + sourcePath;
+  const local = localResult?.key === localKey ? localResult.value : null;
+  const remote = progressive && sourceResult?.key === sourceKey ? sourceResult.value : null;
+  const error = failure?.key === localKey ? failure.message : "";
+  const externalPending = progressive && !remote;
+  const select = (item: Selection) => {setDetail(null);setDetailError("");setSelection(item);};
+  function url(changes: Record<string,string | number>, reset = false) {
+    const next = new URLSearchParams(params);
+    if (reset) {next.delete("page");next.delete("source_page");}
+    next.delete("ingredient");next.delete("recipe");next.delete("media");next.delete("cook");
+    for (const [name,value] of Object.entries(changes)) {
+      if (value && value !== 1 && value !== "local") next.set(name,String(value));
+      else next.delete(name);
+    }
+    return "/recipes" + (next.size ? "?" + next.toString() : "");
+  }
+
+  useEffect(() => {
+    if (panel !== "local") return;
+    const abort = new AbortController();
+    api<string[]>("food/catalogue/cuisines","GET",undefined,abort.signal).then(setCuisines).catch(() => undefined);
+    return () => abort.abort();
+  }, [panel]);
 
   useEffect(() => {
     if (panel === "products") return;
     const abort = new AbortController();
-    mountedSearch.current = abort;
+    api<Page<Recipe | Ingredient>>(localPath,"GET",undefined,abort.signal)
+      .then(value => setLocal({key:localKey,value}))
+      .catch(error => {if (!abort.signal.aborted) setError({key:localKey,message:error.message});});
+    return () => abort.abort();
+  }, [localPath, localKey, panel]);
+
+  useEffect(() => {
+    if (!progressive) return;
+    const abort = new AbortController();
     const timer = window.setTimeout(() => {
-      setLocal(null); setRemote(null); setError(""); setExternalPending(progressive);
-      api<Page<Recipe | Ingredient>>(`food/catalogue?${search}&scope=${panel}`, "GET", undefined, abort.signal)
-        .then(setLocal).catch(error => { if (!abort.signal.aborted) setError(error.message); });
-    }, 150);
-    const network = progressive ? window.setTimeout(() => {
-      api<Page<Recipe>>(`food/catalogue?${search}&scope=external`, "GET", undefined, abort.signal)
-        .then(setRemote).catch(() => { if (!abort.signal.aborted) setRemote({ items: [], next_offset: null, state: "unavailable" }); })
-        .finally(() => { if (!abort.signal.aborted) setExternalPending(false); });
-    }, 430) : 0;
-    return () => { window.clearTimeout(timer); window.clearTimeout(network); abort.abort(); };
-  }, [search, panel, progressive, refresh]);
+      api<Page<Recipe>>(sourcePath,"GET",undefined,abort.signal)
+        .then(value => setRemote({key:sourceKey,value}))
+        .catch(() => {if (!abort.signal.aborted) setRemote({key:sourceKey,value:{items:[],next_offset:null,total:0,state:"unavailable"}});});
+    }, 280);
+    return () => {window.clearTimeout(timer);abort.abort();};
+  }, [sourcePath, sourceKey, progressive]);
 
   useEffect(() => {
     if (!selection) return;
@@ -276,46 +331,37 @@ function DiscoverView({ initial, initialPanel, direct, media, cook, onMeal, iden
     return () => abort.abort();
   }, [selection, media, cook, onMeal]);
 
-  async function loadMore() {
-    const abort = mountedSearch.current;
-    if (!abort) return;
-    setLoading(true);
-    try {
-      if (local?.next_offset != null) {
-        const next = await api<Page<Recipe | Ingredient>>(`food/catalogue?${search}&scope=${panel}&offset=${local.next_offset}`, "GET", undefined, abort.signal);
-        setLocal({ ...next, items: [...local.items, ...next.items] });
-      } else if (remote?.next_offset != null) {
-        const next = await api<Page<Recipe>>(`food/catalogue?${search}&scope=external&offset=${remote.next_offset}`, "GET", undefined, abort.signal);
-        setRemote({ ...next, items: [...remote.items, ...next.items] });
-      }
-    } catch (error) {
-      if (!abort.signal.aborted) setError(error instanceof Error ? error.message : "Could not load more food.");
-    } finally { setLoading(false); }
-  }
-  const combined = Array.from(new Map([...(local?.items ?? []), ...(remote?.items ?? [])].map(row => [row.id, row])).values());
+  const combined = Array.from(new Map([...(local?.items ?? []), ...(progressive && page === 1 ? remote?.items ?? [] : [])].map(row => [row.id,row])).values());
+  const filter = (name:string, value:string) => window.history.pushState(null,"",url({[name]:value},true));
   return <>
     <section className="surface discover-controls" aria-label="Food catalogue">
       <div className="discover-control-top">
         <div className="segmented" aria-label="Browse food">
-          {([["local", "Recipes"], ["ingredients", "Ingredients"], ["products", "Products"], ["saved", "Saved"]] as const).map(([value, label]) =>
-            <button key={value} type="button" aria-pressed={panel === value} onClick={() => setPanel(value)}>{value === "saved" && <Bookmark size={15} />} {label}</button>)}
+          {panels.map(([value, label]) =>
+            <Link key={value} href={url({view:value,diet:"",equipment:"",minutes:"",cuisine:""},true)} scroll={false} aria-current={panel === value ? "page" : undefined}>{value === "saved" && <Bookmark size={15} />} {label}</Link>)}
         </div>
         <button type="button" className="button secondary" onClick={() => setEditor(true)}><Plus size={17} /> Add recipe</button>
       </div>
-      {panel !== "products" && <label className="search discover-search"><Search size={21} /><span className="sr-only">Search {panel === "ingredients" ? "ingredients" : "recipes"}</span>
-        <input type="search" maxLength={100} value={query} onChange={event => setQuery(event.target.value)}
-          placeholder={panel === "ingredients" ? "Search ingredients" : "Try chicken biryani or 10-minute kettle meals"} /></label>}
+      {panel !== "products" && <VisualSearch scope={panel === "local" ? "recipes" : panel}
+        label={panel === "ingredients" ? "Search ingredients" : panel === "saved" ? "Search saved recipes" : "Search recipes"}
+        value={current} filters={search}
+        placeholder={panel === "ingredients" ? "Try paneer, coriander or tamatar" : "Try chicken biryani or 10-minute kettle meals"}
+        onPick={item => select({type:panel === "ingredients" ? "ingredient" : "recipe",id:item.id})}
+        onSearch={q => window.history.pushState(null,"",url({q},true))} />}
       {panel === "local" && <details className="catalog-filters"><summary><SlidersHorizontal size={16} /> Filters</summary>
-        <div className="fields"><label>Diet<select value={diet} onChange={event => setDiet(event.target.value)}>
+        <div className="fields"><label>Diet<select value={diet} onChange={event => filter("diet",event.target.value)}>
           <option value="">Any diet</option>{Object.entries(diets).filter(([id]) => id !== "omnivore").map(([id, name]) => <option key={id} value={id}>{name}</option>)}</select></label>
-          <label>Equipment<select value={equipment} onChange={event => setEquipment(event.target.value)}>
+          <label>Equipment<select value={equipment} onChange={event => filter("equipment",event.target.value)}>
             <option value="">Any tool</option>{Object.entries(tools).map(([id, name]) => <option key={id} value={id}>{name}</option>)}</select></label>
-          <label>Time limit (min)<input type="number" min={1} max={180} value={minutes} onChange={event => setMinutes(event.target.value)} /></label>
+          <label>Cuisine<select value={cuisine} onChange={event => filter("cuisine",event.target.value)}>
+            <option value="">All cuisines</option>{cuisines.map(name => <option key={name}>{name}</option>)}</select></label>
+          <label>Time limit (min)<input type="number" min={1} max={180} value={minutes} onChange={event => filter("minutes",event.target.value)} /></label>
         </div></details>}
     </section>
-    {panel === "products" && <DiscoverProducts initial={query} />}
+    {panel === "products" && <DiscoverProducts initial={current} />}
     {panel !== "products" && <>
     {error && <div className="retry"><Alert>{error}</Alert><button className="button secondary" onClick={() => setRefresh(refresh + 1)}>Try again</button></div>}
+    {local && local.total > 0 && <p className="catalog-count" role="status">{local.total} {panel === "ingredients" ? "ingredients" : "catalogue recipes"} · Page {page} of {Math.ceil(local.total/pageSize)}</p>}
     {combined.length > 0 && <div className="catalog-grid">{combined.map(row => "status" in row ?
       <RecipeCard key={row.id} meal={row} onOpen={() => select({ type: "recipe", id: row.id })} /> :
       <article className="catalog-card" key={row.id}><button className="catalog-card-main" type="button"
@@ -333,9 +379,11 @@ function DiscoverView({ initial, initialPanel, direct, media, cook, onMeal, iden
       <p>Some recipes are temporarily unavailable. You can still browse the recipes shown here.</p>
       <button className="text-button" type="button" onClick={() => setRefresh(refresh + 1)}>Retry recipe sources</button>
     </div>}
-    {(local?.next_offset != null || remote?.next_offset != null) && <button className="button secondary more-food" disabled={loading} onClick={() => void loadMore()}>
-      {loading ? "Loading…" : "Load more"}</button>}
+    {!!local && <PageLinks page={page} total={local.total} href={next => url({page:next,source_page:1})} label="Catalogue pages" />}
+    {progressive && page === 1 && !!remote && remote.total > pageSize && <PageLinks page={externalPage} total={remote.total}
+      href={next => url({source_page:next})} label="Recipe source pages" />}
     </>}
+    <Link className="text-button" href="/photo-credits" target="_blank">Photo credits <ArrowUpRight size={14} /></Link>
     {editor && <RecipeEditor onClose={() => setEditor(false)} onCreated={id => {
       setEditor(false); setRefresh(refresh + 1); select({ type: "recipe", id });
     }} />}

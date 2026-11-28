@@ -32,6 +32,17 @@
     "status": "photograph",
     "width": 1410
   },
+  "/food/aloo-matar.webp": {
+    "author": "Quadell",
+    "description": "Aloo Mattar, an Indian dish.",
+    "filename": "File:Aloo Mattar.jpg",
+    "height": 1276,
+    "license": "CC BY-SA 3.0",
+    "license_url": "http://creativecommons.org/licenses/by-sa/3.0/",
+    "source": "https://commons.wikimedia.org/wiki/File:Aloo_Mattar.jpg",
+    "status": "photograph",
+    "width": 1681
+  },
   "/food/aloo-posto.webp": {
     "author": "SDBeast",
     "description": "It is a main course Bengali dish",
@@ -42,6 +53,28 @@
     "source": "https://commons.wikimedia.org/wiki/File:Aloo_Posto.jpg",
     "status": "photograph",
     "width": 2560
+  },
+  "/food/appam.webp": {
+    "author": "VinPrasad",
+    "description": "Appam is a thin pancake originating from southern India. It is made with fermented rice batter and coconut milk, traditionally cooked in an appachatti, a deep pan similar in shape to a wok.",
+    "filename": "File:Appam - அப்பம்.jpg",
+    "height": 1080,
+    "license": "CC BY-SA 4.0",
+    "license_url": "https://creativecommons.org/licenses/by-sa/4.0",
+    "source": "https://commons.wikimedia.org/wiki/File:Appam_-_%E0%AE%85%E0%AE%AA%E0%AF%8D%E0%AE%AA%E0%AE%AE%E0%AF%8D.jpg",
+    "status": "photograph",
+    "width": 1080
+  },
+  "/food/avial.webp": {
+    "author": "Samphotography",
+    "description": "Avial  is a traditional side dish served as an accompaniment to rice. It is an easy to prepare vegetarian dish.",
+    "filename": "File:Ayiyal.jpg",
+    "height": 1481,
+    "license": "CC BY-SA 4.0",
+    "license_url": "https://creativecommons.org/licenses/by-sa/4.0",
+    "source": "https://commons.wikimedia.org/wiki/File:Ayiyal.jpg",
+    "status": "photograph",
+    "width": 2222
   },
   "/food/baingan-bharta.webp": {
     "author": "Dheerajk88",
@@ -98,6 +131,17 @@
     "status": "photograph",
     "width": 4693
   },
+  "/food/butter-chicken.webp": {
+    "author": "Yuvraj Singh 97",
+    "description": "Homemade butter chicken topped with cream.",
+    "filename": "File:Butter Chicken & Butter Naan - Home - Chandigarh - India - 0006.jpg",
+    "height": 4624,
+    "license": "CC BY-SA 4.0",
+    "license_url": "https://creativecommons.org/licenses/by-sa/4.0",
+    "source": "https://commons.wikimedia.org/wiki/File:Butter_Chicken_%26_Butter_Naan_-_Home_-_Chandigarh_-_India_-_0006.jpg",
+    "status": "photograph",
+    "width": 3472
+  },
   "/food/cabbage-thoran.webp": {
     "author": "Rameshng  at  Malayalam Wikipedia",
     "description": "കാബേജ് തോരൻ",
@@ -119,6 +163,17 @@
     "source": "https://commons.wikimedia.org/wiki/File:Chana_masala_gravy.JPG",
     "status": "photograph",
     "width": 2256
+  },
+  "/food/chicken-tikka.webp": {
+    "author": "kspoddar",
+    "description": "Tandoori Chicken, Mumbai",
+    "filename": "File:Tandoorimumbai.jpg",
+    "height": 525,
+    "license": "CC BY-SA 2.0",
+    "license_url": "https://creativecommons.org/licenses/by-sa/2.0",
+    "source": "https://commons.wikimedia.org/wiki/File:Tandoorimumbai.jpg",
+    "status": "photograph",
+    "width": 700
   },
   "/food/cholar-dal.webp": {
     "author": "Marajozkee",
@@ -142,6 +197,17 @@
     "status": "photograph",
     "width": 1637
   },
+  "/food/cucumber-raita.webp": {
+    "author": "Sonia Goyal",
+    "description": "Cucumber raita served with the garnishing of fresh coriander leaves.",
+    "filename": "File:Cucumber-raita.jpg",
+    "height": 768,
+    "license": "CC BY-SA 2.0",
+    "license_url": "https://creativecommons.org/licenses/by-sa/2.0",
+    "source": "https://commons.wikimedia.org/wiki/File:Cucumber-raita.jpg",
+    "status": "photograph",
+    "width": 1024
+  },
   "/food/dahi-baigana.webp": {
     "author": "Subhashish Panigrahi",
     "description": "Dohi Baigono (Dahi Baigana) is an  Odia cuisine  and is prepared by floating pan fried eggplants in spiced yogurt. The spices primarily include sautéed garlic, mustard seeds, curry leaves, cumin seeds and powder, and green and/or red chili peppers.",
@@ -153,6 +219,50 @@
     "status": "photograph",
     "width": 3081
   },
+  "/food/dal-makhani.webp": {
+    "author": "Radhikamprabhu82",
+    "description": "Dal Makhani is a spicy and heavy dal preparation a celebrated delicacy from Punjab, made with a combination of rajma(kidney beans) and whole black gram.",
+    "filename": "File:Punjabi style Dal Makhani.jpg",
+    "height": 681,
+    "license": "CC BY-SA 4.0",
+    "license_url": "https://creativecommons.org/licenses/by-sa/4.0",
+    "source": "https://commons.wikimedia.org/wiki/File:Punjabi_style_Dal_Makhani.jpg",
+    "status": "photograph",
+    "width": 1024
+  },
+  "/food/eromba.webp": {
+    "author": "Punshiba18",
+    "description": "a typical eromba made by stink bean",
+    "filename": "File:Yongchaak eromba (2).jpg",
+    "height": 1542,
+    "license": "CC BY-SA 3.0",
+    "license_url": "https://creativecommons.org/licenses/by-sa/3.0",
+    "source": "https://commons.wikimedia.org/wiki/File:Yongchaak_eromba_(2).jpg",
+    "status": "photograph",
+    "width": 2048
+  },
+  "/food/fish-molee.webp": {
+    "author": "Drsoumyadeepb",
+    "description": "Fish Moilee Kerala Style (aka KeralaFish Molly)",
+    "filename": "File:Fish Moilee Kerala Style (aka KeralaFish Molly).JPG",
+    "height": 3864,
+    "license": "CC BY-SA 4.0",
+    "license_url": "https://creativecommons.org/licenses/by-sa/4.0",
+    "source": "https://commons.wikimedia.org/wiki/File:Fish_Moilee_Kerala_Style_(aka_KeralaFish_Molly).JPG",
+    "status": "photograph",
+    "width": 5152
+  },
+  "/food/ghugni.webp": {
+    "author": "Notoutofthebox",
+    "description": "'Ghugni' is a street food of West Bengal. This is cooked with Yellow dried peas followed by some spices and other ingredients. It's popular snack of Kolkata.",
+    "filename": "File:Ghugni.jpg",
+    "height": 533,
+    "license": "CC BY-SA 4.0",
+    "license_url": "https://creativecommons.org/licenses/by-sa/4.0",
+    "source": "https://commons.wikimedia.org/wiki/File:Ghugni.jpg",
+    "status": "photograph",
+    "width": 800
+  },
   "/food/goan-prawn-curry.webp": {
     "author": "Schellack  at  English Wikipedia",
     "description": "Goan prawn curry at a restaurant in Calangute, Goa. Photo taken November 2009.",
@@ -163,6 +273,28 @@
     "source": "https://commons.wikimedia.org/wiki/File:Goan_prawn_curry.jpg",
     "status": "photograph",
     "width": 3264
+  },
+  "/food/handvo.webp": {
+    "author": "Dkgohil",
+    "description": "Handavo (pan cake)",
+    "filename": "File:Handavo3.jpg",
+    "height": 3456,
+    "license": "CC BY-SA 4.0",
+    "license_url": "https://creativecommons.org/licenses/by-sa/4.0",
+    "source": "https://commons.wikimedia.org/wiki/File:Handavo3.jpg",
+    "status": "photograph",
+    "width": 5184
+  },
+  "/food/hyderabadi-biryani.webp": {
+    "author": "Garrett Ziegler  from New York, United States",
+    "description": "Hyderabadi   Chicken   Biryani",
+    "filename": "File:Hyderabadi Chicken Biryani.jpg",
+    "height": 2592,
+    "license": "CC BY 2.0",
+    "license_url": "https://creativecommons.org/licenses/by/2.0",
+    "source": "https://commons.wikimedia.org/wiki/File:Hyderabadi_Chicken_Biryani.jpg",
+    "status": "photograph",
+    "width": 3888
   },
   "/food/idli.webp": {
     "author": "Soumya dey  at  English Wikipedia",
@@ -241,6 +373,17 @@
     "status": "photograph",
     "width": 4032
   },
+  "/food/kerala-beef-fry.webp": {
+    "author": "Challiyan  at  Malayalam Wikipedia",
+    "description": "kerala Beef fry, also known as Beef Ularthiyathu",
+    "filename": "File:ബീഫ്ഫ്രൈ.jpg",
+    "height": 1000,
+    "license": "CC BY-SA 2.5",
+    "license_url": "https://creativecommons.org/licenses/by-sa/2.5",
+    "source": "https://commons.wikimedia.org/wiki/File:%E0%B4%AC%E0%B5%80%E0%B4%AB%E0%B5%8D%E0%B4%AB%E0%B5%8D%E0%B4%B0%E0%B5%88.jpg",
+    "status": "photograph",
+    "width": 1504
+  },
   "/food/kerala-egg-roast.webp": {
     "author": "Samphotography",
     "description": "Egg Roast is a delicious spicy preparation of the eggs in a delicious onion and tomato based gravy.",
@@ -252,6 +395,17 @@
     "status": "photograph",
     "width": 1667
   },
+  "/food/kerala-parotta.webp": {
+    "author": "Praveen",
+    "description": "Kerala/Malabar Parotta with chicken stew. You can notice the distinctive layers of the bread",
+    "filename": "File:Malabar Porotta (cropped).jpg",
+    "height": 1950,
+    "license": "CC BY-SA 4.0",
+    "license_url": "https://creativecommons.org/licenses/by-sa/4.0",
+    "source": "https://commons.wikimedia.org/wiki/File:Malabar_Porotta_(cropped).jpg",
+    "status": "photograph",
+    "width": 2177
+  },
   "/food/khaman-dhokla.webp": {
     "author": "Devmanoj",
     "description": "This dish name is khaman, special variety in our breakfast and most of gujarati favourite dish",
@@ -262,6 +416,83 @@
     "source": "https://commons.wikimedia.org/wiki/File:SPECIAL_SURATI_KHAMAN.jpg",
     "status": "photograph",
     "width": 3638
+  },
+  "/food/kolkata-biryani.webp": {
+    "author": "DeepanjanGhosh",
+    "description": "Kolkata Biryani with two pieces of mutton (goat meat), an egg and a potato",
+    "filename": "File:Kolkata mutton biryani.jpg",
+    "height": 4403,
+    "license": "CC BY-SA 4.0",
+    "license_url": "https://creativecommons.org/licenses/by-sa/4.0",
+    "source": "https://commons.wikimedia.org/wiki/File:Kolkata_mutton_biryani.jpg",
+    "status": "photograph",
+    "width": 6604
+  },
+  "/food/kootu.webp": {
+    "author": "Sanjay Acharya",
+    "description": "Cabbage Kootu (A dish made in the state of Tamil Nadu, India. It is made from lentils and cabbage as the major ingredients.",
+    "filename": "File:Cabbage kootu.jpg",
+    "height": 2240,
+    "license": "CC BY-SA 3.0",
+    "license_url": "http://creativecommons.org/licenses/by-sa/3.0/",
+    "source": "https://commons.wikimedia.org/wiki/File:Cabbage_kootu.jpg",
+    "status": "photograph",
+    "width": 2296
+  },
+  "/food/kosha-mangsho.webp": {
+    "author": "Kajori.p",
+    "description": "Goat meat curry. Spicy Bengali preparation.",
+    "filename": "File:Bengali Mutton Curry.JPG",
+    "height": 4000,
+    "license": "CC BY-SA 4.0",
+    "license_url": "https://creativecommons.org/licenses/by-sa/4.0",
+    "source": "https://commons.wikimedia.org/wiki/File:Bengali_Mutton_Curry.JPG",
+    "status": "photograph",
+    "width": 6000
+  },
+  "/food/laal-maas.webp": {
+    "author": "Hamzaghanchi",
+    "description": "A Rajasthani Non-Vegetarian Meat Dish made from lamb/goat meat.",
+    "filename": "File:Laal-Maans.jpg",
+    "height": 256,
+    "license": "CC BY-SA 3.0",
+    "license_url": "https://creativecommons.org/licenses/by-sa/3.0",
+    "source": "https://commons.wikimedia.org/wiki/File:Laal-Maans.jpg",
+    "status": "photograph",
+    "width": 200
+  },
+  "/food/litti-chokha.webp": {
+    "author": "Eddie Stann",
+    "description": "An Indian meal originated from state of Bihar.",
+    "filename": "File:Litti Chokha 2.jpg",
+    "height": 4160,
+    "license": "CC BY-SA 4.0",
+    "license_url": "https://creativecommons.org/licenses/by-sa/4.0",
+    "source": "https://commons.wikimedia.org/wiki/File:Litti_Chokha_2.jpg",
+    "status": "photograph",
+    "width": 3120
+  },
+  "/food/machher-jhol.webp": {
+    "author": "Atudu",
+    "description": "Alu ar dhonepata diye Boyal machher jhol",
+    "filename": "File:Alu ar dhonepata diye Boyal machher jhol.jpg",
+    "height": 3000,
+    "license": "CC BY-SA 4.0",
+    "license_url": "https://creativecommons.org/licenses/by-sa/4.0",
+    "source": "https://commons.wikimedia.org/wiki/File:Alu_ar_dhonepata_diye_Boyal_machher_jhol.jpg",
+    "status": "photograph",
+    "width": 4000
+  },
+  "/food/maddur-vada.webp": {
+    "author": "Apoorva lakshmi",
+    "description": "Not a combination that is well heard of, but Maddur vada is notoriously famous for its crispy heavenly taste. Originally made in Maddur town in karnataka, now found across karnataka, hoever everyone who goes my maddur district makes sure to take these famous snacks in bundles! the gulab jamun adds to the taste.",
+    "filename": "File:Maddur vada and Gulab jamun.jpg",
+    "height": 2013,
+    "license": "CC BY-SA 4.0",
+    "license_url": "https://creativecommons.org/licenses/by-sa/4.0",
+    "source": "https://commons.wikimedia.org/wiki/File:Maddur_vada_and_Gulab_jamun.jpg",
+    "status": "photograph",
+    "width": 2919
   },
   "/food/matar-paneer.webp": {
     "author": "CNEcija12345",
@@ -296,6 +527,50 @@
     "status": "photograph",
     "width": 1554
   },
+  "/food/misal-pav.webp": {
+    "author": "Ankushkr2020",
+    "description": "'Misal-Pav' a spicy Maharastrian dish. Spices have attracted the world towards India since the time unknown. The theme Indian cuisine will always be incomplete without this spicy dish.Often served with chilled butter-milk or 'mattha or chhaas or taak'(local language) to nullify the spicy effect of the dish.",
+    "filename": "File:Kolhapuri Misal Pav.jpg",
+    "height": 3456,
+    "license": "CC BY-SA 4.0",
+    "license_url": "https://creativecommons.org/licenses/by-sa/4.0",
+    "source": "https://commons.wikimedia.org/wiki/File:Kolhapuri_Misal_Pav.jpg",
+    "status": "photograph",
+    "width": 5184
+  },
+  "/food/mishti-doi.webp": {
+    "author": "Kirti Poddar",
+    "description": "Cool Mishti Doi on a hot summer day in Kolkata. Quenching and sweet  and provides relief.\n www.feastguru.com",
+    "filename": "File:Mishti Doi.jpg",
+    "height": 733,
+    "license": "CC BY 2.0",
+    "license_url": "https://creativecommons.org/licenses/by/2.0",
+    "source": "https://commons.wikimedia.org/wiki/File:Mishti_Doi.jpg",
+    "status": "photograph",
+    "width": 904
+  },
+  "/food/muthiya.webp": {
+    "author": "Mrudit161187",
+    "description": "Gujrati Muthia",
+    "filename": "File:Gujrati Muthia.jpg",
+    "height": 720,
+    "license": "CC BY-SA 4.0",
+    "license_url": "https://creativecommons.org/licenses/by-sa/4.0",
+    "source": "https://commons.wikimedia.org/wiki/File:Gujrati_Muthia.jpg",
+    "status": "photograph",
+    "width": 1280
+  },
+  "/food/neer-dosa.webp": {
+    "author": "Kannadavegrecipes",
+    "description": "Home made neer dosa",
+    "filename": "File:Neer-dosa.jpg",
+    "height": 732,
+    "license": "CC BY-SA 4.0",
+    "license_url": "https://creativecommons.org/licenses/by-sa/4.0",
+    "source": "https://commons.wikimedia.org/wiki/File:Neer-dosa.jpg",
+    "status": "photograph",
+    "width": 1000
+  },
   "/food/palak-paneer.webp": {
     "author": "Lopanayak",
     "description": "Palak Paneer is a popular Indian dish of Indian cottage cheese cubes in a mild, spiced smooth spinach sauce. This delicious creamy dish is made with fresh spinach leaves, paneer (firm cottage cheese), onions, tomatoes, herbs and spices.",
@@ -306,6 +581,39 @@
     "source": "https://commons.wikimedia.org/wiki/File:Palakpaneer_Rayagada_Odisha_0009.jpg",
     "status": "photograph",
     "width": 3500
+  },
+  "/food/pav-bhaji.webp": {
+    "author": "Rupali Banarase",
+    "description": "Fresh veggies boiled and mix with delicious masalas garnished with fresh butter",
+    "filename": "File:Bambayya Pav bhaji.jpg",
+    "height": 435,
+    "license": "CC BY-SA 4.0",
+    "license_url": "https://creativecommons.org/licenses/by-sa/4.0",
+    "source": "https://commons.wikimedia.org/wiki/File:Bambayya_Pav_bhaji.jpg",
+    "status": "photograph",
+    "width": 700
+  },
+  "/food/payesh.webp": {
+    "author": "stu spivack",
+    "description": "Kheer",
+    "filename": "File:Kheer.jpg",
+    "height": 2000,
+    "license": "CC BY-SA 2.0",
+    "license_url": "https://creativecommons.org/licenses/by-sa/2.0",
+    "source": "https://commons.wikimedia.org/wiki/File:Kheer.jpg",
+    "status": "photograph",
+    "width": 3008
+  },
+  "/food/pesarattu.webp": {
+    "author": "Ryallabandi  at  en.wikipedia",
+    "description": "Pesarattu is very special breakfast in Andhra Pradesh. especially in Godavari Districts.",
+    "filename": "File:Pesarattu.jpg",
+    "height": 301,
+    "license": "CC BY-SA 3.0",
+    "license_url": "https://creativecommons.org/licenses/by-sa/3.0",
+    "source": "https://commons.wikimedia.org/wiki/File:Pesarattu.jpg",
+    "status": "photograph",
+    "width": 400
   },
   "/food/plain-dosa.webp": {
     "author": "Vee Satayamas  from Bangkok, Thailand",
@@ -318,6 +626,17 @@
     "status": "photograph",
     "width": 4430
   },
+  "/food/puttu.webp": {
+    "author": "Mathew Jibin",
+    "description": "Puttu is a traditional Kerala breakfast prepared from rice flour by steaming the prepared flour in a special vessel.",
+    "filename": "File:Puttu (Rice Flour steamed cake).jpg",
+    "height": 2204,
+    "license": "CC BY-SA 4.0",
+    "license_url": "https://creativecommons.org/licenses/by-sa/4.0",
+    "source": "https://commons.wikimedia.org/wiki/File:Puttu_(Rice_Flour_steamed_cake).jpg",
+    "status": "photograph",
+    "width": 3920
+  },
   "/food/ragi-mudde.webp": {
     "author": "Vsigamany",
     "description": "RAGI MUDDE\n (The “Ragi Mudde” is otherwise called “Ragi Sangati” in Telugu and “Ragi Kali” in Tamil. It is a very wholesome meal, and is a treat for the health-conscious.)\n  Yield: 5 Balls                                                                                                \nRagi\t\t300 grams\nWater\t\t250 millilitres\nSalt \t\tTo taste     \n  Method:\n•\tTake 2.25 cups of water in a thick bottomed pot, turn on the he",
@@ -328,6 +647,28 @@
     "source": "https://commons.wikimedia.org/wiki/File:RAGI_MUDDE.JPG",
     "status": "photograph",
     "width": 3888
+  },
+  "/food/ragi-rotti.webp": {
+    "author": "Yatish H.S",
+    "description": "Ragi Rotti is a breakfast food of the state of Karnataka, India. \n It is made of ragi (finger millet) flour. Ragi-Rotti means ragi-pancake in the native language, Kannada. \n \nIn the picture it’s served with chutney and a popular sweet Kesari-Bat.",
+    "filename": "File:Ragi Rotti & Chutney.jpg",
+    "height": 1334,
+    "license": "CC BY-SA 4.0",
+    "license_url": "https://creativecommons.org/licenses/by-sa/4.0",
+    "source": "https://commons.wikimedia.org/wiki/File:Ragi_Rotti_%26_Chutney.jpg",
+    "status": "photograph",
+    "width": 750
+  },
+  "/food/rogan-josh.webp": {
+    "author": "Spice Eats",
+    "description": "Rogan Josh Kashmiri",
+    "filename": "File:Rogan Josh Kashmiri.jpg",
+    "height": 1013,
+    "license": "CC BY 3.0",
+    "license_url": "https://creativecommons.org/licenses/by/3.0",
+    "source": "https://commons.wikimedia.org/wiki/File:Rogan_Josh_Kashmiri.jpg",
+    "status": "photograph",
+    "width": 1466
   },
   "/food/shorshe-machh.webp": {
     "author": "OdetomyLife",
@@ -340,6 +681,17 @@
     "status": "photograph",
     "width": 3648
   },
+  "/food/shukto.webp": {
+    "author": "Soumya Das Gupta photo",
+    "description": "One of a kind, unique Bengali dish 'Sukto' is the gateway to enter the world of Bengali food.the key ingredients is karela [bitter-gourd]. Then people mix potato, papaya, pumpkin, moringa oleifera fruit, bori. Then hato mix some mastered seed.",
+    "filename": "File:Sukkto.jpg",
+    "height": 2848,
+    "license": "CC BY-SA 4.0",
+    "license_url": "https://creativecommons.org/licenses/by-sa/4.0",
+    "source": "https://commons.wikimedia.org/wiki/File:Sukkto.jpg",
+    "status": "photograph",
+    "width": 4288
+  },
   "/food/thalipeeth.webp": {
     "author": "Satyajit Dhawale (Satyajit888)",
     "description": "A Maharashtrian Thalipith (थालीपीठ) typical breakfast from Maharashtra, India. Made up of Mix Vegetables, Gram flour(बेसन) and cooked with Whole Wheat Flour(आटा) on pan.",
@@ -350,6 +702,17 @@
     "source": "https://commons.wikimedia.org/wiki/File:Maharashtrian_Thalipith_-_1.jpg",
     "status": "photograph",
     "width": 3316
+  },
+  "/food/thukpa.webp": {
+    "author": "m-louis  from  Osaka",
+    "description": "2006.01.26 20:57, Osaka Tengo ( ja:天神橋筋 五丁目) THUKPA",
+    "filename": "File:Thukpa, Tibetan noodle in Osaka, Japan.jpg",
+    "height": 1704,
+    "license": "CC BY-SA 2.0",
+    "license_url": "https://creativecommons.org/licenses/by-sa/2.0",
+    "source": "https://commons.wikimedia.org/wiki/File:Thukpa,_Tibetan_noodle_in_Osaka,_Japan.jpg",
+    "status": "photograph",
+    "width": 2272
   },
   "/food/tomato-pappu.webp": {
     "author": "Jnanaranjan sahu",
@@ -372,6 +735,17 @@
     "source": "https://commons.wikimedia.org/wiki/File:Tomato_Rasam.jpg",
     "status": "photograph",
     "width": 898
+  },
+  "/food/vada-pav.webp": {
+    "author": "Rutvi Mistry",
+    "description": "Vada Pav is a very appetizing and delicious dish.It is most preferred in Mumbai.",
+    "filename": "File:Vada Pav-Indian street food.JPG",
+    "height": 3456,
+    "license": "CC BY-SA 4.0",
+    "license_url": "https://creativecommons.org/licenses/by-sa/4.0",
+    "source": "https://commons.wikimedia.org/wiki/File:Vada_Pav-Indian_street_food.JPG",
+    "status": "photograph",
+    "width": 5184
   },
   "/food/ven-pongal.webp": {
     "author": "Shafana jasmine",
@@ -406,6 +780,28 @@
     "status": "photograph",
     "width": 620
   },
+  "/ingredients/almond.webp": {
+    "author": "Ivar Leidus",
+    "description": "Almond ( Prunus dulcis ) fruit with seeds – in shell, shell cracked open, shelled and blanched seed",
+    "filename": "File:Almonds - in shell, shell cracked open, shelled, blanched.jpg",
+    "height": 4000,
+    "license": "CC BY-SA 4.0",
+    "license_url": "https://creativecommons.org/licenses/by-sa/4.0",
+    "source": "https://commons.wikimedia.org/wiki/File:Almonds_-_in_shell,_shell_cracked_open,_shelled,_blanched.jpg",
+    "status": "photograph",
+    "width": 6000
+  },
+  "/ingredients/basmati-rice.webp": {
+    "author": "nagualdesign",
+    "description": "Comparison of two varieties of rice; Khyma, or kaima, (left) and basmati (right).",
+    "filename": "File:Khyma and Basmati rice.jpg",
+    "height": 420,
+    "license": "CC BY-SA 3.0",
+    "license_url": "https://creativecommons.org/licenses/by-sa/3.0",
+    "source": "https://commons.wikimedia.org/wiki/File:Khyma_and_Basmati_rice.jpg",
+    "status": "photograph",
+    "width": 640
+  },
   "/ingredients/beef.webp": {
     "author": "No machine-readable author provided.  Rainer Zenz  assumed (based on copyright claims).",
     "description": "Raw  Ground/Minced beef",
@@ -416,6 +812,17 @@
     "source": "https://commons.wikimedia.org/wiki/File:Hackfleisch-1.jpg",
     "status": "photograph",
     "width": 2905
+  },
+  "/ingredients/beet.webp": {
+    "author": "BriannaWalther",
+    "description": "Detroit Dark Red Beets",
+    "filename": "File:Detroitdarkredbeets.png",
+    "height": 3456,
+    "license": "CC BY-SA 3.0",
+    "license_url": "https://creativecommons.org/licenses/by-sa/3.0",
+    "source": "https://commons.wikimedia.org/wiki/File:Detroitdarkredbeets.png",
+    "status": "photograph",
+    "width": 2298
   },
   "/ingredients/besan.webp": {
     "author": "AlexanderVanLoon",
@@ -428,6 +835,50 @@
     "status": "photograph",
     "width": 4928
   },
+  "/ingredients/black-pepper.webp": {
+    "author": "Gnangcomapp",
+    "description": "black peppercorns for sale",
+    "filename": "File:Black peppercorns gn.jpg",
+    "height": 4000,
+    "license": "CC BY-SA 4.0",
+    "license_url": "https://creativecommons.org/licenses/by-sa/4.0",
+    "source": "https://commons.wikimedia.org/wiki/File:Black_peppercorns_gn.jpg",
+    "status": "photograph",
+    "width": 3000
+  },
+  "/ingredients/black-tea.webp": {
+    "author": "AntanO",
+    "description": "Cup of (black) tea",
+    "filename": "File:Cup of black tea.JPG",
+    "height": 2848,
+    "license": "CC BY-SA 4.0",
+    "license_url": "https://creativecommons.org/licenses/by-sa/4.0",
+    "source": "https://commons.wikimedia.org/wiki/File:Cup_of_black_tea.JPG",
+    "status": "photograph",
+    "width": 3058
+  },
+  "/ingredients/boiled-egg.webp": {
+    "author": "HungryHuy",
+    "description": "You are free to:\n Share — copy and redistribute the material on your website on the internet in any format.\n  Adapt — remix, transform, and build upon the material for any purpose on the internet, even commercially.\n \nHowever, you must give appropriate credit and provide a link next to the image you use to www.hungryhuy.com and the original post, here: www.hungryhuy.com/how-to-make-thit-heo-kho-voi-trung-viet...",
+    "filename": "File:Hard boiled eggs for thit heo kho, peeled.jpg",
+    "height": 1812,
+    "license": "CC BY 2.0",
+    "license_url": "https://creativecommons.org/licenses/by/2.0",
+    "source": "https://commons.wikimedia.org/wiki/File:Hard_boiled_eggs_for_thit_heo_kho,_peeled.jpg",
+    "status": "photograph",
+    "width": 1200
+  },
+  "/ingredients/bottle-gourd.webp": {
+    "author": "撮影者はカールおじさんです。",
+    "description": "ヒョウタンの実\n撮影場所：広見町 撮影日：２００２年９月１日",
+    "filename": "File:Courge encore verte.jpg",
+    "height": 600,
+    "license": "CC BY-SA 3.0",
+    "license_url": "http://creativecommons.org/licenses/by-sa/3.0/",
+    "source": "https://commons.wikimedia.org/wiki/File:Courge_encore_verte.jpg",
+    "status": "photograph",
+    "width": 800
+  },
   "/ingredients/bread.webp": {
     "author": "Veganbaking.net",
     "description": "Vegan no-knead whole wheat bread loaf.",
@@ -438,6 +889,17 @@
     "source": "https://commons.wikimedia.org/wiki/File:Vegan_no-knead_whole_wheat_bread_loaf,_September_2010.jpg",
     "status": "photograph",
     "width": 4272
+  },
+  "/ingredients/brinjal.webp": {
+    "author": "Joydeep",
+    "description": "Solanum melongena  fruit in plant.",
+    "filename": "File:Solanum melongena 24 08 2012 (1).JPG",
+    "height": 2617,
+    "license": "CC BY-SA 3.0",
+    "license_url": "https://creativecommons.org/licenses/by-sa/3.0",
+    "source": "https://commons.wikimedia.org/wiki/File:Solanum_melongena_24_08_2012_(1).JPG",
+    "status": "photograph",
+    "width": 2397
   },
   "/ingredients/cardamom.webp": {
     "author": "Silar",
@@ -450,6 +912,116 @@
     "status": "photograph",
     "width": 4322
   },
+  "/ingredients/cheddar.webp": {
+    "author": "J.P.Lon",
+    "description": "A wedge of  Unpasteurised  West Country  Cheddar cheese , made in  Somerset  (with  PDO )",
+    "filename": "File:Somerset-Cheddar.jpg",
+    "height": 628,
+    "license": "CC BY-SA 3.0",
+    "license_url": "http://creativecommons.org/licenses/by-sa/3.0/",
+    "source": "https://commons.wikimedia.org/wiki/File:Somerset-Cheddar.jpg",
+    "status": "photograph",
+    "width": 879
+  },
+  "/ingredients/chilli.webp": {
+    "author": "Ravi Dwivedi",
+    "description": "Green chilly is used to make food spicy in India. Shot in Meerut, Uttar Pradesh, India.",
+    "filename": "File:Green-chillies.jpg",
+    "height": 2340,
+    "license": "CC BY-SA 4.0",
+    "license_url": "https://creativecommons.org/licenses/by-sa/4.0",
+    "source": "https://commons.wikimedia.org/wiki/File:Green-chillies.jpg",
+    "status": "photograph",
+    "width": 2368
+  },
+  "/ingredients/coconut-milk.webp": {
+    "author": "S Sepp",
+    "description": "Coconut milk in a bowl. It was bought canned.",
+    "filename": "File:Cononut milk.JPG",
+    "height": 1954,
+    "license": "CC BY-SA 3.0",
+    "license_url": "https://creativecommons.org/licenses/by-sa/3.0",
+    "source": "https://commons.wikimedia.org/wiki/File:Cononut_milk.JPG",
+    "status": "photograph",
+    "width": 2397
+  },
+  "/ingredients/coffee.webp": {
+    "author": "Bex Walton",
+    "description": "Espresso latte and dark filtered coffee at Wood St Coffee, Walthamstow.",
+    "filename": "File:Latte and dark coffee.jpg",
+    "height": 2000,
+    "license": "CC BY 2.0",
+    "license_url": "https://creativecommons.org/licenses/by/2.0",
+    "source": "https://commons.wikimedia.org/wiki/File:Latte_and_dark_coffee.jpg",
+    "status": "photograph",
+    "width": 3200
+  },
+  "/ingredients/cooked-rice.webp": {
+    "author": "epSos.de",
+    "description": "This free picture of the ceramic bowl full of white rice was created by my hungry friend epSos.de. This beautiful picture can be used for free, if you link epSos.de as the original author of the image.\n White rice is the staple diet of the Asians. They are grown in Thailand, Vietnam, Japan and Korea etc. These white rice may come in different types but it is a versatile food! They can be made into porridge or fried r",
+    "filename": "File:Ceramic bowl full of white rice.jpg",
+    "height": 2576,
+    "license": "CC BY 2.0",
+    "license_url": "https://creativecommons.org/licenses/by/2.0",
+    "source": "https://commons.wikimedia.org/wiki/File:Ceramic_bowl_full_of_white_rice.jpg",
+    "status": "photograph",
+    "width": 4592
+  },
+  "/ingredients/corn.webp": {
+    "author": "The original Uploader was  wstoakLL  at English Wikipedia",
+    "description": "Corn",
+    "filename": "File:VegCorn.jpg",
+    "height": 418,
+    "license": "Public domain",
+    "license_url": "https://commons.wikimedia.org/wiki/Commons:Licensing",
+    "source": "https://commons.wikimedia.org/wiki/File:VegCorn.jpg",
+    "status": "photograph",
+    "width": 635
+  },
+  "/ingredients/cream-cheese.webp": {
+    "author": "Renee Comet (photographer)",
+    "description": "Title:  \tFood: Cream Cheese: Interactive CD\n Description: \t(1) color slide shows a small, open, tub of soft Philadelphia brand cream cheese, with a knife in the cream cheese.\nSubjects (names): \t\nTopics/Categories: \tFood\nType: \tColor Slide\nSource: \tNational Cancer Institute\nAuthor: \tRenee Comet (photographer)\nAV Number: \tAV-9400-4234\nDate Created: \t1994\nDate Added: \t1/1/2001\n \nReuse Restrictions: \tNone - This image is",
+    "filename": "File:Philly cream cheese.jpg",
+    "height": 1800,
+    "license": "Public domain",
+    "license_url": "https://commons.wikimedia.org/wiki/Commons:Licensing",
+    "source": "https://commons.wikimedia.org/wiki/File:Philly_cream_cheese.jpg",
+    "status": "photograph",
+    "width": 2700
+  },
+  "/ingredients/curry-leaves.webp": {
+    "author": "Rantingsteve  at  English Wikipedia",
+    "description": "Photo taken from my garden.",
+    "filename": "File:Curry Trees.jpg",
+    "height": 1704,
+    "license": "Public domain",
+    "license_url": "https://commons.wikimedia.org/wiki/Commons:Licensing",
+    "source": "https://commons.wikimedia.org/wiki/File:Curry_Trees.jpg",
+    "status": "photograph",
+    "width": 2272
+  },
+  "/ingredients/dates.webp": {
+    "author": "Nepenthes",
+    "description": "Dates on a phoenix dactylifera.",
+    "filename": "File:Dates005.jpg",
+    "height": 2390,
+    "license": "CC BY-SA 3.0",
+    "license_url": "https://creativecommons.org/licenses/by-sa/3.0",
+    "source": "https://commons.wikimedia.org/wiki/File:Dates005.jpg",
+    "status": "photograph",
+    "width": 3572
+  },
+  "/ingredients/dry-moong.webp": {
+    "author": "Ivar Leidus",
+    "description": "Mung beans ( Vigna radiata ), (size up to 4 mm)",
+    "filename": "File:Mung beans (Vigna radiata).jpg",
+    "height": 4000,
+    "license": "CC BY-SA 4.0",
+    "license_url": "https://creativecommons.org/licenses/by-sa/4.0",
+    "source": "https://commons.wikimedia.org/wiki/File:Mung_beans_(Vigna_radiata).jpg",
+    "status": "photograph",
+    "width": 6000
+  },
   "/ingredients/fdc-167759.webp": {
     "author": "Sugeesh  at  Malayalam Wikipedia",
     "description": "സപ്പോട്ട",
@@ -460,6 +1032,39 @@
     "source": "https://commons.wikimedia.org/wiki/File:%E0%B4%B8%E0%B4%AA%E0%B5%8D%E0%B4%AA%E0%B5%8B%E0%B4%9F%E0%B5%8D%E0%B4%9F.jpg",
     "status": "photograph",
     "width": 1764
+  },
+  "/ingredients/fdc-167763.webp": {
+    "author": "einalem",
+    "description": "Tamarind pulp",
+    "filename": "File:Tamarind pulp.jpg",
+    "height": 1536,
+    "license": "CC BY-SA 2.0",
+    "license_url": "https://creativecommons.org/licenses/by-sa/2.0",
+    "source": "https://commons.wikimedia.org/wiki/File:Tamarind_pulp.jpg",
+    "status": "photograph",
+    "width": 2048
+  },
+  "/ingredients/fdc-168393.webp": {
+    "author": "Jason Zhang",
+    "description": "A Momordica charantia fruit (colloquially known as bitter melons, bitter gourds, or balsam pears) against a green background. It was cultivated in a backyard garden in Toronto, Canada in July and August of 2018.",
+    "filename": "File:Momordica charantia fruit, cultivated (3).jpg",
+    "height": 3456,
+    "license": "CC BY-SA 3.0",
+    "license_url": "https://creativecommons.org/licenses/by-sa/3.0",
+    "source": "https://commons.wikimedia.org/wiki/File:Momordica_charantia_fruit,_cultivated_(3).jpg",
+    "status": "photograph",
+    "width": 5184
+  },
+  "/ingredients/fdc-168448.webp": {
+    "author": "Infrogmation of New Orleans",
+    "description": "Pumpkins at the French Market,  New Orleans",
+    "filename": "File:FrenchMarketPumpkinsB.jpg",
+    "height": 2112,
+    "license": "CC BY-SA 3.0",
+    "license_url": "https://creativecommons.org/licenses/by-sa/3.0",
+    "source": "https://commons.wikimedia.org/wiki/File:FrenchMarketPumpkinsB.jpg",
+    "status": "photograph",
+    "width": 2816
   },
   "/ingredients/fdc-169228.webp": {
     "author": "Joydeep",
@@ -494,6 +1099,17 @@
     "status": "photograph",
     "width": 5184
   },
+  "/ingredients/fdc-170427.webp": {
+    "author": "Kham Tran  -  www.khamtran.com",
+    "description": "Green, yellow and red bell peppers from the capsicum annuum plant.",
+    "filename": "File:Green-Yellow-Red-Pepper-2009.jpg",
+    "height": 1200,
+    "license": "CC BY-SA 3.0",
+    "license_url": "https://creativecommons.org/licenses/by-sa/3.0",
+    "source": "https://commons.wikimedia.org/wiki/File:Green-Yellow-Red-Pepper-2009.jpg",
+    "status": "photograph",
+    "width": 1800
+  },
   "/ingredients/fdc-171320.webp": {
     "author": "Simon A. Eugster",
     "description": "Cinnamon: sticks (ceylon cinnamon from Sri Lanka), powder, and flowers. Created from 31 images stacked with CombineZP.",
@@ -504,6 +1120,28 @@
     "source": "https://commons.wikimedia.org/wiki/File:Cinnamomum_verum_spices.jpg",
     "status": "photograph",
     "width": 4816
+  },
+  "/ingredients/fdc-171321.webp": {
+    "author": "Kitchenshaman",
+    "description": "The spice clove ground and whole",
+    "filename": "File:Groundcloves.jpg",
+    "height": 1080,
+    "license": "CC BY-SA 4.0",
+    "license_url": "https://creativecommons.org/licenses/by-sa/4.0",
+    "source": "https://commons.wikimedia.org/wiki/File:Groundcloves.jpg",
+    "status": "photograph",
+    "width": 1920
+  },
+  "/ingredients/fdc-171323.webp": {
+    "author": "Holly Cheng",
+    "description": "Fennel  seed",
+    "filename": "File:Fennel seed.jpg",
+    "height": 1920,
+    "license": "CC BY-SA 3.0",
+    "license_url": "http://creativecommons.org/licenses/by-sa/3.0/",
+    "source": "https://commons.wikimedia.org/wiki/File:Fennel_seed.jpg",
+    "status": "photograph",
+    "width": 2560
   },
   "/ingredients/fdc-171330.webp": {
     "author": "Odedr",
@@ -516,6 +1154,72 @@
     "status": "photograph",
     "width": 1280
   },
+  "/ingredients/fdc-172425.webp": {
+    "author": "Lalitstar  at  English Wikipedia",
+    "description": "Photo of Matki (Moth Beans)",
+    "filename": "File:Matki.JPG",
+    "height": 312,
+    "license": "CC BY-SA 3.0",
+    "license_url": "https://creativecommons.org/licenses/by-sa/3.0",
+    "source": "https://commons.wikimedia.org/wiki/File:Matki.JPG",
+    "status": "photograph",
+    "width": 400
+  },
+  "/ingredients/fdc-174259.webp": {
+    "author": "Sanjay Acharya",
+    "description": "Black Gram (Vigna mungo) Seeds.",
+    "filename": "File:Black gram.jpg",
+    "height": 2182,
+    "license": "CC BY-SA 3.0",
+    "license_url": "http://creativecommons.org/licenses/by-sa/3.0/",
+    "source": "https://commons.wikimedia.org/wiki/File:Black_gram.jpg",
+    "status": "photograph",
+    "width": 3070
+  },
+  "/ingredients/fdc-175119.webp": {
+    "author": "Mikael Nyman",
+    "description": "Atlantic Mackerel ( Scomber scombrus ) in Norway",
+    "filename": "File:Scomber scombrus 217326414.jpg",
+    "height": 1366,
+    "license": "CC BY 4.0",
+    "license_url": "https://creativecommons.org/licenses/by/4.0",
+    "source": "https://commons.wikimedia.org/wiki/File:Scomber_scombrus_217326414.jpg",
+    "status": "photograph",
+    "width": 2048
+  },
+  "/ingredients/ghee.webp": {
+    "author": "Gpkp",
+    "description": "Ghee  bottles   World of Hospitality 2025, Bangalore",
+    "filename": "File:Food Fair (2025) 11.jpg",
+    "height": 2448,
+    "license": "CC BY-SA 4.0",
+    "license_url": "https://creativecommons.org/licenses/by-sa/4.0",
+    "source": "https://commons.wikimedia.org/wiki/File:Food_Fair_(2025)_11.jpg",
+    "status": "photograph",
+    "width": 3264
+  },
+  "/ingredients/guava.webp": {
+    "author": "Ivar Leidus",
+    "description": "Guava ( Psidium guajava ) with slice. Grown in Brazil",
+    "filename": "File:Guava pink fruit.jpg",
+    "height": 5504,
+    "license": "CC BY-SA 4.0",
+    "license_url": "https://creativecommons.org/licenses/by-sa/4.0",
+    "source": "https://commons.wikimedia.org/wiki/File:Guava_pink_fruit.jpg",
+    "status": "photograph",
+    "width": 8256
+  },
+  "/ingredients/idli-batter.webp": {
+    "author": "SijiR",
+    "description": "Idli Batter used to make idli",
+    "filename": "File:Idli Batter.JPG",
+    "height": 1944,
+    "license": "CC BY-SA 3.0",
+    "license_url": "https://creativecommons.org/licenses/by-sa/3.0",
+    "source": "https://commons.wikimedia.org/wiki/File:Idli_Batter.JPG",
+    "status": "photograph",
+    "width": 2592
+  },
   "/ingredients/jaggery.webp": {
     "author": "Sanjay ach",
     "description": "Jaggery used in Indian/Pakistani cuisine. It is also known as  guṛ  in  Hindi  and  Urdu .",
@@ -527,6 +1231,39 @@
     "status": "photograph",
     "width": 1668
   },
+  "/ingredients/lamb.webp": {
+    "author": "I would appreciate  being notified  if you use my work outside Wikimedia.\n Do not copy this image illegally by ignoring the terms of the license below, as it is not in the public domain. If you would like special permission to use, license, or purchase the image please  contact me  to negotiate terms.\n \nMore of my work can be found in my  personal gallery .",
+    "description": "Lamb meat",
+    "filename": "File:Lamb meat (1).jpg",
+    "height": 1559,
+    "license": "CC BY-SA 3.0",
+    "license_url": "https://creativecommons.org/licenses/by-sa/3.0",
+    "source": "https://commons.wikimedia.org/wiki/File:Lamb_meat_(1).jpg",
+    "status": "photograph",
+    "width": 1675
+  },
+  "/ingredients/maida.webp": {
+    "author": "Thamizhpparithi Maari",
+    "description": "மைதா மாவு.",
+    "filename": "File:Maida flour.jpg",
+    "height": 2368,
+    "license": "CC BY-SA 4.0",
+    "license_url": "https://creativecommons.org/licenses/by-sa/4.0",
+    "source": "https://commons.wikimedia.org/wiki/File:Maida_flour.jpg",
+    "status": "photograph",
+    "width": 4208
+  },
+  "/ingredients/mango.webp": {
+    "author": "Ivar Leidus",
+    "description": "Mango fruits – single and halved. Grown in Brazil",
+    "filename": "File:Mangos - single and halved.jpg",
+    "height": 5504,
+    "license": "CC BY-SA 4.0",
+    "license_url": "https://creativecommons.org/licenses/by-sa/4.0",
+    "source": "https://commons.wikimedia.org/wiki/File:Mangos_-_single_and_halved.jpg",
+    "status": "photograph",
+    "width": 8256
+  },
   "/ingredients/milk.webp": {
     "author": "NIAID",
     "description": "A glass of milk. Credit: NIAID",
@@ -537,6 +1274,50 @@
     "source": "https://commons.wikimedia.org/wiki/File:Glass_of_Milk_(33657535532).jpg",
     "status": "photograph",
     "width": 1566
+  },
+  "/ingredients/mint.webp": {
+    "author": "Simon Eugster -- Simon  13:07, 2 July 2006 (UTC)",
+    "description": "(en)   w:Spearmint  (  Mentha spicata  )\n   (de)   w:de:Grüne Minze  (  Mentha spicata  )\n   Aufnahmeort:  Schweiz\n   Bearbeitung:   de:GIMP \n \n  Kontrast angepasst (Kurven) \n Helligkeitswert angepasst",
+    "filename": "File:Minze.jpg",
+    "height": 1536,
+    "license": "CC BY-SA 3.0",
+    "license_url": "http://creativecommons.org/licenses/by-sa/3.0/",
+    "source": "https://commons.wikimedia.org/wiki/File:Minze.jpg",
+    "status": "photograph",
+    "width": 2048
+  },
+  "/ingredients/mozzarella.webp": {
+    "author": "Popo le Chien",
+    "description": "buffalo mozzarella",
+    "filename": "File:Mozzarella di bufala3.jpg",
+    "height": 3120,
+    "license": "CC BY-SA 3.0",
+    "license_url": "https://creativecommons.org/licenses/by-sa/3.0",
+    "source": "https://commons.wikimedia.org/wiki/File:Mozzarella_di_bufala3.jpg",
+    "status": "photograph",
+    "width": 4160
+  },
+  "/ingredients/mung.webp": {
+    "author": "Ivar Leidus",
+    "description": "Mung beans ( Vigna radiata ), (size up to 4 mm)",
+    "filename": "File:Mung beans (Vigna radiata).jpg",
+    "height": 4000,
+    "license": "CC BY-SA 4.0",
+    "license_url": "https://creativecommons.org/licenses/by-sa/4.0",
+    "source": "https://commons.wikimedia.org/wiki/File:Mung_beans_(Vigna_radiata).jpg",
+    "status": "photograph",
+    "width": 6000
+  },
+  "/ingredients/mushroom.webp": {
+    "author": "chris_73",
+    "description": "White mushroom",
+    "filename": "File:ChampignonMushroom.jpg",
+    "height": 570,
+    "license": "CC BY-SA 3.0",
+    "license_url": "http://creativecommons.org/licenses/by-sa/3.0/",
+    "source": "https://commons.wikimedia.org/wiki/File:ChampignonMushroom.jpg",
+    "status": "photograph",
+    "width": 800
   },
   "/ingredients/mustard-seed.webp": {
     "author": "Novalis  at  en.wikipedia",
@@ -560,6 +1341,39 @@
     "status": "photograph",
     "width": 3024
   },
+  "/ingredients/oil.webp": {
+    "author": "Itineranttrader",
+    "description": "Oleic Sunflower ( Helianthus annuus ) Seed Oil in clear glass vial",
+    "filename": "File:OleicSunflowerOil.png",
+    "height": 1270,
+    "license": "Public domain",
+    "license_url": "https://commons.wikimedia.org/wiki/Commons:Licensing",
+    "source": "https://commons.wikimedia.org/wiki/File:OleicSunflowerOil.png",
+    "status": "photograph",
+    "width": 841
+  },
+  "/ingredients/orange.webp": {
+    "author": "Ivar Leidus",
+    "description": "Oranges – whole, halved, and peeled segment",
+    "filename": "File:Oranges - whole-halved-segment.jpg",
+    "height": 4000,
+    "license": "CC BY-SA 4.0",
+    "license_url": "https://creativecommons.org/licenses/by-sa/4.0",
+    "source": "https://commons.wikimedia.org/wiki/File:Oranges_-_whole-halved-segment.jpg",
+    "status": "photograph",
+    "width": 6000
+  },
+  "/ingredients/peanuts.webp": {
+    "author": "Vis M",
+    "description": "Roasted peanuts",
+    "filename": "File:Roasted peanuts 2.jpg",
+    "height": 6948,
+    "license": "CC BY-SA 4.0",
+    "license_url": "https://creativecommons.org/licenses/by-sa/4.0",
+    "source": "https://commons.wikimedia.org/wiki/File:Roasted_peanuts_2.jpg",
+    "status": "photograph",
+    "width": 6944
+  },
   "/ingredients/poha.webp": {
     "author": "Sanjay Acharya, aka  Sanjay ach  at  en.wikipedia",
     "description": "Picture showing pressed rice flakes.",
@@ -571,6 +1385,17 @@
     "status": "photograph",
     "width": 1024
   },
+  "/ingredients/poppy-seeds.webp": {
+    "author": "Odedr",
+    "description": "Opium poppy (Papaver somniferum) seeds. Poppy seeds, used to make poppyseed oil. Bulk poppy seeds, black.",
+    "filename": "File:Poppy seeds.jpg",
+    "height": 959,
+    "license": "Public domain",
+    "license_url": "https://commons.wikimedia.org/wiki/Commons:Licensing",
+    "source": "https://commons.wikimedia.org/wiki/File:Poppy_seeds.jpg",
+    "status": "photograph",
+    "width": 1280
+  },
   "/ingredients/pork.webp": {
     "author": "Julo",
     "description": "polędwiczki wieprzowe",
@@ -581,6 +1406,17 @@
     "source": "https://commons.wikimedia.org/wiki/File:Poledwiczka_wieprzowa.JPG",
     "status": "photograph",
     "width": 2048
+  },
+  "/ingredients/potato.webp": {
+    "author": "Scott Bauer, USDA ARS",
+    "description": "Different potato varieties. – The potato is the vegetable of choice in the United States. On average, Americans devour about 65 kg of them per year. New potato releases by ARS scientists give us even more choices of potatoes to eat.",
+    "filename": "File:Patates.jpg",
+    "height": 1861,
+    "license": "Public domain",
+    "license_url": "https://commons.wikimedia.org/wiki/Commons:Licensing",
+    "source": "https://commons.wikimedia.org/wiki/File:Patates.jpg",
+    "status": "photograph",
+    "width": 2864
   },
   "/ingredients/rice-flour.webp": {
     "author": "FotoosVanRobin",
@@ -604,6 +1440,28 @@
     "status": "photograph",
     "width": 1024
   },
+  "/ingredients/sev.webp": {
+    "author": "User:Randhirreddy",
+    "description": "Sev",
+    "filename": "File:Sev 2013-12-01 16-57.jpg",
+    "height": 2048,
+    "license": "CC BY-SA 3.0",
+    "license_url": "https://creativecommons.org/licenses/by-sa/3.0",
+    "source": "https://commons.wikimedia.org/wiki/File:Sev_2013-12-01_16-57.jpg",
+    "status": "photograph",
+    "width": 1536
+  },
+  "/ingredients/sorghum.webp": {
+    "author": "No machine-readable author provided.  Pethan  assumed (based on copyright claims).",
+    "description": "Sorghum bicolor    2005, sep 4 by  pethan \n \nBotanical Gardens Utrecht University",
+    "filename": "File:Sorghum bicolor03.jpg",
+    "height": 1677,
+    "license": "CC BY-SA 3.0",
+    "license_url": "http://creativecommons.org/licenses/by-sa/3.0/",
+    "source": "https://commons.wikimedia.org/wiki/File:Sorghum_bicolor03.jpg",
+    "status": "photograph",
+    "width": 1258
+  },
   "/ingredients/soy-milk.webp": {
     "author": "Kjokkenutstyr",
     "description": "Soy milk glass and bottle",
@@ -625,5 +1483,93 @@
     "source": "https://commons.wikimedia.org/wiki/File:Textured_vegetable_protein.jpg",
     "status": "photograph",
     "width": 538
+  },
+  "/ingredients/split-chana.webp": {
+    "author": "Kay 2015",
+    "description": "Very popular and usually goes with luchi (deep fried flat bread of maida)",
+    "filename": "File:Chana Dal (split Bengal gram).JPG",
+    "height": 2894,
+    "license": "CC BY-SA 4.0",
+    "license_url": "https://creativecommons.org/licenses/by-sa/4.0",
+    "source": "https://commons.wikimedia.org/wiki/File:Chana_Dal_(split_Bengal_gram).JPG",
+    "status": "photograph",
+    "width": 3420
+  },
+  "/ingredients/split-moong.webp": {
+    "author": "Sudeshna Banerjee",
+    "description": "Yellow split lentil is Mung bean split and husked.",
+    "filename": "File:Moong Dal.jpg",
+    "height": 3141,
+    "license": "CC BY-SA 3.0",
+    "license_url": "https://creativecommons.org/licenses/by-sa/3.0",
+    "source": "https://commons.wikimedia.org/wiki/File:Moong_Dal.jpg",
+    "status": "photograph",
+    "width": 2098
+  },
+  "/ingredients/split-toor.webp": {
+    "author": "Miansari66",
+    "description": "Tur Dal or Toor dal, Arhar Ki dal",
+    "filename": "File:Tur Dal.JPG",
+    "height": 2112,
+    "license": "Public domain",
+    "license_url": "https://commons.wikimedia.org/wiki/Commons:Licensing",
+    "source": "https://commons.wikimedia.org/wiki/File:Tur_Dal.JPG",
+    "status": "photograph",
+    "width": 2816
+  },
+  "/ingredients/strawberry.webp": {
+    "author": "Ivar Leidus",
+    "description": "Garden  Strawberry . Grown in Spain",
+    "filename": "File:Garden strawberry (Fragaria × ananassa) single2.jpg",
+    "height": 5504,
+    "license": "CC BY-SA 4.0",
+    "license_url": "https://creativecommons.org/licenses/by-sa/4.0",
+    "source": "https://commons.wikimedia.org/wiki/File:Garden_strawberry_(Fragaria_%C3%97_ananassa)_single2.jpg",
+    "status": "photograph",
+    "width": 8256
+  },
+  "/ingredients/sugar.webp": {
+    "author": "Douglas P Perkins",
+    "description": "A bowl of white granulated sugar.  The background has been erased.",
+    "filename": "File:Bowl of white sugar without background.jpg",
+    "height": 2035,
+    "license": "CC BY 3.0",
+    "license_url": "https://creativecommons.org/licenses/by/3.0",
+    "source": "https://commons.wikimedia.org/wiki/File:Bowl_of_white_sugar_without_background.jpg",
+    "status": "photograph",
+    "width": 2015
+  },
+  "/ingredients/tamarind.webp": {
+    "author": "B.navez",
+    "description": "Tamarind tree (  Tamarindus indica  ) with pods",
+    "filename": "File:Tamarindus indica pods.JPG",
+    "height": 1024,
+    "license": "CC BY 2.5",
+    "license_url": "https://creativecommons.org/licenses/by/2.5",
+    "source": "https://commons.wikimedia.org/wiki/File:Tamarindus_indica_pods.JPG",
+    "status": "photograph",
+    "width": 768
+  },
+  "/ingredients/wrap.webp": {
+    "author": "KittyKaht  from Hong Kong, Hong Kong",
+    "description": "Chapati roti bread India",
+    "filename": "File:2 Chapati warm and ready to be eaten.jpg",
+    "height": 2332,
+    "license": "CC BY-SA 2.0",
+    "license_url": "https://creativecommons.org/licenses/by-sa/2.0",
+    "source": "https://commons.wikimedia.org/wiki/File:2_Chapati_warm_and_ready_to_be_eaten.jpg",
+    "status": "photograph",
+    "width": 3484
+  },
+  "/ingredients/yellow-bell-pepper.webp": {
+    "author": "Kham Tran  -  www.khamtran.com",
+    "description": "Green, yellow and red bell peppers from the capsicum annuum plant.",
+    "filename": "File:Green-Yellow-Red-Pepper-2009.jpg",
+    "height": 1200,
+    "license": "CC BY-SA 3.0",
+    "license_url": "https://creativecommons.org/licenses/by-sa/3.0",
+    "source": "https://commons.wikimedia.org/wiki/File:Green-Yellow-Red-Pepper-2009.jpg",
+    "status": "photograph",
+    "width": 1800
   }
 }

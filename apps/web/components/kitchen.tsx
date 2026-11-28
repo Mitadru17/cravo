@@ -6,8 +6,11 @@ import { useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { Alert, AsyncForm, Blank } from "./common";
 import { StepLine } from "./comparison";
-import { FoodImage, FoodSkeleton } from "./discover";
+import { FoodSkeleton } from "./discover";
+import { FoodImage } from "./food-image";
+import { VisualSearch } from "./visual-search";
 import { CalendarRow, PlanDraft, type CalendarMeal } from "./plan-draft";
+import { dadiCue } from "./dadi-settings";
 import { api, dateLabel, indiaToday, type Meal } from "./data";
 import { navPaths, type Context, type IngredientChoice, type Notice, type Pantry, type Reminder } from "./phase3-data";
 
@@ -38,7 +41,7 @@ export function ContextSettings({ notices = false, onSaved }: { notices?: boolea
           quiet_start:String(form.get("start")),quiet_end:String(form.get("end")),notifications:form.has("notifications")} :
           {...context,area:String(form.get("area")).trim(),pincode:String(form.get("pincode")).trim(),
             preference:form.get("preference") as Context["preference"]};
-        setContext(await api<Context>("food/context","PUT",updated));setMessage("Preferences saved.");onSaved?.();
+        setContext(await api<Context>("food/context","PUT",updated));setMessage("Preferences saved.");window.dispatchEvent(new Event("cravo-location"));onSaved?.();
       }}>{busy => <>
         {notices ? <>
           <label>Time zone<input name="timezone" defaultValue={context.timezone} maxLength={60} required
@@ -108,7 +111,8 @@ export function PantryPage() {
     </section>
     <KitchenNav />
     <section className="surface pantry-list"><div className="section-heading"><h2>Your pantry</h2>
-      <label><span className="sr-only">Search pantry</span><input type="search" placeholder="Search pantry" value={search} onChange={event => setSearch(event.target.value)} /></label></div>
+      <VisualSearch scope="ingredients" label="Search pantry" value={search}
+        choices={all.map(row => ({...row,id:row.key}))} onSearch={setSearch} /></div>
       {groups.length > 1 && <div className="pantry-filters" aria-label="Pantry categories">
         <button className="chip" type="button" aria-pressed={!filter} onClick={() => setFilter("")}>All</button>
         {groups.map(group => <button type="button" className="chip" key={group} aria-pressed={filter === group}
@@ -186,6 +190,7 @@ export function PlanPage() {
     <PlanDraft key={start} start={start} onSaved={end => {
       setDays(Math.max(7, Math.round((Date.parse(end) - Date.parse(start)) / 86_400_000) + 1));
       changed("Meal plan saved.");
+      dadiCue("Your meal plan is ready. Its shopping list shows what’s missing from the pantry.", "approve");
     }} />
     <section className="surface">
       <div className="section-heading"><h2>Add to your week</h2><label><span className="sr-only">Week begins on</span><input type="date"
@@ -193,6 +198,7 @@ export function PlanPage() {
       <PlanEditor key={start + ":" + (query.get("recipe") ?? "")} start={start} recipes={meals}
         initial={query.get("recipe") ?? ""} slot={query.get("slot") ?? "dinner"} onSaved={() => {
           setMessage("Meal saved to your plan."); setRevision(value => value + 1);
+          dadiCue("That meal is on your plan.", "approve");
         }} />
       {message && <p role="status">{message}</p>}
     </section>
@@ -210,7 +216,8 @@ export function PlanPage() {
       <section className="surface"><h2><ShoppingBasket size={19} />Shopping list</h2>
         <p className="muted">Quantities aggregate across the week and account for the date each pantry item expires.</p>
         {!plan.shopping.some(row=>row.missing) ? <Blank title="Nothing on your list yet" /> :
-          <ul className="work-rows">{plan.shopping.filter(row=>row.missing).map(row=><li key={row.id}><Link href={"/recipes?ingredient=" + row.id}><strong>{row.name}</strong></Link><span>{row.missing} g</span></li>)}</ul>}
+          <ul className="work-rows">{plan.shopping.filter(row=>row.missing).map(row=><li key={row.id}><Link href={"/recipes?ingredient=" + row.id}><strong>{row.name}</strong></Link><span>{row.missing} g</span>
+            <Link className="text-button" href={{pathname:"/compare",query:{q:row.name.split(" (")[0],required_g:Math.ceil(row.missing)}}}>Compare packs <ArrowRight size={15} /></Link></li>)}</ul>}
       </section></div>}
   </div>;
 }
@@ -219,18 +226,14 @@ function PlanEditor({ start, recipes, initial, slot, onSaved }: {
   start: string; recipes: RecipeOption[]; initial: string; slot: string; onSaved: () => void;
 }) {
   const [recipe, setRecipe] = useState(initial);
-  const [term, setTerm] = useState("");
   const [draft, setDraft] = useState({ day: start, slot, servings: "1" });
   const [step, setStep] = useState(0);
   const dayInput = useRef<HTMLInputElement>(null);
   useEffect(() => { if (step === 1) dayInput.current?.focus(); }, [step]);
   return <><StepLine titles={["Choose a dish", "Schedule it"]} step={step} />
     {step === 0 ? <AsyncForm key="dish" action={async () => setStep(1)}>{() => <>
-      <label>Find a recipe<input type="search" value={term} onChange={event => setTerm(event.target.value)} placeholder="Search dishes or ingredients" /></label>
-      <div className="food-picker-list" aria-label="Plan recipe options">{recipes.filter(meal =>
-        meal.search.toLowerCase().includes(term.trim().toLowerCase())
-      ).slice(0, 15).map(meal => <button key={meal.id} className="picker-row" type="button" aria-pressed={recipe === meal.id}
-        onClick={() => setRecipe(meal.id)} aria-label={"Choose " + meal.name}><FoodImage food={meal} /><span>{meal.name}</span><Check size={15} /></button>)}</div>
+      <VisualSearch scope="recipes" label="Find a recipe" value={recipes.find(meal => meal.id === recipe)?.name}
+        choices={recipes} onPick={meal => setRecipe(meal.id)} />
       {recipe && <p role="status">Selected · {recipes.find(meal => meal.id === recipe)?.name}</p>}
       <button className="button primary" disabled={!recipe}>Continue to schedule <ArrowRight size={17} /></button>
     </>}</AsyncForm> : <AsyncForm key="schedule" action={async () => {

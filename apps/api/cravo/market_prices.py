@@ -3,6 +3,7 @@
 import csv
 from datetime import date, datetime, timedelta
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
+from pathlib import Path
 
 from sqlalchemy import select
 
@@ -12,7 +13,7 @@ from .grocery_provider import grams
 from .models import RetailObservation
 
 BASE = "https://prices.openfoodfacts.org"
-AGMARKNET = "https://data.gov.in/resource/variety-wise-daily-market-prices-data-commodity"
+AGMARKNET = "https://data.gov.in/resource/current-daily-price-various-commodities-various-markets-mandi"
 CITIES = {"Bengaluru": ("Bengaluru", "Bangalore"), "Delhi": ("Delhi", "New Delhi")}
 MANDI = {
     "tomato": "tomato",
@@ -198,6 +199,7 @@ def import_mandi(db, path, city, district):
                         city=city,
                         ingredient=ingredient,
                         market=row["market"][:100],
+                        variety=row.get("variety", "")[:80],
                         price=modal,
                         quantity=100,
                         unit="kg",
@@ -212,5 +214,57 @@ def import_mandi(db, path, city, district):
                 ["provider", "listing", "pincode", "observed_at"],
             )
             counter += 1
-    db.commit()
     return counter
+
+
+CONSUMER_RETAIL = "https://fcainfoweb.nic.in/Reports/DB/DBprices.aspx"
+# shortcut: use the published dated extract until a stable Consumer Affairs data feed is available.
+CONSUMER_SNAPSHOT = Path(__file__).with_name("data") / "consumer-retail-2026-11-25.csv"
+BENCHMARK_INGREDIENTS = {
+    "atta": "atta",
+    "milk": "milk",
+    "onion": "onion",
+    "potato": "raw-potato",
+    "rice": "rice",
+    "tomato": "tomato",
+    "cauliflower": "cauliflower",
+    "cabbage": "cabbage",
+}
+
+
+def grocery_references(db, city, ingredient):
+    key = BENCHMARK_INGREDIENTS.get(ingredient)
+    if not key:
+        return []
+    name = ingredient.title()
+    regional = market_rows(db, city, [{"id": key, "name": name}])
+    result = [
+        {
+            "name": row["name"],
+            "date": row["date"],
+            "unit": "kg",
+            "price": row["paise_per_kg"],
+            "scope": f"{row['market']} · {row['kind']}",
+            "source": "AGMARKNET" if row["provider"] == "agmarknet" else "Open Prices",
+            "url": row["url"],
+        }
+        for row in regional[:2]
+    ]
+    with CONSUMER_SNAPSHOT.open(encoding="utf-8") as source:
+        for row in csv.DictReader(source):
+            if row["ingredient"] != key:
+                continue
+            observed = date.fromisoformat(row["date"])
+            if today() - timedelta(days=14) <= observed <= today():
+                result.append(
+                    {
+                        "name": row["name"],
+                        "date": row["date"],
+                        "unit": row["unit"],
+                        "price": minor(row["price"]),
+                        "scope": "India retail average",
+                        "source": "Department of Consumer Affairs",
+                        "url": CONSUMER_RETAIL,
+                    }
+                )
+    return result

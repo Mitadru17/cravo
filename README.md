@@ -77,3 +77,7 @@ See the [Phase 5 implementation, provider checks and Dadi asset contract](docs/p
 Open **Compare** to see missing-food pack quantities, dated shelf observations and private prepared-food quotes. Set a real pincode for regional listings. Dadi lives beside the conversation controls and keeps her state as you navigate.
 
 See the [Phase 6 implementation and verification](docs/phase6.md).
+
+## Phase 7
+
+[Implementation, live checks and screenshots](docs/phase7.md) cover the location picker, standalone grocery and prepared-food comparison, Local Markets, paginated Discover and Dadi’s voice controls. Open **Compare** from the signed-in navigation and use the location picker to set a delivery pincode.

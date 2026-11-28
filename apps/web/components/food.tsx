@@ -1,13 +1,17 @@
 "use client";
 
+import { dadiCue } from "./dadi-settings";
 import { ArrowRight, Clock3, CookingPot, Flame, Leaf, Sparkles, ThumbsDown, ThumbsUp, Utensils, Wallet, Zap } from "lucide-react";
 import { motion, useReducedMotion } from "motion/react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
 import { Alert, AsyncForm, Blank, MealImage, Modal, PhotoCredit } from "./common";
 import { CookingSteps, RecipeVideos, SaveRecipe } from "./recipe-tools";
 import { RecipeIngredientCard } from "./discover";
 import { EmbeddedComparison } from "./intent";
+import { DishSteps, DishValue, FoodPriceLink, type DishStep } from "./dish-detail";
+import { VisualSearch } from "./visual-search";
 import { api, cash, diets, paise, tools, values, type Meal, type Profile, type Result } from "./data";
 
 export function CheckIn({ profile, onResult, onMeal }: {
@@ -87,6 +91,8 @@ export function RecipeDetail({ meal, identity, onClose, onSaved, onOpen }: {
   meal: Meal; identity: string; onClose: () => void; onSaved: (usedPantry:boolean) => void; onOpen: (id: string) => Promise<void>;
 }) {
   const [logging, setLogging] = useState(false);
+  const [step,setStep] = useState<DishStep>(meal.openCooking || meal.openMedia ? "method" : "overview");
+  const router = useRouter();
   const [servings, setServings] = useState(1);
   const [cooking, setCooking] = useState(Boolean(meal.openCooking && meal.instructions.length));
   const portion = (value:number) => Math.round(value*servings*10)/10;
@@ -103,9 +109,10 @@ export function RecipeDetail({ meal, identity, onClose, onSaved, onOpen }: {
       setFeedbackError(error instanceof Error ? error.message : "Could not save your rating.");
     }
   }
-  return <Modal title={meal.name} onClose={onClose} wide>
-    <div className="recipe-intro">
-      {meal.image && <MealImage meal={meal} />}
+  return <Modal title={meal.name} onClose={onClose} wide variant="dish-dialog">
+    <DishSteps step={step} onStep={setStep} />
+    {step === "overview" && <><div className="recipe-intro">
+      <MealImage meal={meal} />
       <div><p>{meal.description}</p>
         <div className="meal-facts"><span><Clock3 size={16} /> {meal.minutes} min</span>
           <span><Utensils size={16} /> {servings} serving{servings === 1 ? "" : "s"}</span><span><Leaf size={16} /> {diets[meal.diet]}</span></div>
@@ -114,13 +121,18 @@ export function RecipeDetail({ meal, identity, onClose, onSaved, onOpen }: {
       </div>
     </div>
     <PhotoCredit credit={meal.image_credit} />
+    <div className="dish-quick-actions">
+      <FoodPriceLink name={meal.name} onLeave={onClose} />
+      <button type="button" className="button secondary" onClick={() => setStep("ingredients")}>Browse ingredients <ArrowRight size={16} /></button>
+      <button type="button" className="button secondary" onClick={() => setStep("value")}>Cook vs order <ArrowRight size={16} /></button>
+    </div></>}
     <div className="recipe-toolbar">
       <label>Servings<select value={servings} onChange={event=>setServings(Number(event.target.value))}>
         {Array.from({length:10},(_,index)=><option key={index} value={index+1}>{index+1}</option>)}</select></label>
       <SaveRecipe recipe={meal.id} initial={meal.saved} />
       <Link href={"/plan?recipe="+meal.id} className="text-button" onClick={onClose}>Add to plan</Link>
     </div>
-    <div className="recipe-stats">
+    {step === "overview" && <><div className="recipe-stats">
       <div><small>Est. ingredient cost</small><strong>{meal.cost === null ? "Unavailable" : cash(meal.cost*servings)}</strong></div>
       {meal.nutrition_complete !== false && <><div><small>Energy</small><strong>{portion(meal.nutrition.calories)} kcal</strong></div>
       <div><small>Protein</small><strong>{portion(meal.nutrition.protein)} g</strong></div>
@@ -129,13 +141,20 @@ export function RecipeDetail({ meal, identity, onClose, onSaved, onOpen }: {
     {meal.projected_balance != null && servings === 1 && <p className="muted">Estimated balance after this meal: {cash(meal.projected_balance)}.</p>}
     {meal.pricing !== "estimated" && <Alert>{meal.pricing === "stale" ? "This price estimate is out of date." : "Some ingredient prices are missing."}</Alert>}
     <p className="muted">{meal.nutrition_complete === false ? "Some ingredients lack composition data for a full nutrition estimate." : <>Also estimated: {meal.nutrition.carbs} g carbs and {meal.nutrition.fat} g fat per serving. USDA FoodData Central inputs.</>}</p>
-    <h3>Ingredients and estimated cost</h3>
+    </>}
+    {step === "ingredients" && <><h3>Ingredients and estimated cost</h3>
+    <VisualSearch scope="ingredients" label="Find a recipe ingredient" choices={meal.ingredients}
+      onPick={item => {onClose();router.push("/recipes?ingredient=" + encodeURIComponent(item.id));}} />
     <div className="ingredient-tiles">{meal.ingredients.map(part => <RecipeIngredientCard
       key={part.id} part={{ ...part, image: part.image ?? null, measure: null }} servings={servings}
       price={meal.pricing === "estimated" ? part.cost : null} observed={part.observed_on} onLeave={onClose} />)}</div>
     <p className="muted">{meal.allergens.length ? "Listed allergens: " + meal.allergens.join(", ") + ". " : ""}
       Check ingredient labels and preparation surfaces for cross-contact.</p>
-    <EmbeddedComparison meal={meal} servings={servings} />
+    </>}
+    {step === "value" && <><DishValue name={meal.name} onLeave={onClose} servings={servings}
+      cookCost={meal.cost != null && meal.pricing === "estimated" ? meal.cost*servings : null}>
+      <EmbeddedComparison meal={meal} servings={servings} expanded onLeave={onClose} />
+    </DishValue>
     <details className="quote-detail">
       <summary>Compare with a local price</summary>
       <p className="muted">Enter a price you found for one comparable serving, including any fees.</p>
@@ -158,11 +177,12 @@ export function RecipeDetail({ meal, identity, onClose, onSaved, onOpen }: {
             `Difference: ${cash(Math.abs(meal.cost - quote.amount))}.`}`
           : " A current home-cooking estimate is unavailable."}</p>}
     </details>
-    <h3>How to make it</h3>
+    </>}
+    {step === "method" && <><h3>How to make it</h3>
     {cooking ? <CookingSteps steps={meal.instructions} storageKey={identity + ":" + meal.id} onDone={()=>{setCooking(false);setLogging(true);}} /> :
       <><ol className="steps-list">{meal.instructions.map(step => <li key={step}>{step}</li>)}</ol>
-        {!!meal.instructions.length && <button type="button" className="button secondary" onClick={()=>setCooking(true)}><CookingPot size={17} />Start cooking mode</button>}</>}
-    <RecipeVideos id={meal.id} name={meal.name} openInitially={meal.openMedia} />
+        {!!meal.instructions.length && <button type="button" className="button secondary" onClick={()=>{setCooking(true);dadiCue(meal.instructions[0], "cooking_guide");}}><CookingPot size={17} />Start cooking mode</button>}</>}
+    <RecipeVideos id={meal.id} name={meal.name} openInitially={meal.openMedia} /></>}
     {meal.substitution && <button className="text-button" onClick={() => void onOpen(meal.substitution!.id).catch(error => setFeedbackError(error.message))}>
       Try {meal.substitution.name} instead · {cash(meal.substitution.cost)} <ArrowRight size={16} /></button>}
     <div className="recipe-actions">

@@ -6,7 +6,7 @@ import { useState } from "react";
 import { AsyncForm } from "./common";
 import { StepLine } from "./comparison";
 import { api, cash, dateLabel, paise, type Nutrients } from "./data";
-import { FoodImage } from "./discover";
+import { FoodImage } from "./food-image";
 
 type Settings = { start: string; days: number; until_reset: boolean; slot: string; servings: number; mode: string; cap: number | null; replace: boolean };
 type Projection = {

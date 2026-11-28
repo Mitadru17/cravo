@@ -5,6 +5,8 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { Blank, AsyncForm, Modal } from "./common";
 import { api, cash, dateLabel } from "./data";
+import { VisualSearch } from "./visual-search";
+import { FoodImage } from "./food-image";
 import { ProductFacts, ProductSearch, type GraphItem } from "./food-picker";
 import type { Context } from "./phase3-data";
 
@@ -15,6 +17,7 @@ type Offer = {
 
 function RegionalOffers({ term }: { term: string }) {
   const [pin, setPin] = useState<string>();
+  const [search,setSearch] = useState(term.slice(0,80));
   const [offers, setOffers] = useState<Offer[]>();
   useEffect(() => {
     const abort = new AbortController();
@@ -26,17 +29,17 @@ function RegionalOffers({ term }: { term: string }) {
     <h3><ShoppingBasket size={17} /> Grocery listings near you</h3>
     <p className="muted">Compare dated pack prices and stock. Retailer checkout may add fees or minimums.</p>
     {pin === "" && <Link href="/settings" className="text-button">Set a pincode <ArrowUpRight size={15} /></Link>}
-    {!!pin && <AsyncForm action={async form => {
-      setOffers(await api<Offer[]>("food/graph/local-offers?q=" + encodeURIComponent(String(form.get("query")))));
+    {!!pin && <AsyncForm action={async () => {
+      setOffers(await api<Offer[]>("food/graph/local-offers?q=" + encodeURIComponent(search)));
     }}>{busy => <>
-      <label>Search near {pin}<input name="query" defaultValue={term.slice(0, 80)} maxLength={80} minLength={2} required /></label>
-      <button className="button primary" disabled={busy}>{busy ? "Checking listings…" : "Look up local packs"}</button>
+      <VisualSearch scope="groceries" label="Search local grocery packs" value={search} onSearch={value => setSearch(value.slice(0,80))} />
+      <button className="button primary" disabled={busy || search.length < 2}>{busy ? "Checking listings…" : "Look up local packs"}</button>
     </>}</AsyncForm>}
     {offers && (offers.length ? <ul className="work-rows">{[...offers].sort((a, b) =>
       Number(b.fresh && b.available === true) - Number(a.fresh && a.available === true) ||
       (a.paise_per_kg ?? Infinity) - (b.paise_per_kg ?? Infinity)
-    ).map((offer, index) => <li key={offer.id + index}>
-      <span><strong>{offer.title}</strong><small>{offer.vendor} · {offer.pack || "Size unknown"} · {dateLabel(offer.observed_at)}
+    ).map((offer, index) => <li key={offer.id + index} className="public-price-row">
+      <FoodImage food={{name:offer.title}} ingredient /><span><strong>{offer.title}</strong><small>{offer.vendor} · {offer.pack || "Size unknown"} · {dateLabel(offer.observed_at)}
         {offer.fresh ? "" : " · Older reading"} · {offer.available === null ? "Stock unknown" : offer.available ? "Observed in stock" : "Observed out of stock"}</small>
         <small>{offer.source}</small></span>
       <span>{offer.price === null ? "Price unknown" : cash(offer.price)}{offer.paise_per_kg != null && <small>{cash(offer.paise_per_kg)}/kg</small>}</span>

@@ -11,7 +11,7 @@ if __name__ == "__main__":
     parser.add_argument("--city", required=True)
     parser.add_argument("--district", required=True)
     options = parser.parse_args()
-    with SessionLocal() as db:
+    with SessionLocal.begin() as db:
         print(
             f"Recorded {import_mandi(db, options.csv, options.city, options.district)} wholesale observations"
         )

@@ -1,5 +1,6 @@
 "use client";
 
+import { dadiCue } from "./dadi-settings";
 import { ArrowLeft, ArrowRight, Barcode, Camera, ClipboardList, FileScan, ImagePlus, PackageCheck, Plus, ScanLine, Search, X } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
@@ -8,7 +9,7 @@ import { useEffect, useRef, useState } from "react";
 import { Alert, AsyncForm } from "./common";
 import { StepLine } from "./comparison";
 import { api, cash, dateLabel, indiaToday, paise, type Expense } from "./data";
-import { FoodImage } from "./discover";
+import { FoodImage } from "./food-image";
 import { ProductFacts, ProductSearch, type GraphItem } from "./food-picker";
 import { accepted, formats, hashImage, prepareScan, readReceipts } from "./scan-files";
 
@@ -142,6 +143,7 @@ function ScanInput({ method, onPreview, onManual }: {
         existing_import: false, unconfirmed_status: false }, hashes);
     } else {
       const pages = pasted ? [pasted] : await readReceipts(scan, form.has("hindi"), setProgress);
+      dadiCue("", "thinking", false);
       const draft = await api<Preview>("food/inventory/preview", "POST", { method, pages, images: hashes });
       onPreview(draft, hashes);
     }

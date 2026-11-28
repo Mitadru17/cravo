@@ -304,6 +304,18 @@ def profile_context(db, user_id):
     return day, city, regional_prices(db, city, day), acquisition.available_pantry(db, user_id, day)
 
 
+@router.get("/cuisines")
+def cuisines(db: DB, user: Account):
+    return sorted(
+        {
+            tag[8:]
+            for tags in db.scalars(select(Recipe.tags))
+            for tag in tags
+            if tag.startswith("cuisine:")
+        }
+    )
+
+
 @router.get("")
 def catalogue(
     db: DB,
@@ -313,6 +325,7 @@ def catalogue(
     diet: Diet | None = None,
     equipment: Tool | None = None,
     minutes: Minutes | None = None,
+    cuisine: Annotated[str, Query(max_length=70)] = "",
     offset: Annotated[int, Query(ge=0, le=5000)] = 0,
     limit: Annotated[int, Query(ge=1, le=24)] = 12,
 ):
@@ -324,10 +337,12 @@ def catalogue(
         from .food_graph import ingredient_search
 
         statement, _ = ingredient_search(db, q)
-        rows = db.scalars(statement.offset(offset).limit(limit + 1)).all()
+        total = db.scalar(select(func.count()).select_from(statement.order_by(None).subquery()))
+        rows = db.scalars(statement.offset(offset).limit(limit)).all()
         return dict(
             items=[ingredient_view(item, prices, pantry, day, city) for item in rows[:limit]],
-            next_offset=offset + limit if len(rows) > limit else None,
+            next_offset=offset + limit if offset + limit < total else None,
+            total=total,
         )
 
     saved = saved_keys(db, user.id)
@@ -342,7 +357,7 @@ def catalogue(
     )
     if scope == "external":
         if not words or diet or equipment or minutes or parsed.cap is not None:
-            return dict(items=[], next_offset=None, state="restricted" if words else "ready")
+            return dict(items=[], next_offset=None, total=0, state="restricted" if words else "ready")
         state = "ready"
         rows = []
         term = " ".join(words)
@@ -372,27 +387,32 @@ def catalogue(
             statement = select(RecipeSource).where(
                 RecipeSource.key.in_([source_key(row) for row in rows])
             )
+        # shortcut: source results are capped to bound cross-provider deduplication, use an indexed source snapshot beyond 240 matches.
         candidates = db.scalars(
-            statement.order_by(RecipeSource.title, RecipeSource.key).offset(offset).limit(limit + 1)
+            statement.order_by(RecipeSource.title, RecipeSource.key).limit(240)
         ).all()
         ingredients = ingredient_lookup(db) if candidates else {}
         local = db.scalars(select(Recipe).where(related_filter(words)).limit(24)).all()
         known = [local_view(row, prices, pantry, saved, day) for row in local]
         items = []
-        for candidate in candidates[:limit]:
+        for candidate in candidates:
             item = source_view(candidate, saved, ingredients)
             if not duplicate(item, known + items):
                 items.append(item)
         return dict(
-            items=items, next_offset=offset + limit if len(candidates) > limit else None, state=state
+            items=items[offset : offset + limit],
+            next_offset=offset + limit if offset + limit < len(items) else None,
+            total=len(items),
+            state=state,
         )
 
     if scope == "saved":
         statement = select(SavedRecipe).where(SavedRecipe.user_id == user.id)
         if words:
             statement = statement.where(contains(SavedRecipe.name, words))
+        total = db.scalar(select(func.count()).select_from(statement.subquery()))
         rows = db.scalars(
-            statement.order_by(SavedRecipe.name, SavedRecipe.key).offset(offset).limit(limit + 1)
+            statement.order_by(SavedRecipe.name, SavedRecipe.key).offset(offset).limit(limit)
         ).all()
         ingredients = (
             ingredient_lookup(db)
@@ -411,9 +431,17 @@ def catalogue(
                 items.append(personal_view(personal, saved))
             else:
                 items.append(base_recipe(row.key, row.name, "source", saved))
-        return dict(items=items, next_offset=offset + limit if len(rows) > limit else None)
+        return dict(
+            items=items, next_offset=offset + limit if offset + limit < total else None, total=total
+        )
 
     statement = select(Recipe)
+    if cuisine:
+        statement = statement.where(
+            func.lower(cast(Recipe.tags, String)).contains(
+                f'"cuisine:{cuisine.casefold()}"', autoescape=True
+            )
+        )
     if words:
         statement = statement.where(related_filter(words))
     if diet:
@@ -440,12 +468,16 @@ def catalogue(
     statement = statement.order_by(*order)
     personal_rows = []
     local_offset = offset
-    slots = limit + 1
-    if not (diet or equipment or minutes or ranked):
+    slots = limit
+    total = (
+        0 if ranked else db.scalar(select(func.count()).select_from(statement.order_by(None).subquery()))
+    )
+    if not (diet or equipment or minutes or cuisine or ranked):
         personal = select(PersonalRecipe).where(PersonalRecipe.user_id == user.id)
         if words:
             personal = personal.where(contains(PersonalRecipe.title, words))
         count = db.scalar(select(func.count()).select_from(personal.subquery()))
+        total += count
         if offset < count:
             personal_rows = db.scalars(
                 personal.order_by(PersonalRecipe.title, PersonalRecipe.key).offset(offset).limit(slots)
@@ -463,8 +495,9 @@ def catalogue(
         nutrient = "protein" if parsed.goal == "high-protein" else "fibre"
         items.sort(key=lambda item: -item["nutrition"][nutrient])
     if ranked:
-        items = items[offset : offset + limit + 1]
-    return dict(items=items[:limit], next_offset=offset + limit if len(items) > limit else None)
+        total = len(items)
+        items = items[offset : offset + limit]
+    return dict(items=items, next_offset=offset + limit if offset + limit < total else None, total=total)
 
 
 def ingredient_view(item, prices, pantry, day, city):

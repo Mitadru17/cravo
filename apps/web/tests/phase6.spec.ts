@@ -34,7 +34,7 @@ test("a prepared-food screenshot becomes a private comparison quote after confir
   expect(await (await page.request.get("/api/expenses")).json()).toEqual(before);
 });
 
-test("Dadi remains outside the conversation and persists across navigation on mobile", async ({page})=>{
+test("Dadi only toggles speech and stays mounted across mobile navigation", async ({page})=>{
   await page.emulateMedia({reducedMotion:"reduce"});
   await page.setViewportSize({width:390,height:844});
   await page.goto("/demo");
@@ -45,16 +45,13 @@ test("Dadi remains outside the conversation and persists across navigation on mo
   await page.getByRole("navigation",{name:"Mobile navigation"}).getByRole("link",{name:"Pantry"}).click();
   await expect(page.getByRole("link",{name:"Add groceries"})).toBeVisible();
   expect(await portrait?.evaluate(node=>node.isConnected)).toBe(true);
-  await dock.getByRole("button",{name:"Open Cravo companion"}).click();
-  const dialog=page.getByRole("dialog",{name:"Ask Dadi"});
-  await expect(dialog.getByRole("textbox",{name:"Ask Dadi"})).toBeFocused();
-  await expect(dialog.locator(".dadi-visual")).toHaveCount(0);
-  await expect(dock.locator(".dadi-visual img")).toBeVisible();
-  await page.keyboard.press("Escape");
-  await expect(dialog).toHaveCount(0);
-  await dock.getByRole("button",{name:"Minimize Dadi character"}).click();
-  await expect(dock.locator(".dadi-visual")).toHaveCount(0);
-  await dock.getByRole("button",{name:"Restore Dadi character"}).click();
-  await expect(dock.locator(".dadi-visual img")).toBeVisible();
+  await dock.getByRole("button",{name:"Unmute Dadi"}).click();
+  await expect(dock.getByRole("button",{name:"Mute Dadi"})).toBeVisible();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await dock.getByRole("button",{name:"Mute Dadi"}).focus();
+  await page.keyboard.press("Enter");
+  await expect(dock.getByRole("button",{name:"Unmute Dadi"})).toBeVisible();
+  await page.reload();
+  await expect(dock.getByRole("button",{name:"Unmute Dadi"})).toBeVisible();
   expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBe(390);
 });

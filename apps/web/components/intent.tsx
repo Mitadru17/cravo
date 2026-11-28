@@ -5,28 +5,35 @@ import Image from "next/image";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useState } from "react";
-import { Alert, AsyncForm } from "./common";
+import { Alert, AsyncForm, MealList } from "./common";
 import { CompareResult, type Comparison } from "./comparison";
 import { api, cash, diets, paise, type Meal } from "./data";
 import { FoodSkeleton, RecipeCard } from "./discover";
+import { dadiCue, speechLocale, useDadiPreferences } from "./dadi-settings";
+import { navPaths, type Action } from "./phase3-data";
 import { useDictation } from "./voice";
+
+type TaskResult = {message:string; actions:Action[]; result?:{meals:Meal[]}};
+const taskRequest = /^(?:(?:please )?(?:log|record|add|open|show|scan|set|edit|update|clear|delete)\b|how much (?:did i spend|have i spent|is left)\b)/i;
 
 type Decision = {
   choices: { meal: Meal; comparison: Comparison; recommended: Comparison["options"][number] | null; conditional: boolean }[];
   cap: number | null; minutes: number; question: string | null; notice: string | null;
 };
 
-export function MealIntent({ onMeal }: { onMeal: (meal: Meal) => void }) {
+export function MealIntent({ onMeal, onExpense }: { onMeal: (meal: Meal) => void; onExpense: (amount:number|null) => void }) {
   const incoming = useSearchParams().get("q") ?? "";
-  return <MealIntentForm key={incoming} initial={incoming} onMeal={onMeal} />;
+  return <MealIntentForm key={incoming} initial={incoming} onMeal={onMeal} onExpense={onExpense} />;
 }
 
-function MealIntentForm({ onMeal, initial }: { onMeal: (meal: Meal) => void; initial: string }) {
+function MealIntentForm({ onMeal, onExpense, initial }: { onMeal: (meal: Meal) => void; onExpense: (amount:number|null) => void; initial: string }) {
   const [query, setQuery] = useState(initial);
   const [result, setResult] = useState<Decision | null>(null);
   const [pending, setPending] = useState(false);
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
-  const { listening, message, listen } = useDictation(setQuery);
+  const [task, setTask] = useState<TaskResult | null>(null);
+  const preferences = useDadiPreferences();
+  const { listening, message, listen } = useDictation(setQuery, speechLocale(preferences.language));
   return <section className="meal-intent" aria-labelledby="intent-title">
     <div className="intent-hero">
       <div className="intent-content">
@@ -39,17 +46,32 @@ function MealIntentForm({ onMeal, initial }: { onMeal: (meal: Meal) => void; ini
             diet: form.get("diet") || undefined, mode: form.get("mode") || "either",
             preference: form.get("preference") || undefined,
           };
-          setPending(true);
+          setPending(true); setTask(null); setResult(null);
+          dadiCue("", "thinking", false);
           try {
-            setResult(await api<Decision>("food/decide", "POST", request));
-            setExpanded({});
-          }
-          finally { setPending(false); }
+            if (taskRequest.test(query.trim())) {
+              const reply = await api<TaskResult>("assistant", "POST", {message:query});
+              setTask(reply);
+              dadiCue(reply.message, reply.actions.length ? "point_right" : "approve");
+              return;
+            }
+            const decision = await api<Decision>("food/decide", "POST", request);
+            setResult(decision); setExpanded({});
+            const meal = decision.choices[0];
+            const option = meal?.recommended;
+            dadiCue(decision.question || (option?.checkout === 0 && option.confidence === "pantry" ?
+              "You have what you need for " + meal.meal.name + ". You can cook it without spending more." :
+              meal ? "Take a look at " + meal.meal.name + " and the other options below." :
+              "Try a broader request or give yourself a little more time."), decision.question || !meal ? "concern" : "approve");
+          } catch (error) {
+            dadiCue("I couldn’t finish that lookup. Try once more.", "concern", false);
+            throw error;
+          } finally { setPending(false); }
         }}>{busy => <>
           <div className="intent-input">
             <label><span className="sr-only">What are you craving today?</span><input name="craving" value={query} onChange={event => setQuery(event.target.value)}
               placeholder="I have ₹120 and 20 minutes…" maxLength={500} required /></label>
-            <button type="button" className="button secondary intent-mic" onClick={listen} aria-label={listening ? "Stop listening" : "Use microphone"}><Mic size={19} /></button>
+            {preferences.voice && <button type="button" className="button secondary intent-mic" onClick={() => {listen();dadiCue("", listening ? "idle" : "listening", false);}} aria-label={listening ? "Stop listening" : "Use microphone"}><Mic size={19} /></button>}
             <button className="button sunny" disabled={busy || !query.trim()}><Sparkles size={17} /> {busy ? "Checking…" : "Find meals"}</button>
           </div>
           {message && <p role="status" className="intent-voice">{message}</p>}
@@ -78,6 +100,13 @@ function MealIntentForm({ onMeal, initial }: { onMeal: (meal: Meal) => void; ini
     </div>
     <div className="intent-results" aria-live="polite">
       {pending && <FoodSkeleton label="Checking meal options" />}
+      {!pending && task && <section className="surface task-result">
+        <h2>For this request</h2><p>{task.message}</p>
+        {!!task.result?.meals.length && <MealList meals={task.result.meals} onMeal={onMeal} />}
+        <div className="form-actions">{task.actions.map(action => action.type === "expense" ?
+          <button className="button secondary" key={action.label} onClick={() => onExpense(action.amount)}>{action.label} <ArrowRight size={16} /></button> :
+          navPaths.has(action.path) && <Link className="button secondary" key={action.label} href={{pathname:action.path,query:action.query}}>{action.label} <ArrowRight size={16} /></Link>)}</div>
+      </section>}
       {!pending && result && !result.question && <section className="intent-matches">
         <div className="section-heading"><h2>Meals for this request</h2><span className="chip">{result.cap != null && `Up to ${cash(result.cap)} · `}{result.minutes} min</span></div>
         {result.notice && <p className="result-notice">{result.notice}</p>}
@@ -109,7 +138,9 @@ function MealIntentForm({ onMeal, initial }: { onMeal: (meal: Meal) => void; ini
   </section>;
 }
 
-export function EmbeddedComparison({ meal, servings }: { meal: Meal; servings: number }) {
+export function EmbeddedComparison({ meal, servings, expanded = false, onLeave }: {
+  meal: Meal; servings: number; expanded?: boolean; onLeave?: () => void;
+}) {
   const [result, setResult] = useState<Comparison | null>(meal.comparison ?? null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -126,7 +157,7 @@ export function EmbeddedComparison({ meal, servings }: { meal: Meal; servings: n
     } catch (failure) { setError(failure instanceof Error ? failure.message : "Could not compare acquisition options."); }
     finally { setBusy(false); }
   }
-  return <details className="embedded-comparison recipe-comparison" onToggle={event => {
+  return <details className="embedded-comparison recipe-comparison" open={expanded || undefined} onToggle={event => {
     if (event.currentTarget.open) void load();
   }}>
     <summary><GitCompareArrows size={17} /> Compare cooking and ordering</summary>
@@ -136,8 +167,8 @@ export function EmbeddedComparison({ meal, servings }: { meal: Meal; servings: n
     {result?.servings !== servings && !busy && <button className="button secondary" onClick={() => void load()}>
       {error ? "Try again" : "Refresh for " + servings + " serving" + (servings === 1 ? "" : "s")}</button>}
     {result?.ingredients.some(part => part.missing > 0) && <div className="form-actions">{result.ingredients.filter(part => part.missing > 0).slice(0, 4).map(part =>
-      <Link key={part.id} className="text-button" href={"/recipes?view=products&q=" + encodeURIComponent(part.name.split(" (")[0])}>
+      <Link key={part.id} className="text-button" onClick={onLeave} href={"/recipes?view=products&q=" + encodeURIComponent(part.name.split(" (")[0])}>
         Check {part.name} packs <ArrowRight size={14} /></Link>)}</div>}
-    <Link className="text-button" href={`/compare?recipe=${meal.id}&servings=${servings}`}>Add a shop or prepared-meal quote <ArrowRight size={15} /></Link>
+    <Link className="text-button" onClick={onLeave} href={`/compare?mode=meal&recipe=${meal.id}&servings=${servings}`}>Add a shop or prepared-meal quote <ArrowRight size={15} /></Link>
   </details>;
 }

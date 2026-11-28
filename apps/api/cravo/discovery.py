@@ -276,6 +276,9 @@ def wiki_steps(row):
 
 
 CURATED = {
+    "banana-kettle-oats": [
+        ("YGfBRG0bOB0", "Banana Oats Cook in Electric Kettle for Hostel Students", "Bittu Seal")
+    ],
     "masoor-dal-and-rice": [
         ("J4D855Q9-jg", "Dal fry, a stovetop variation", "Rajshri Food via YouTube")
     ],
@@ -350,13 +353,13 @@ def videos(recipe, language, source_video=None):
                     ),
                 )
             )
-        ranked = [match for _, match in sorted(matches, key=lambda item: -item[0])][:4]
+        ranked = [match for _, match in sorted(matches, key=lambda item: -item[0])]
         if not ranked:
             return []
         details = get_json(
             "https://www.googleapis.com/youtube/v3/videos",
             {
-                "part": "contentDetails,status",
+                "part": "contentDetails,status,statistics",
                 "id": ",".join(row["id"] for row in ranked),
             },
             {"X-Goog-Api-Key": key},
@@ -371,16 +374,24 @@ def videos(recipe, language, source_video=None):
                 and "IN" not in restrictions.get("blocked", [])
                 and ("allowed" not in restrictions or "IN" in restrictions["allowed"])
             ):
-                playable[row["id"]] = row.get("contentDetails", {}).get("duration")
-        return [
+                count = row.get("statistics", {}).get("viewCount")
+                playable[row["id"]] = (
+                    row.get("contentDetails", {}).get("duration"),
+                    int(count)
+                    if isinstance(count, str) and re.fullmatch(r"[0-9]{1,16}", count)
+                    else None,
+                )
+        eligible = [
             dict(
                 row,
-                duration=playable[row["id"]],
+                duration=playable[row["id"]][0],
+                views=playable[row["id"]][1],
                 thumbnail=f"https://i.ytimg.com/vi/{row['id']}/mqdefault.jpg",
             )
             for row in ranked
             if row["id"] in playable
         ]
+        return sorted(eligible, key=lambda row: -(row["views"] or 0))[:4]
 
     try:
         results = cached(("youtube", recipe.id, language), lookup, 86_400)
