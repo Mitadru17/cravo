@@ -7,13 +7,37 @@ from dotenv import load_dotenv
 from sqlalchemy import create_engine, event
 from sqlalchemy.orm import sessionmaker
 
-ROOT = Path(__file__).resolve().parents[3]
+_here = Path(__file__).resolve()
+ROOT = (
+    _here.parents[3]
+    if len(_here.parents) > 3 and (_here.parents[3] / "apps" / "api").is_dir()
+    else _here.parents[1]
+)
 load_dotenv(ROOT / ".env")
-DATABASE_URL = os.getenv("DATABASE_URL", f"sqlite:///{ROOT / 'cravo.db'}")
+_default_db = (
+    Path("/tmp/cravo.db")
+    if os.getenv("VERCEL") and not os.access(ROOT, os.W_OK)
+    else ROOT / "cravo.db"
+)
+DATABASE_URL = os.getenv("DATABASE_URL", f"sqlite:///{_default_db}")
 PRODUCTION = os.getenv("CRAVO_ENV") == "production"
+_vercel_origins = (
+    ",".join(
+        f"https://{host}"
+        for host in dict.fromkeys(
+            os.getenv(name, "").strip()
+            for name in ("VERCEL_PROJECT_PRODUCTION_URL", "VERCEL_BRANCH_URL", "VERCEL_URL")
+        )
+        if host
+    )
+    if os.getenv("VERCEL")
+    else ""
+)
 ORIGINS = [
     value.strip()
-    for value in os.getenv("CRAVO_ORIGINS", "http://localhost:3000,http://127.0.0.1:3000").split(",")
+    for value in os.getenv(
+        "CRAVO_ORIGINS", _vercel_origins or "http://localhost:3000,http://127.0.0.1:3000"
+    ).split(",")
     if value.strip()
 ]
 if PRODUCTION and (

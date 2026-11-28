@@ -503,3 +503,29 @@ def feedback(recipe_id: str, body: FeedbackInput, db: DB, user: Account):
     db.merge(Feedback(user_id=user.id, recipe_id=recipe_id, rating=body.rating))
     db.commit()
     return {"rating": body.rating}
+
+
+class ApiPrefixMiddleware:
+    """Strip the /api mount prefix preserved by Vercel Services rewrites."""
+
+    def __init__(self, asgi_app):
+        self.asgi_app = asgi_app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] in ("http", "websocket"):
+            path = scope.get("path", "")
+            if path == "/api" or path.startswith("/api/"):
+                scope = dict(scope)
+                scope["path"] = path[4:] or "/"
+                raw_path = scope.get("raw_path")
+                if isinstance(raw_path, bytes) and (
+                    raw_path == b"/api" or raw_path.startswith(b"/api/")
+                ):
+                    scope["raw_path"] = raw_path[4:] or b"/"
+                root_path = scope.get("root_path") or ""
+                if not root_path.endswith("/api"):
+                    scope["root_path"] = root_path + "/api"
+        await self.asgi_app(scope, receive, send)
+
+
+app.add_middleware(ApiPrefixMiddleware)
