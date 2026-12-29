@@ -22,7 +22,7 @@ type Option = {
   per_serving: number | null; minutes: number | null; minutes_min?: number | null; feasible: boolean; acquisition?: number | null;
   prep: number; effort: string; fees?: number | null; remaining: number | null; recommended?: boolean; explanation?: string;
   reasons: string[]; rows: IngredientNeed[]; url?: string | null; menu_price?: number; observed_at?: string;
-  subtotal?: number | null; missing?: string[]; evidence?: Partial<Record<CheckoutCharge, number | null>> & {restaurant?: string; kind?: string};
+  subtotal?: number | null; missing?: string[]; evidence?: Partial<Record<CheckoutCharge, number | null>> & {restaurant?: string; kind?: string; provider?: string};
 };
 export type Comparison = {
   recipe: string; servings: number; cap: number | null; minutes: number; ingredients: IngredientNeed[];
@@ -168,28 +168,31 @@ export function CheckoutImport({ meals, recipe, onSaved, standalone = false }: {
 
 export function CompareResult({ result, compact = false }: { result:Comparison; compact?:boolean }) {
   const {readAloud} = useDadiPreferences();
-  const best = result.options.find(option => option.recommended);
-  const alternative = best ? result.options.filter(option => option !== best && option.feasible && option.checkout !== null &&
+  const isFood = (option:Option) => option.channel === "delivery" || (option.channel === "nearby" && option.menu_price != null);
+  const optionTitle = (option:Option) => isFood(option) ? option.evidence?.restaurant || "Restaurant price" : option.name;
+  const options = result.options.filter(option => !isFood(option) || !/falthu[ -]+dhaba/i.test([option.name,option.evidence?.restaurant].join(" ")));
+  const best = options.find(option => option.recommended);
+  const alternative = best ? options.filter(option => option !== best && option.feasible && option.checkout !== null &&
     best.checkout !== null && option.checkout > best.checkout).sort((a,b) => a.checkout! - b.checkout!)[0] : undefined;
   return <section className="comparison-results" aria-label="Comparison results">
     <div className="comparison-verdict">
       <div>{!compact && allowedImage(result.image) && <Image className="comparison-dish" src={result.image} alt="" width={96} height={72} />}{compact ? <strong>{result.recipe}</strong> : <h2>{result.recipe}</h2>}<p>{result.servings} {result.servings === 1 ? "serving" : "servings"} · {result.minutes} min limit
         {result.cap !== null ? " · " + cash(result.cap) + " available" : ""}</p></div>
-      <div><strong>{best ? best.name : "No option meets all your limits yet"}</strong>
+      <div><strong>{best ? optionTitle(best) : "No option meets all your limits yet"}</strong>
         <p>{best?.explanation ?? "Review missing prices, equipment, time or your available budget below."}</p>
         {readAloud && <button type="button" className="text-button" onClick={() => dadiCue(best?.explanation ||
           "Review the available prices and time for each option.", "point_right", true, true)}><Volume2 size={16} /> Hear the comparison</button>}
-        {alternative && best?.checkout != null && <p>Projected checkout difference of {cash(alternative.checkout! - best.checkout)} vs. {alternative.name}.</p>}
+        {alternative && best?.checkout != null && <p>Projected checkout difference of {cash(alternative.checkout! - best.checkout)} vs. {optionTitle(alternative)}.</p>}
         {best && !compact && best.channel === "home" && <Link className="button secondary" href={"/recipes?recipe=" + result.recipe_id}>Open recipe <ArrowRight size={16} /></Link>}</div>
     </div>
     {!!result.price_status?.length && <details className="surface"><summary>Price source details</summary><ul className="option-reasons">{result.price_status.map(message=><li key={message}>{message}</li>)}</ul></details>}
-    <div className={compact ? "comparison-ledger" : "comparison-ledger comparison-option-grid"}>{[...result.options].sort((a,b) => Number(Boolean(b.recommended)) - Number(Boolean(a.recommended))).map(option =>
+    <div className={compact ? "comparison-ledger" : "comparison-ledger comparison-option-grid"}>{[...options].sort((a,b) => Number(Boolean(b.recommended)) - Number(Boolean(a.recommended))).map(option =>
       <article key={option.name} className={"acquisition-row " + (option.recommended ? "chosen" : "")}>
-        <div className="acquisition-title"><div><h3>{option.name}</h3><p>{option.source}</p>
+        <div className="acquisition-title"><div><h3>{optionTitle(option)}</h3><p>{option.source}</p>
           {option.observed_at && <p>Observed {dateLabel(option.observed_at)}</p>}</div>
           <span className="chip">{option.confidence === "observation" ? "Observed" : option.confidence === "pantry" ? "From pantry" : "Estimate"}</span></div>
         <dl className="acquisition-facts">
-          <div><dt>{option.channel === "home" ? option.missing?.length && option.subtotal != null ? "Priced ingredients only" : "Estimated spending" : option.checkout === null && option.subtotal != null ? option.missing?.length ? "Matched packs subtotal" : "Whole packs subtotal" : "Checkout cash"}</dt><dd>{option.checkout === null ? option.subtotal != null ? cash(option.subtotal) : "Unknown" : cash(option.checkout)}</dd></div>
+          <div><dt>{isFood(option) && option.checkout === null && option.menu_price != null ? "Menu reference" : option.channel === "home" ? option.missing?.length && option.subtotal != null ? "Priced ingredients only" : "Estimated spending" : option.checkout === null && option.subtotal != null ? option.missing?.length ? "Matched packs subtotal" : "Whole packs subtotal" : "Checkout cash"}</dt><dd>{option.checkout === null ? isFood(option) && option.menu_price != null ? cash(option.menu_price) : option.subtotal != null ? cash(option.subtotal) : "Unknown" : cash(option.checkout)}</dd></div>
           <div><dt>Per serving used</dt><dd>{option.per_serving === null ? "Unknown" : cash(option.per_serving)}</dd></div>
           <div><dt>Total time</dt><dd>{option.minutes === null ? option.minutes_min ? option.minutes_min + "+ min" : "Not quoted" : option.minutes + " min"}</dd></div>
         </dl>
@@ -197,7 +200,7 @@ export function CompareResult({ result, compact = false }: { result:Comparison; 
           {option.fees != null && " · " + cash(option.fees) + " fees"}
           {option.remaining != null && " · " + cash(option.remaining) + " budget after checkout"}</p>
         {option.menu_price !== undefined && <p className="muted">Recorded menu subtotal {cash(option.menu_price)}</p>}
-        {option.evidence?.restaurant && <p>{option.evidence.restaurant}</p>}
+        {isFood(option) && <details><summary>Price source details</summary><p>{option.evidence?.provider ?? option.name} · {option.source}</p>{option.evidence?.restaurant && <p>{option.evidence.restaurant}</p>}</details>}
         {option.evidence && <p className="muted">{Object.entries(chargeFields).flatMap(([field,label])=>{
           const amount=option.evidence?.[field as CheckoutCharge]; return amount != null ? [`${label} ${cash(amount)}`] : [];
         }).join(" · ")}</p>}
@@ -226,7 +229,7 @@ export function CompareResult({ result, compact = false }: { result:Comparison; 
       </li>)}</ul></section>}
     {!compact && <Link className="button secondary" href={{pathname:"/compare",query:{mode:"prepared",q:result.recipe}}}>Compare restaurant prices <ArrowUpRight size={16}/></Link>}
     <details className="surface unavailable">
-      <summary>Providers without matching offers</summary>
+      <summary>Optional source availability details</summary>
       <ul>{result.unavailable.map(provider => <li key={provider.name}><a href={provider.url} target="_blank" rel="noreferrer"
         className="text-button">{provider.name} <ArrowUpRight size={14} /></a><span className="muted">{provider.reason}</span></li>)}</ul>
     </details>

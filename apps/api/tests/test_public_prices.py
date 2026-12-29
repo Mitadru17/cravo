@@ -82,7 +82,7 @@ def test_public_menu_respects_budget_and_city_and_reads_nested_categories(client
     monkeypatch.setattr(public_prices, "today", lambda: date(2026, 11, 26))
 
     def page(url):
-        if "Falthu-Dhaba" not in url:
+        if "Example-Kitchen" not in url:
             return None
         items = [
             {"id": 1, "name": "Paneeer Biryani", "display_price": 120},
@@ -90,12 +90,17 @@ def test_public_menu_respects_budget_and_city_and_reads_nested_categories(client
         ]
         return page_props(
             {
-                "merchantData": {"name": "Falthu Dhaba", "locality": "Kengeri"},
+                "merchantData": {"name": "Example Kitchen", "locality": "Kengeri"},
                 "deliveryData": {"catalog": {"categories": [{"sub_categories": [{"items": items}]}]}},
             }
         )
 
     monkeypatch.setattr(public_prices, "web_page", page)
+    monkeypatch.setattr(
+        public_prices,
+        "local_menus",
+        lambda *_: ["https://magicpin.in/Bangalore/Kengeri/Restaurant/Example-Kitchen/store/1/delivery"],
+    )
     response = client.get("/food/commerce/food-web", params={"q": "Paneer biryani under 200"})
     rows = response.raise_for_status().json()["items"]
     assert [(row["vendor"], row["price"], row["source"]) for row in rows] == [
@@ -555,3 +560,36 @@ def test_offline_price_search_uses_stored_references_not_network(client, monkeyp
     assert all(not row["fresh"] and row["checkout"] is None for row in prepared["items"])
     assert grocery_provider.postal_directory("Bengaluru") == []
     assert market_prices.open_prices("Bengaluru") == []
+
+
+def test_rr_nagar_menu_sources_and_excluded_venue(client, monkeypatch):
+    from cravo import config
+
+    account(client)
+    client.put("/food/location", json={"city": "Bengaluru", "pincode": "560098"}).raise_for_status()
+    monkeypatch.setattr(config, "OFFLINE", True)
+    monkeypatch.setattr(public_prices, "today", lambda: date(2026, 12, 30))
+
+    def rows(term):
+        return (
+            client.get("/food/commerce/food-web", params={"q": term}).raise_for_status().json()["items"]
+        )
+
+    assert any(
+        row["restaurant"] == "The Ullal Cafe" and row["price"] == 8000 for row in rows("masala dosa")
+    )
+    assert any(
+        row["restaurant"] == "Board 4 Bored" and row["price"] == 17850 and "Dine-in" in row["area"]
+        for row in rows("fried rice")
+    )
+    assert any(
+        row["restaurant"] == "The Rock’s Bar & Kitchen" and row["price"] == 32000
+        for row in rows("chicken biryani")
+    )
+    assert any(
+        row["restaurant"] == "Salad Days" and row["price"] == 32900
+        for row in rows("chicken caesar salad")
+    )
+    assert not rows("Falthu Dhaba")
+    assert any("Falthu Dhaba" == menu["restaurant"] for menu in public_prices.SOURCES["menus"])
+    assert all(row["source"] == "historical" and not row["delivery_verified"] for row in rows("biryani"))

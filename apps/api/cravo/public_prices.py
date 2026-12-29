@@ -366,6 +366,7 @@ def local_menus(selected, known):
     if not directory:
         return []
     paths = re.findall(re.escape(place) + MAGICPIN_VENUE + r'(?=[/"?])', directory[0], re.I)
+    paths = [path for path in paths if "falthu-dhaba" not in path.casefold()]
     urls = (root + path + "/delivery" for path in dict.fromkeys(paths))
     known_urls = {menu["url"] for menu in known}
     # shortcut: read two nearby public menus, expand with a locality menu index.
@@ -384,11 +385,21 @@ def menu_area(selected, known):
     )
 
 
+def excluded_venue(name):
+    return "falthu dhaba" in food_graph.words(name or "")
+
+
 def food_rows(query, selected, cap=None):
     if not query.strip():
         return []
     rows = []
-    known = [menu for menu in SOURCES["menus"] if menu["city"] == selected["city"]]
+    known = [
+        menu
+        for menu in SOURCES["menus"]
+        if menu["city"] == selected["city"]
+        and not menu.get("exclude_default")
+        and not excluded_venue(menu.get("restaurant"))
+    ]
     area = menu_area(selected, known).casefold()
     if area == "sanjay nagar":
         known = [
@@ -414,7 +425,7 @@ def food_rows(query, selected, cap=None):
             if menu["vendor"] == "Restaurant websites":
                 if menu.get("pincode"):
                     menu_area_label += " · " + menu["pincode"]
-                menu_area_label += " · Citywide menu reference"
+                menu_area_label += " · " + menu.get("menu_scope", "Citywide menu reference")
             rows.extend(
                 {
                     **item,
@@ -436,6 +447,7 @@ def food_rows(query, selected, cap=None):
         key = (row["vendor"], row["restaurant"], row["title"].casefold())
         if (
             key not in seen
+            and not excluded_venue(row["restaurant"])
             and (cap is None or row["price"] <= cap)
             and (matches(query, row["title"]) or matches(query, row["restaurant"]))
         ):
@@ -447,11 +459,17 @@ def food_rows(query, selected, cap=None):
         results,
         key=lambda row: (
             row["source"] == "historical",
-            area not in row["area"].casefold(),
+            (
+                area not in row["area"].casefold()
+                and not (
+                    selected["pincode"] in {"560059", "560060", "560098"}
+                    and "rr nagar" in row["area"].casefold()
+                )
+            ),
             row["price"],
         ),
     ):
-        if counts[row["vendor"]] < 8:
+        if counts[(row["vendor"], row["restaurant"])] < 6 and len(limited) < 40:
             limited.append(row)
-            counts[row["vendor"]] += 1
+            counts[(row["vendor"], row["restaurant"])] += 1
     return sorted(limited, key=lambda row: (row["source"] == "historical", row["price"]))

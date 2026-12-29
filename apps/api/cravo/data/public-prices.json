@@ -66,6 +66,10 @@
     {"vendor":"Zepto","title":"Amul Curd Pouch","ingredient_id":"curd","pack":"450 g","url":"https://www.zepto.com/brand/Amul/ba5d8ed8-73e9-4207-b74c-3322faf31bb6","price":2800,"expires":"2026-12-10"}
   ],
   "menus": [
+    {"vendor":"Restaurant websites","city":"Bengaluru","area":"Ullal Main Road, RR Nagar","restaurant":"The Ullal Cafe","url":"https://theullalcafe.food/menu","checked_at":"2026-12-29","expires":"2027-01-05","menu_scope":"Published menu reference","items":[{"title":"Coffee / Tea","price":2000},{"title":"Idli (1)","price":1500},{"title":"Idli (2)","price":3000},{"title":"Idli (1) + Vade (1)","price":4000},{"title":"Benne Masala Dosa","price":8500},{"title":"Masala Dosa","price":8000},{"title":"Special Ghee Roast Masala Dosa","price":10000},{"title":"Chow Chow Bath","price":7500},{"title":"Mushroom Biryani","price":8000},{"title":"Puliyogere","price":5000},{"title":"Rice Bath","price":5000},{"title":"Khara Bath","price":4000}]},
+    {"vendor":"Restaurant websites","city":"Bengaluru","area":"BEML Layout, RR Nagar","restaurant":"Board 4 Bored","url":"https://board4bored.in/menu/rr-nagar","checked_at":"2026-12-29","expires":"2027-01-05","menu_scope":"Dine-in price including GST","items":[{"title":"Margherita Pizza","price":22050},{"title":"Peppy Paneer Pizza","price":26250},{"title":"Aglio Olio Pasta","price":21000},{"title":"Ghee Rice with Dal Tadka","price":21000},{"title":"Jeera Rice with Paneer Butter Masala","price":24150},{"title":"Fried Rice","price":17850},{"title":"Hakka Noodles","price":18375},{"title":"Vegetable Biryani with Raita","price":26250},{"title":"Gobi Manchurian","price":18900},{"title":"Paneer Tikka Sandwich","price":24150}]},
+    {"vendor":"Restaurant websites","city":"Bengaluru","area":"Pattanagere Main Road, RR Nagar","restaurant":"The Rock’s Bar & Kitchen","url":"https://rockspub.in/","checked_at":"2026-12-29","expires":"2027-01-05","menu_scope":"Published menu reference","items":[{"title":"Kadai Paneer","price":21000},{"title":"Paneer Butter Masala","price":25000},{"title":"Dal Tadka","price":20000},{"title":"Butter Chicken Masala","price":35000},{"title":"Chicken Curry","price":35000},{"title":"Veg Fried Rice","price":22000},{"title":"Veg Biryani","price":24000},{"title":"Chicken Fried Rice","price":25000},{"title":"Chicken Biryani","price":32000},{"title":"Egg Biryani","price":22000},{"title":"Veg Pizza","price":21000},{"title":"Chicken Lollipop","price":28000}]},
+    {"vendor":"Restaurant websites","city":"Bengaluru","area":"RR Nagar","restaurant":"Salad Days","url":"https://www.saladdays.co/458899/menu","checked_at":"2026-12-29","expires":"2027-01-05","menu_scope":"Published menu reference","items":[{"title":"Korean Chicken Salad","price":32900},{"title":"Roasted Chicken Salad","price":32900},{"title":"Chicken Caesar Salad","price":32900},{"title":"Tofu Korean Salad","price":31900},{"title":"Veg Caesar Salad","price":31900},{"title":"Chicken BBQ Sandwich","price":34900},{"title":"Falafel Pita Pocket","price":27900},{"title":"Lebanese Chicken Pita Pocket","price":29900},{"title":"Malabar Paneer Power Pair","price":22900},{"title":"Oriental Chicken & Egg Soup","price":29900}]},
     {"vendor":"Restaurant websites","city":"Bengaluru","area":"Sahakar Nagar","pincode":"560097","restaurant":"Shastry's Cafe","url":"https://www.shastryscafe.com/menu/north-indian/palak-paneer","checked_at":"2026-12-29","expires":"2027-01-05","items":[{"title":"Palak Paneer","price":18000},{"title":"Paneer Butter Masala","price":18000},{"title":"Paneer Tikka Masala","price":18000},{"title":"Kadai Paneer","price":18000}]},
     {"vendor":"Restaurant websites","city":"Bengaluru","area":"Sahakar Nagar","pincode":"560097","restaurant":"Shastry's Cafe","url":"https://www.shastryscafe.com/menu/sides","checked_at":"2026-12-29","expires":"2027-01-05","items":[{"title":"Matar Paneer","price":18000},{"title":"Aloo Gobi","price":14000},{"title":"Veg Kolhapuri","price":16000},{"title":"Sambar","price":3000},{"title":"Rasam","price":2500}]},
     {"vendor":"Restaurant websites","city":"Bengaluru","area":"Sahakar Nagar","pincode":"560097","restaurant":"Shastry's Cafe","url":"https://www.shastryscafe.com/menu","checked_at":"2026-12-29","expires":"2027-01-05","items":[{"title":"Idli","price":3500},{"title":"Medu Vada","price":2500},{"title":"Masala Dosa","price":7500},{"title":"Plain Dosa","price":6000},{"title":"Chapati (2 pcs)","price":3000},{"title":"Tandoori Roti","price":4000}]},
@@ -103,7 +107,7 @@
       "url":"https://magicpin.in/Bangalore/Sanjay-Nagar/Restaurant/Mukkatis-Food-and-Beverages/store/334caa/delivery","items":[]
     },
     {
-      "vendor":"Magicpin","city":"Bengaluru","area":"Kengeri","pincode":"560060","restaurant":"Falthu Dhaba",
+      "vendor":"Magicpin","city":"Bengaluru","area":"Kengeri","pincode":"560060","restaurant":"Falthu Dhaba","exclude_default":true,
       "url":"https://magicpin.in/Bangalore/Kengeri/Restaurant/Falthu-Dhaba/store/641444/delivery","expires":"2026-12-10",
       "items":[{"title":"Paneer Kolhapuri Biryani","price":12500},{"title":"Veg Biryani","price":11500}]
     },
@@ -133,7 +137,7 @@
       "items":[{"title":"Paneer Biryani","price":24000},{"title":"Paneer Tikka Biryani","price":26000},{"title":"Veg Biryani","price":18000}]
     },
     {
-      "vendor":"Ownly","city":"Hyderabad","area":"Hyderabad","restaurant":"Paradise Biryani",
+      "vendor":"Ownly","exclude_default":true,"city":"Hyderabad","area":"Hyderabad","restaurant":"Paradise Biryani",
       "url":"https://ownly.food/hyd","expires":"2026-12-10",
       "items":[{"title":"Paneer Biryani","price":31900},{"title":"Special Royal Chicken Biryani","price":24900}]
     }

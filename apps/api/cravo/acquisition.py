@@ -605,8 +605,13 @@ def compare(db, user_id, profile, recipe, body, balance, *, current_context=None
             nutrition=meal["nutrition"],
         )
 
+    from .public_prices import excluded_venue
+
     for quote in distinct.values():
-        if quote.recipe_id != recipe.id:
+        if quote.recipe_id != recipe.id or any(
+            excluded_venue(value)
+            for value in ((quote.evidence or {}).get("restaurant"), quote.title, quote.vendor)
+        ):
             continue
         reasons = []
         if not quote.available or not is_fresh(quote, instant):
@@ -646,7 +651,7 @@ def compare(db, user_id, profile, recipe, body, balance, *, current_context=None
             observed_at=aware(quote.observed_at),
             fees=quote.fees,
             menu_price=quote.price,
-            evidence=evidence,
+            evidence={**evidence, "provider": quote.vendor},
             prep=0,
             acquisition=quote.minutes,
             effort="Order" if quote.channel == "delivery" else "Pick up",

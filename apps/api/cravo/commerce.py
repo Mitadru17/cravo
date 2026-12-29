@@ -551,6 +551,11 @@ def prepared(
     rows = []
     for quote in db.scalars(query.order_by(ShopQuote.observed_at.desc(), ShopQuote.id.desc()).limit(35)):
         evidence = quote.evidence or {}
+        if any(
+            public_prices.excluded_venue(value)
+            for value in (evidence.get("restaurant"), quote.vendor, quote.title)
+        ):
+            continue
         fresh = not config.OFFLINE and acquisition.is_fresh(quote, now())
         total = (
             evidence.get("total")
@@ -576,4 +581,16 @@ def prepared(
     live, swiggy_status = (
         ([], "offline") if config.OFFLINE else swiggy.menu_items(request, selected, q.strip(), cap)
     )
+    live = [
+        row
+        for row in live
+        if not any(
+            public_prices.excluded_venue(value)
+            for value in (
+                (row.get("evidence") or {}).get("restaurant"),
+                row.get("vendor"),
+                row.get("title"),
+            )
+        )
+    ]
     return {"items": live + rows, "location": selected, "swiggy_status": swiggy_status}

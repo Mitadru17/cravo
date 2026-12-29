@@ -105,3 +105,20 @@ dates). The numbers include previously bundled references and are not coverage
 of every retailer, dish, or pincode. No extra prices are synthesized for
 unmatched products. Where available, regional/national cost estimates remain
 planning-only, with their source and date shown separately.
+
+## Unified restaurant price view (29 December 2026)
+
+Added 44 factual published menu references from four RR Nagar restaurants:
+[The Ullal Cafe](https://theullalcafe.food/menu), [Board 4 Bored](https://board4bored.in/menu/rr-nagar),
+[The Rock's Bar & Kitchen](https://rockspub.in/) and [Salad Days](https://www.saladdays.co/458899/menu).
+Examples include masala dosa ₹80, mushroom biryani ₹80, and Board 4 Bored fried
+rice ₹178.50 (specifically its dine-in price including GST). Each has the
+outlet locality, reviewed date and original source; none is a confirmed
+delivery quote. No menu descriptions, artwork, or user/cart data are copied.
+
+The prepared food view groups actual published/reviewed restaurant prices
+rather than presenting empty provider tiles. Provider/source/date remain
+available in source details. Falthu Dhaba is excluded from discovery/display,
+but its source record is retained in the archive. Ownly's promotional examples
+are not treated as checkout evidence; previously recorded menu reference rows
+from its marketing page are retained but hidden from default comparisons.
