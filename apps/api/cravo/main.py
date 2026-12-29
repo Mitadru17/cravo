@@ -302,7 +302,7 @@ def recipes(
     db: DB,
     user: Account,
     q: str = "",
-    diet: Literal["vegan", "vegetarian", "eggetarian"] | None = None,
+    diet: Literal["vegan", "vegetarian", "eggetarian", "omnivore", "jain"] | None = None,
     equipment: Literal["kettle", "stove", "microwave", "thermometer", "none"] | None = None,
     picker: bool = False,
 ):
@@ -334,11 +334,15 @@ def recipes(
         ]
     profile = profile_view(db, user.id)
     meals = catalog(db, profile["city"] if profile else "Bengaluru")
+    from .recommend import diet_matches
+
     needle = q[:80].strip().casefold()
     return [
         meal
         for meal in meals
-        if (not diet or meal["diet"] == diet)
+        if (not diet or (diet_matches(meal, "jain") if diet == "jain" else meal["diet"] == diet))
+        and (not profile or profile["diet"] != "jain" or diet_matches(meal, "jain"))
+        and (diet != "jain" or not profile or profile["diet"] != "vegan" or diet_matches(meal, "vegan"))
         and (
             not equipment
             or (not meal["equipment"] if equipment == "none" else equipment in meal["equipment"])

@@ -14,7 +14,7 @@ from .config import today
 from .models import PlannedMeal, Recipe
 from .phase3_schema import Servings, Slot, Slug
 from .profile import require_profile
-from .recommend import DIET_ORDER, KNOWN_GROUPS, matches, normalize, recipe_view, regional_prices
+from .recommend import KNOWN_GROUPS, diet_matches, matches, normalize, recipe_view, regional_prices
 from .schemas import Input, MealCap
 from .taste import affinity, preferences
 
@@ -95,7 +95,7 @@ def build(db, user, body):
     options = [
         (recipe, meal)
         for recipe, meal in meals
-        if DIET_ORDER[recipe.diet] <= DIET_ORDER[profile["diet"]]
+        if diet_matches(meal, profile["diet"])
         and recipe.minutes <= profile["minutes"]
         and set(meal["equipment"]) <= tools
         and not (

@@ -13,6 +13,43 @@ from .schemas import CheckInInput
 KEYS = ("calories", "protein", "carbs", "fat", "fibre")
 PRICE_LIFETIME = 180
 DIET_ORDER = {"vegan": 0, "vegetarian": 1, "eggetarian": 2, "omnivore": 3}
+# Explicit reviewed ingredient IDs only. Mixed sauces, unidentified foods,
+# fungi and roots are omitted. Plain dairy is allowed in this Jain baseline;
+# vegan is an independent restriction and still applies when requested.
+JAIN_INGREDIENTS = frozenset(
+    """
+oats banana apple dates rice cooked-rice brown-rice lentils mung chickpeas rajma
+peas corn cucumber tomato spinach coriander cumin lemon salt chilli oil sesame
+couscous semolina tofu paneer curd milk peanuts atta wheat-flour coconut
+okra cabbage cauliflower capsicum bell-pepper green-beans pumpkin bottle-gourd
+""".split()
+)
+
+
+def diet_matches(meal, *diets):
+    for diet in filter(None, diets):
+        if diet == "jain":
+            if (
+                meal.get("diet") not in {"vegan", "vegetarian"}
+                or not meal.get("ingredients")
+                or any(
+                    not part.get("known")
+                    or part.get("id", part.get("ingredient_id")) not in JAIN_INGREDIENTS
+                    for part in meal["ingredients"]
+                )
+            ):
+                return False
+        elif DIET_ORDER.get(meal.get("diet"), 99) > DIET_ORDER.get(diet, -1):
+            return False
+    return True
+
+
+def combined_diet(profile_diet, requested_diet=None):
+    if "jain" in (profile_diet, requested_diet):
+        return "jain"
+    return min((profile_diet, requested_diet or profile_diet), key=DIET_ORDER.get)
+
+
 WEIGHTS = {
     "Super-budget": (1, 0, 0, 0, 0),
     "Balanced": (0.13, 0.58, 0.08, 0.10, 0.11),
@@ -219,7 +256,7 @@ def screen(meal, context):
         )
     ):
         return "allergy or ingredient exclusion"
-    if DIET_ORDER[meal["diet"]] > DIET_ORDER[context["diet"]]:
+    if not diet_matches(meal, context["diet"], context.get("profile_diet"), context.get("request_diet")):
         return "diet"
     if not set(meal["equipment"]).issubset(context["equipment"]):
         return "equipment"
@@ -314,7 +351,9 @@ def recommend(db, user_id, profile, checkin: CheckInInput, balance, use_model=Tr
     ]
     cap = min(caps) if caps else None
     context = dict(
-        diet=min((profile["diet"], checkin.diet or profile["diet"]), key=DIET_ORDER.get),
+        diet=combined_diet(profile["diet"], checkin.diet),
+        profile_diet=profile["diet"],
+        request_diet=checkin.diet,
         equipment=sorted(
             set(profile["equipment"])
             & set(profile["equipment"] if checkin.equipment is None else checkin.equipment)
@@ -449,7 +488,11 @@ def parse_request(message):
             context["equipment"] = [limited[1]] if limited[1] not in unavailable else []
         elif unavailable:
             context["equipment"] = sorted({"kettle", "stove", "microwave"} - unavailable)
-    if "vegan" in text or "vegetarian" in text:
+    if re.search(r"\bjain\b", text):
+        context["diet"] = "jain"
+    elif re.search(r"\bnon[ -]?vegetarian\b|\bnon[ -]?veg\b", text):
+        context["diet"] = "omnivore"
+    elif "vegan" in text or "vegetarian" in text:
         context["diet"] = "vegan" if "vegan" in text else "vegetarian"
     if "protein" in text or "fibre" in text or "fiber" in text:
         context["goal"] = "high-protein" if "protein" in text else "high-fibre"

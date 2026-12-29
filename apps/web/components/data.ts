@@ -1,7 +1,7 @@
 import type { Comparison } from "./comparison";
 
 export const cities = ["Bengaluru", "Chennai", "Delhi", "Hyderabad", "Mumbai", "Pune"] as const;
-export const diets = { omnivore: "No preference", eggetarian: "Eggetarian", vegetarian: "Vegetarian", vegan: "Vegan" };
+export const diets = { omnivore: "Non-vegetarian", jain: "Jain", eggetarian: "Eggetarian", vegetarian: "Vegetarian", vegan: "Vegan" };
 export const tools = { kettle: "Electric kettle", stove: "Stovetop", microwave: "Microwave", thermometer: "Food thermometer" };
 export const goals = { balanced: "Eat more balanced meals", "high-protein": "Get more protein", "high-fibre": "Get more fibre" };
 export const categories = ["Groceries", "Canteen", "Eating out", "Home cooking", "Delivery", "Other"] as const;

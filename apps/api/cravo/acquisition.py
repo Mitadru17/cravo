@@ -21,9 +21,10 @@ from .models import (
 )
 from .phase3_schema import ContextInput
 from .recommend import (
-    DIET_ORDER,
     KNOWN_GROUPS,
     PRICE_LIFETIME,
+    combined_diet,
+    diet_matches,
     matches,
     normalize,
     recipe_view,
@@ -366,7 +367,8 @@ def compare(db, user_id, profile, recipe, body, balance, *, current_context=None
     tools = set(profile["equipment"])
     if session.get("equipment") is not None:
         tools &= set(session["equipment"])
-    diet = min((profile["diet"], session.get("diet") or profile["diet"]), key=DIET_ORDER.get)
+    diet = combined_diet(profile["diet"], session.get("diet"))
+    diets = (diet, profile["diet"], session.get("diet"))
     serving_count = body.servings
 
     parts = []
@@ -413,7 +415,7 @@ def compare(db, user_id, profile, recipe, body, balance, *, current_context=None
     )
     exclusions = [normalize(value) for value in profile["exclusions"]]
     cook_problems = []
-    if DIET_ORDER[meal["diet"]] > DIET_ORDER[diet]:
+    if not diet_matches(meal, *diets):
         cook_problems.append("Does not match your diet")
     catalog_parts = (
         [
@@ -604,7 +606,7 @@ def compare(db, user_id, profile, recipe, body, balance, *, current_context=None
             reasons.append("Observation is stale or marked unavailable")
         if quote.quantity != serving_count:
             reasons.append("Quoted serving count differs from your request")
-        if not quote.diet or DIET_ORDER[quote.diet] > DIET_ORDER[diet]:
+        if not quote.diet or not diet_matches({"diet": quote.diet}, *diets):
             reasons.append("Dietary suitability needs confirmation")
         if exclusions:
             reasons.append(

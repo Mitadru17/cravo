@@ -23,7 +23,14 @@ from .models import (
     SavedRecipe,
     now,
 )
-from .recommend import DIET_ORDER, PRICE_LIFETIME, normalize, recipe_view, regional_prices
+from .recommend import (
+    DIET_ORDER,
+    JAIN_INGREDIENTS,
+    PRICE_LIFETIME,
+    normalize,
+    recipe_view,
+    regional_prices,
+)
 from .schemas import Diet, Input, Minutes, Tool
 
 router = APIRouter(prefix="/food/catalogue")
@@ -217,6 +224,9 @@ def search_terms(q):
         "vegan",
         "vegetarian",
         "eggetarian",
+        "jain",
+        "non",
+        "veg",
         "dinner",
         "lunch",
         "because",
@@ -385,12 +395,15 @@ def catalogue(
     except ValueError:
         raise HTTPException(422, "Check the spending or time limit in your search.") from None
     diet = diet or parsed.diet
+    profile = db.get(Profile, user.id)
+    jain_profile = bool(profile and profile.diet == "jain")
+    jain_filter = diet == "jain" or jain_profile
     minutes = minutes or parsed.minutes
     equipment = equipment or next(
         (tool for tool in ("kettle", "stove", "microwave") if tool in q.casefold()), None
     )
     if scope == "external":
-        if not words or diet or equipment or minutes or parsed.cap is not None:
+        if not words or diet or jain_profile or equipment or minutes or parsed.cap is not None:
             return dict(items=[], next_offset=None, total=0, state="restricted" if words else "ready")
         saved = saved_keys(db, user.id)
         state = "ready"
@@ -507,7 +520,22 @@ def catalogue(
         )
     if words:
         statement = statement.where(related_filter(words))
-    if diet:
+    if jain_filter:
+        statement = statement.where(
+            Recipe.diet.in_(("vegan", "vegetarian")),
+            Recipe.ingredients.any(),
+            ~Recipe.ingredients.any(
+                or_(
+                    ~RecipeIngredient.ingredient_id.in_(JAIN_INGREDIENTS),
+                    RecipeIngredient.ingredient.has(Ingredient.allergens_known.is_(False)),
+                )
+            ),
+        )
+    if jain_filter and profile and profile.diet == "vegan":
+        statement = statement.where(Recipe.diet == "vegan")
+    if diet == "omnivore":
+        statement = statement.where(Recipe.diet == "omnivore")
+    elif diet and diet != "jain":
         statement = statement.where(
             Recipe.diet.in_([value for value in DIET_ORDER if DIET_ORDER[value] <= DIET_ORDER[diet]])
         )
@@ -535,7 +563,7 @@ def catalogue(
     total = (
         0 if ranked else db.scalar(select(func.count()).select_from(statement.order_by(None).subquery()))
     )
-    if not (diet or equipment or minutes or cuisine or ranked):
+    if not (diet or jain_filter or equipment or minutes or cuisine or ranked):
         personal = select(PersonalRecipe).where(PersonalRecipe.user_id == user.id)
         if words:
             personal = personal.where(contains(PersonalRecipe.title, words))

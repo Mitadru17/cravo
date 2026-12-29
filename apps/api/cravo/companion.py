@@ -9,7 +9,7 @@ from . import acquisition
 from .config import today
 from .models import Ingredient, MealLog, PantryBatch, PersonalRecipe, Recipe, RecipeSource
 from .phase3_schema import CompareInput
-from .recommend import DIET_ORDER, SUBSTITUTIONS, catalog, parse_request, recommend
+from .recommend import SUBSTITUTIONS, catalog, diet_matches, parse_request, recipe_view, recommend
 
 DESTINATIONS = {
     "budget": "/budget",
@@ -106,7 +106,10 @@ def evaluate(db, user, profile, balance, message, previous=None, *, active_recip
             request += " pantry only"
         decision = decide(IntentInput(message=request[:500], mode="cook"), db, user)
         hits = [row for row in decision["choices"] if row["recommended"]]
-        meals = [dict(row["meal"], reason=row.get("reason") or row["recommended"].get("explanation")) for row in hits]
+        meals = [
+            dict(row["meal"], reason=row.get("reason") or row["recommended"].get("explanation"))
+            for row in hits
+        ]
         return response(
             f"I found {len(meals)} meal{'s' if len(meals) != 1 else ''} you can cook from your available stock."
             if meals
@@ -116,7 +119,9 @@ def evaluate(db, user, profile, balance, message, previous=None, *, active_recip
                 "cap": decision["cap"],
                 "notice": None,
                 "explanation_source": decision["explanation_source"],
-            } if meals else None,
+            }
+            if meals
+            else None,
             actions=[
                 navigation("today", "See meal options", q=request[:500]),
                 navigation("pantry", "Check pantry"),
@@ -191,7 +196,9 @@ def evaluate(db, user, profile, balance, message, previous=None, *, active_recip
         )
         target = profile.get("daily_calorie_target")
         if not logs:
-            message = "You haven't logged any meals today. That records no intake, not that you haven't eaten."
+            message = (
+                "You haven't logged any meals today. That records no intake, not that you haven't eaten."
+            )
         else:
             calories = sum(log.nutrition.get("calories", 0) or 0 for log in logs)
             protein = sum(log.nutrition.get("protein", 0) or 0 for log in logs)
@@ -320,7 +327,7 @@ def evaluate(db, user, profile, balance, message, previous=None, *, active_recip
         if (understood or re.search(r"\b(?:suggest|cook|want|eat|find|afford)\b", text))
         else None
     )
-    if previous and re.search(r"\b(?:vegetarian|vegan)\b", text):
+    if previous and re.search(r"\b(?:vegetarian|vegan|jain)\b", text):
         previous_recipe = next(
             (
                 action.get("query", {}).get("recipe")
@@ -333,17 +340,18 @@ def evaluate(db, user, profile, balance, message, previous=None, *, active_recip
             named_id = previous_recipe
             alternative_id = SUBSTITUTIONS.get(named_id)
             alternative = db.get(Recipe, alternative_id) if alternative_id else None
-            desired = "vegan" if "vegan" in text else "vegetarian"
-            limit = min((desired, profile["diet"]), key=DIET_ORDER.get)
-            if alternative and DIET_ORDER[alternative.diet] <= DIET_ORDER[limit]:
+            desired = "jain" if "jain" in text else "vegan" if "vegan" in text else "vegetarian"
+            if alternative and diet_matches(
+                recipe_view(alternative, {}, today()), profile["diet"], desired
+            ):
                 outcome = acquisition.compare(
                     db,
                     user.id,
-                    {**request_profile, "diet": limit},
+                    request_profile,
                     alternative,
                     CompareInput(recipe_id=alternative.id, cap=context.cap, minutes=context.minutes),
                     balance,
-                    current_context=context.model_dump(),
+                    current_context={**context.model_dump(), "diet": desired},
                 )
                 viable = next(
                     (option for option in outcome["options"] if option.get("recommended")), None

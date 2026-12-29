@@ -9,13 +9,15 @@ from sqlalchemy import delete, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from . import inventory
 from .config import ALLOW_DEMO, PRODUCTION, SessionLocal, today
 from .ledger import month
 from .models import (
     Budget,
     Expense,
-    PantryItem,
+    MealLog,
     Profile,
+    Recipe,
     Restriction,
     SessionToken,
     ShopQuote,
@@ -23,6 +25,7 @@ from .models import (
     UserEquipment,
     now,
 )
+from .recommend import nutrition, nutrition_complete
 from .schemas import Credentials
 
 router = APIRouter(prefix="/auth")
@@ -153,6 +156,7 @@ def demo(request: Request, response: Response, db: DB):
             diet="eggetarian" if persona == "protein" else "vegetarian",
             goal="high-protein" if persona == "protein" else "balanced",
             minutes=10 if persona == "hostel" else 25,
+            daily_calorie_target=2000,  # Illustrative sample target, not a recommendation.
         )
     )
     db.flush()
@@ -161,8 +165,37 @@ def demo(request: Request, response: Response, db: DB):
         db.add(Restriction(user_id=user.id, name="peanut"))
     else:
         db.add(UserEquipment(user_id=user.id, equipment_id="stove"))
-    for ingredient, amount in (("oats", 120), ("banana", 220), ("salt", 40)):
-        db.add(PantryItem(user_id=user.id, ingredient_id=ingredient, grams=amount))
+    # Record actual synthetic stock movements before consuming the sample meal.
+    # The remaining amounts match the demo pantry that comparisons expect.
+    for ingredient, amount in (("oats", 180), ("banana", 320), ("salt", 41)):
+        inventory.set_legacy(db, user.id, ingredient, {"grams": amount})
+    db.flush()
+    day = today()
+    for index, (key, logged_day) in enumerate(
+        (
+            ("apple-curd-bowl", day - timedelta(days=1)),
+            ("banana-kettle-oats", day),
+            ("corn-and-pea-couscous", day),
+        )
+    ):
+        recipe = db.get(Recipe, key)
+        if recipe is None:
+            continue
+        log = MealLog(
+            user_id=user.id,
+            recipe_id=key,
+            recipe=recipe,
+            servings=1,
+            day=logged_day,
+            nutrition=nutrition(recipe),
+            nutrition_complete=nutrition_complete(recipe),
+            request_key=f"demo-meal-{index}",
+        )
+        db.add(log)
+        db.flush()
+        if key == "banana-kettle-oats":
+            inventory.consume_meal(db, user.id, recipe, 1, log)
+
     db.add(
         ShopQuote(
             user_id=user.id,

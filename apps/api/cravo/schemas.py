@@ -15,7 +15,7 @@ from pydantic import (
 from .config import today
 
 City = Literal["Bengaluru", "Chennai", "Delhi", "Hyderabad", "Mumbai", "Pune"]
-Diet = Literal["omnivore", "eggetarian", "vegetarian", "vegan"]
+Diet = Literal["omnivore", "eggetarian", "vegetarian", "vegan", "jain"]
 Tool = Literal["kettle", "stove", "microwave", "thermometer"]
 Goal = Literal["balanced", "high-protein", "high-fibre"]
 Category = Literal["Groceries", "Canteen", "Eating out", "Home cooking", "Delivery", "Other"]
