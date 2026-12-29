@@ -20,7 +20,7 @@ test("daily calories stay private, update with confirmed servings and show optio
   await expect(card.getByText("No meals logged for this date.")).toBeVisible();
   await expect(card.getByText("2,000 kcal to target")).toBeVisible();
 
-  const recipe = page.getByRole("button", { name: /Banana kettle oats/i }).first();
+  const recipe = page.locator(".featured-grid").getByRole("button", { name: /Banana kettle oats/i }).first();
   await recipe.click();
   const details = page.getByRole("dialog");
   await details.getByRole("button", { name: "Log this meal" }).click();
