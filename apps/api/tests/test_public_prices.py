@@ -653,3 +653,46 @@ def test_paratha_search_multiple_restaurants_and_common_spelling(monkeypatch):
     assert prices[("Chai Chutney Chaat", "Aloo Paratha")] == 7500
     assert prices[("Kaaranji", "Aloo Paratha")] == 9500
     assert prices[("Chef Kitchen Food", "2 Aloo Paratha With Curd And Pickle")] == 10900
+
+
+def test_multiple_grocery_retailers_for_apples_eggs_and_poppy(client, monkeypatch):
+    from cravo import commerce, acquisition
+
+    account(client)
+    client.put("/food/location", json={"city": "Bengaluru", "pincode": "560098"}).raise_for_status()
+    monkeypatch.setattr(public_prices, "today", lambda: date(2026, 12, 29))
+    monkeypatch.setattr(commerce, "today", lambda: date(2026, 12, 29))
+    monkeypatch.setattr(acquisition, "today", lambda: date(2026, 12, 29))
+    monkeypatch.setattr(public_prices, "catalog_sources", lambda *_: [])
+    monkeypatch.setattr(public_prices, "web_page", lambda _: None)
+    for term in ("apples", "eggs", "poppy seeds", "posto", "milk"):
+        rows = client.get("/food/commerce/grocery-web", params={"q": term}).raise_for_status().json()
+        assert {"Blinkit", "BigBasket", "Zepto"} <= {row["vendor"] for row in rows["items"]}, term
+        assert all(row["price"] > 0 and row["url"] and not row["near_pin"] for row in rows["items"]), term
+        if term in {"poppy seeds", "posto"}:
+            assert rows["estimate"]["ingredient_id"] == "fdc-171330"
+            assert rows["estimate"]["paise_per_kg"] == 224100
+    assert not commerce.grocery_match("apples", "Apple Cider Vinegar")
+    assert not commerce.grocery_match("apples", "Custard Apple")
+    assert not commerce.grocery_match("egg", "Egg curry pack")
+    home = next(row for row in client.post("/food/compare", json={
+        "recipe_id":"aloo-posto","cap":30000,"minutes":90,"local_minutes":10
+    }).raise_for_status().json()["options"] if row["channel"] == "home")
+    assert home["checkout"] > 0
+    assert not home["missing"]
+
+
+def test_local_market_quantity_estimate_and_shop_types(client, monkeypatch):
+    from cravo import commerce, market_prices
+
+    account(client)
+    client.put("/food/location", json={"city": "Bengaluru", "pincode": "560098"}).raise_for_status()
+    monkeypatch.setattr(commerce, "today", lambda: date(2026, 12, 29))
+    monkeypatch.setattr(market_prices, "refresh_retail", lambda *_: None)
+    for term, preferred in [("apple", "Produce shop"), ("egg", "Grocery shop"), ("chicken breast", "Meat shop"), ("poppy seeds", "Grocery shop")]:
+        data = client.get("/food/location/prices", params={"q": term}).raise_for_status().json()
+        assert data["estimate"]["paise_per_kg"] > 0, term
+        assert preferred in data["shop_types"], term
+        assert "restaurant" not in str(data["shop_types"]).lower()
+    unknown = client.get("/food/location/prices", params={"q":"fictional spice 123"}).raise_for_status().json()
+    assert unknown["estimate"] is None and not unknown["shop_types"]

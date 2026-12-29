@@ -461,17 +461,53 @@ def markets(
     )
 
 
+def likely_shop_types(ingredient):
+    from .food_graph import category, words
+
+    # These are shopping suggestions only, not inventory information.
+    general = [TAGS[key] for key in ("grocery", "convenience", "supermarket", "marketplace")]
+    name = words(ingredient.name)
+    if ingredient.id in {"chilli", "garlic", "ginger", "coriander", "mint", "curry-leaves", "fenugreek-greens"} or category(name) in {"fruit", "vegetables"}:
+        return [TAGS["greengrocer"], *general]
+    if category(name) == "meat":
+        primary = "seafood" if re.search(r"\b(?:fish|shrimp|prawn|salmon|tilapia|mackerel)\b", name) else "butcher"
+        return [TAGS[primary], TAGS["supermarket"], TAGS["marketplace"]]
+    return general
+
+
 @router.get("/prices")
 def area_prices(db: DB, user: Account, q: Annotated[str, Query(min_length=2, max_length=80)]):
+    from .commerce import grocery_ingredient, ingredient_estimate
     from .food_graph import ingredient_search
 
     selected = view(db, user.id)
-    statement, _ = ingredient_search(db, q)
-    needs = [{"id": item.id, "name": item.name} for item in db.scalars(statement.limit(4))]
+    term = q.strip()
+    ingredient = grocery_ingredient(db, term)
+    if ingredient is not None:
+        needs = [{"id": ingredient.id, "name": ingredient.name}]
+    else:
+        statement, _ = ingredient_search(db, term)
+        needs = [{"id": item.id, "name": item.name} for item in db.scalars(statement.limit(4))]
     status = ""
     if needs:
         try:
             market_prices.refresh_retail(db, selected["city"])
         except HTTPException:
             status = "Open Prices is temporarily unavailable. Showing any saved regional readings."
-    return {"items": market_prices.market_rows(db, selected["city"], needs), "status": status}
+    rows = market_prices.market_rows(db, selected["city"], needs)
+    estimate = ingredient_estimate(db, selected["city"], term, ingredient) if ingredient else None
+    # Prefer actual regional retail observations if available, excluding wholesale
+    # readings that cannot be represented as a kirana retail quote.
+    retail = [row for row in rows if ingredient and row["ingredient"] == ingredient.id and row["kind"] == "retail observation"]
+    if retail:
+        estimate = {
+            "ingredient": ingredient.name,
+            "ingredient_id": ingredient.id,
+            "city": selected["city"],
+            "date": max(row["date"] for row in retail),
+            "paise_per_kg": int(median(row["paise_per_kg"] for row in retail)),
+            "source": "Open Prices regional retail observations · median of dated readings",
+            "modelled": False,
+        }
+    return {"items": rows, "status": status, "estimate": estimate,
+            "shop_types": likely_shop_types(ingredient) if ingredient else []}

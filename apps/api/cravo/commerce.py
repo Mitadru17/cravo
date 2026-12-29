@@ -65,12 +65,14 @@ INGREDIENT_EXCLUSIONS = {
     "onion": r"\b(?:powder|paste|dried|fried|flakes|rings|sauces?|ketchup|chips|mix|makhana)\b",
     "potato": r"\b(?:chips|fries|starch|mash|powder|sweet|wedges|snack)\b",
     "banana": r"\b(?:leaves|leaf|cookies?|chips|puffs|flour|powder|cereal|bread)\b",
+    "apple": r"\b(?:custard apple|apple ber|pineapple|juice|vinegar|puree|jam|dried|chips|cider|maida|besan|cables?|iphone|ipad|airpods?|charger|watch)\b",
+    "egg": r"\b(?:egg curry|egg roll|egg noodles|egg masala|egg sandwich|egg powder|eggless|mayonnaise|cake|biscuit|chocolate)\b",
     "rice": r"\b(?:poha|puffed|flour|flakes|cooked|mix|idli|vermicelli|ready to eat)\b",
 }
 
 
 def singular_ingredient(term):
-    return {"tomatoes": "tomato", "onions": "onion", "potatoes": "potato", "bananas": "banana"}.get(
+    return {"tomatoes": "tomato", "onions": "onion", "potatoes": "potato", "bananas": "banana", "apples": "apple", "eggs": "egg"}.get(
         term, term
     )
 

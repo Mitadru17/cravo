@@ -5,6 +5,7 @@ import { OFFLINE } from "./offline";
 import { ArrowUpRight, LocateFixed, MapPin, Navigation, Search, Store } from "lucide-react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { Alert, AsyncForm, Blank } from "./common";
 import { api, cash, dateLabel } from "./data";
@@ -20,11 +21,17 @@ export type MarketPoint = {lat:number;lon:number};
 export type MarketPlace = MarketPoint & {id:string;name:string;category:string;group?: "groceries" | "eateries";address:string;hours:string;url:string;distance:number};
 type MarketResult = {places:MarketPlace[];centre:MarketPoint;scope:string;source:string;coverage?:string};
 type MarketPrice = {name:string; market:string; variety?:string; kind:string; date:string; paise_per_kg:number; url:string; provider:string; low?:number;high?:number};
+type MarketEstimate = {ingredient:string; ingredient_id:string; city:string; date:string; paise_per_kg:number; source:string;modelled:boolean};
+type MarketPrices = {items:MarketPrice[];status:string;estimate?:MarketEstimate|null;shop_types?:string[]};
 
 export function MarketsPage() {
   const {location, loading} = useShoppingLocation();
-  const locationKey = [location.city,location.pincode,location.area,location.point?.lat,location.point?.lon].join("/");
-  return <Markets key={locationKey} loading={loading} city={location.city} area={location.area} pincode={location.pincode} />;
+  const params = useSearchParams();
+  const initialQuery = (params.get("q") ?? "").trim().slice(0,80);
+  const initialGrams = Math.min(50000,Math.max(1,Math.floor(Number(params.get("required_g")) || 500)));
+  const locationKey = [location.city,location.pincode,location.area,location.point?.lat,location.point?.lon,initialQuery,initialGrams].join("/");
+  return <Markets key={locationKey} loading={loading} city={location.city} area={location.area} pincode={location.pincode}
+    initialQuery={initialQuery} initialGrams={initialGrams} />;
 }
 
 const EATERIES = new Set(["Restaurant", "Fast food", "Café", "Food court", "Canteen", "Ice cream shop"]);
@@ -44,10 +51,10 @@ function GoogleMap({query, centre, zoom}: {query:string;centre?:MarketPoint;zoom
   </div>;
 }
 
-function Markets({ loading, city, area, pincode }: {loading:boolean;city:string;area:string;pincode:string}) {
+function Markets({ loading, city, area, pincode, initialQuery, initialGrams }: {loading:boolean;city:string;area:string;pincode:string;initialQuery:string;initialGrams:number}) {
   const [radius,setRadius] = useState("5000");
   const [category,setCategory] = useState("");
-  const [kind,setKind] = useState("");
+  const [kind,setKind] = useState(initialQuery ? "groceries" : "");
   const [shopQuery,setShopQuery] = useState("");
   const [limit,setLimit] = useState(8);
   const [mapVisible,setMapVisible] = useState(!OFFLINE);
@@ -59,8 +66,11 @@ function Markets({ loading, city, area, pincode }: {loading:boolean;city:string;
   const [error,setError] = useState("");
   const [pending,setPending] = useState(false);
   const [attempt,setAttempt] = useState(0);
-  const [produce,setProduce] = useState("");
-  const [prices,setPrices] = useState<{items:MarketPrice[];status:string}>();
+  const [produce,setProduce] = useState(initialQuery);
+  const [grams,setGrams] = useState(initialGrams);
+  const [prices,setPrices] = useState<MarketPrices>();
+  const [priceError,setPriceError] = useState("");
+  const [autoPending,setAutoPending] = useState(initialQuery.length >= 2);
   const onSelect = useCallback((id: string) => setSelected(id), []);
 
   useEffect(() => {
@@ -77,23 +87,62 @@ function Markets({ loading, city, area, pincode }: {loading:boolean;city:string;
     return () => stop.abort();
   }, [point,radius,loading,attempt]);
 
+  useEffect(() => {
+    if (loading || initialQuery.length < 2) return;
+    const stop = new AbortController();
+    api<MarketPrices>("food/location/prices?" + new URLSearchParams({q:initialQuery}),"GET",undefined,stop.signal)
+      .then(value => {setPrices(value);setPriceError("");})
+      .catch(error => {if (!stop.signal.aborted) setPriceError(error.message);})
+      .finally(() => {if (!stop.signal.aborted) setAutoPending(false);});
+    return () => stop.abort();
+  }, [initialQuery,loading]);
+  const likelyTypes = prices?.shop_types ?? [];
+  const isLikely = (place:MarketPlace) => likelyTypes.includes(place.category);
   const terms = shopQuery.trim().toLocaleLowerCase().split(/\s+/);
   const groupOf = (place:MarketPlace) => place.group || (EATERIES.has(place.category) ? "eateries" : "groceries");
   const grouped = (result?.places ?? []).filter(place => !kind || groupOf(place) === kind);
   const visible = grouped.filter(place => (!category || place.category === category) &&
-    terms.every(term => `${place.name} ${place.address}`.toLocaleLowerCase().includes(term)));
+    terms.every(term => `${place.name} ${place.address}`.toLocaleLowerCase().includes(term)))
+    .sort((left,right) => (Number(isLikely(right))-Number(isLikely(left))) || left.distance-right.distance);
   const shown = Math.max(limit, visible.findIndex(place => place.id === selected) + 1);
   const categories = [...new Set(grouped.map(place => place.category))].sort();
   const googleArea = result?.scope === "visible area" || result?.scope === "detected area"
     ? result.centre.lat + "," + result.centre.lon
     : [area, city, pincode, "India"].filter(Boolean).join(", ");
-  const googleQuery = [shopQuery.trim() || category || marketGroups.find(([value]) => value === kind)?.[2] || "food places", "near", googleArea].join(" ");
+  const likelyGoogleQuery = kind === "groceries" && likelyTypes.length ? (likelyTypes.includes("Produce shop") ? "greengrocers and supermarkets" : likelyTypes.includes("Meat shop") ? "butcher shops and supermarkets" : likelyTypes.includes("Fish shop") ? "fish shops and supermarkets" : "kirana grocery stores and supermarkets") : "";
+  const googleQuery = [shopQuery.trim() || category || likelyGoogleQuery || marketGroups.find(([value]) => value === kind)?.[2] || "food places", "near", googleArea].join(" ");
   const selectedPlace = visible.find(place => place.id === selected);
   const embedQuery = selectedPlace ? selectedPlace.name + " " + selectedPlace.lat + "," + selectedPlace.lon : googleQuery;
   const zoom = radius === "5000" ? 13 : radius === "2500" ? 14 : 15;
   const googleActive = !OFFLINE && Boolean(GOOGLE_EMBED_KEY) && mapProvider === "google";
   const canSearch = moved && result && Math.hypot(moved.lat-result.centre.lat,moved.lon-result.centre.lon) > 0.001;
   return <div className="phase7-flow markets-page">
+    <section className="surface phase7-flow" aria-label="Local market price estimate"><div><h2>Estimate a local grocery purchase</h2>
+      <p className="muted">Pick an ingredient and quantity. A regional planning estimate can help compare a kirana visit with online grocery packs; no individual store price or stock is guaranteed.</p></div>
+      <AsyncForm className="commerce-query market-price-query" action={async () => {
+        setPriceError("");
+        const value = await api<MarketPrices>("food/location/prices?" + new URLSearchParams({q:produce}));
+        setPrices(value);setKind("groceries");setCategory("");setShopQuery("");setLimit(8);
+      }}>{busy => <><VisualSearch scope="ingredients" label="Search regional produce" value={produce}
+        placeholder="Tomato, potato or onion" onSearch={term => setProduce(term.slice(0,80))} />
+        <label>Quantity (g)<input type="number" min={1} max={50000} value={grams} onChange={event=>setGrams(Math.min(50000,Math.max(1,Math.floor(Number(event.target.value)||1))))} /></label>
+        <button className="button primary" disabled={busy || autoPending || produce.length < 2}><Search size={16} /> {busy || autoPending ? "Searching…" : "Find regional prices"}</button></>}</AsyncForm>
+      {priceError && <Alert>{priceError}</Alert>}
+      {prices?.status && <p role="status">{prices.status}</p>}
+      {prices?.estimate && <div className="surface grocery-estimate" aria-label="Quantity estimate">
+        <div className="grocery-estimate-summary"><div className="pack-picture"><FoodImage food={{name:prices.estimate.ingredient}} ingredient /></div>
+          <div><span className="grocery-estimate-tag">Regional planning estimate · {prices.estimate.city}</span><h3>{prices.estimate.ingredient}</h3><p>{cash(prices.estimate.paise_per_kg)}/kg</p></div>
+          <div className="grocery-estimate-total" aria-live="polite"><small>Estimated for {grams} g</small><strong>{cash(Math.round(prices.estimate.paise_per_kg*grams/1000))}</strong></div>
+        </div>
+        <p className="muted">{prices.estimate.source} · {dateLabel(prices.estimate.date)}. {prices.estimate.modelled ? "Sample budget model, not measured store data." : "Dated regional or public pack benchmark, not an individual shop quotation."}</p>
+      </div>}
+      {prices && !prices.estimate && <Blank title="No verified regional estimate for this ingredient"><Link href="/compare">Check available online grocery packs</Link></Blank>}
+      {likelyTypes.length > 0 && <p className="muted">Likely shop types: {likelyTypes.join(", ")}. Ask the shop to confirm price and stock; suggested places are not live inventory.</p>}
+      {!!prices?.items.length && <details><summary>View dated retail and wholesale observations</summary><ul className="work-rows">{prices.items.map((row,index) => <li key={row.url + index} className="public-price-row">
+        <FoodImage food={row} ingredient /><span><strong>{row.name} · {row.market}</strong><small>{row.variety && row.variety + " · "}{row.kind} · {row.provider === "agmarknet" ? "AGMARKNET" : "Open Prices"} · {dateLabel(row.date)}</small></span>
+        <span><strong>{cash(row.paise_per_kg)}/kg</strong>{row.low != null && row.high != null && <small>{cash(row.low)}–{cash(row.high)}/kg</small>}</span>
+        <a className="text-button" href={row.url} target="_blank" rel="noreferrer">Source <ArrowUpRight size={15} /></a></li>)}</ul></details>}
+    </section>
     <section className="surface phase7-flow market-directory">
       <div className="section-heading"><div><h2>Local food places</h2><p className="muted">Find kirana stores, produce markets, restaurants, cafés and canteens around your selected area.</p></div><LocationButton /></div>
       <div className="market-controls">
@@ -131,13 +180,13 @@ function Markets({ loading, city, area, pincode }: {loading:boolean;city:string;
         </div>}
         <div className={"market-layout" + (mapVisible ? "" : " market-list-only")}>
           <div className="market-list">
-            <p role="status" className="market-count">{visible.length} {visible.length === 1 ? "mapped place" : "mapped places"} · Nearest first</p>
+            <p role="status" className="market-count">{visible.length} {visible.length === 1 ? "mapped place" : "mapped places"} · {likelyTypes.length ? "Suggested shop types first" : "Nearest first"}</p>
             <ul>{visible.slice(0,shown).map(place => <li key={place.id} className="market-stop">
               <button type="button" onClick={() => {if (mapVisible) onSelect(place.id);else setSelected(selected === place.id ? "" : place.id);}}
                 aria-pressed={selected === place.id}>
                 <Store size={20} aria-hidden /><span><strong>{place.name}</strong><small>{place.category} · {place.distance < 1 ?
                   Math.round(place.distance*1000) + " m" : place.distance.toFixed(1) + " km"}</small>
-                  {place.address && <small>{place.address}</small>}</span>
+                  {place.address && <small>{place.address}</small>}{isLikely(place) && <small>Likely shop type · stock unverified</small>}</span>
               </button>
               {!OFFLINE && <a className="text-button market-directions" href={"https://www.google.com/maps/dir/?" + new URLSearchParams({api:"1",destination:place.lat + "," + place.lon})}
                 target="_blank" rel="noreferrer" aria-label={"Get directions to " + place.name}><Navigation size={16} aria-hidden /> Directions</a>}
@@ -158,20 +207,6 @@ function Markets({ loading, city, area, pincode }: {loading:boolean;city:string;
         </div>
         <p className="muted market-source"><MapPin size={15} /> {result.source} · {result.scope} · Distances are approximate straight-line estimates. {OFFLINE && <>OpenStreetMap contributors · <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">Attribution (opens online)</a></>}</p>
       </>}
-    </section>
-    <section className="surface phase7-flow"><div><h2>Look up regional produce prices</h2>
-      <p className="muted">Retail and wholesale observations are listed separately. Map markers show shop locations.</p></div>
-      <AsyncForm className="commerce-query market-price-query" action={async () => {
-        setPrices(await api("food/location/prices?" + new URLSearchParams({q:produce})));
-      }}>{busy => <><VisualSearch scope="ingredients" label="Search regional produce" value={produce}
-        placeholder="Tomato, potato or onion" onSearch={term => setProduce(term.slice(0,80))} />
-        <button className="button primary" disabled={busy || produce.length < 2}><Search size={16} /> {busy ? "Searching…" : "Find regional prices"}</button></>}</AsyncForm>
-      {prices?.status && <p role="status">{prices.status}</p>}
-      {prices && (prices.items.length ? <ul className="work-rows">{prices.items.map((row,index) => <li key={row.url + index} className="public-price-row">
-        <FoodImage food={row} ingredient /><span><strong>{row.name} · {row.market}</strong><small>{row.variety && row.variety + " · "}{row.kind} · {row.provider === "agmarknet" ? "AGMARKNET" : "Open Prices"} · {dateLabel(row.date)}</small></span>
-        <span><strong>{cash(row.paise_per_kg)}/kg</strong>{row.low != null && row.high != null && <small>{cash(row.low)}–{cash(row.high)}/kg</small>}</span>
-        <a className="text-button" href={row.url} target="_blank" rel="noreferrer">Source <ArrowUpRight size={15} /></a></li>)}</ul> :
-        <Blank title="No dated price observations for this search"><Link href="/compare">Check online grocery packs</Link></Blank>)}
     </section>
   </div>;
 }

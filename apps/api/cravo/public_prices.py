@@ -137,6 +137,8 @@ def matches(query, title):
         "onions": "onion",
         "potatoes": "potato",
         "bananas": "banana",
+        "apples": "apple",
+        "eggs": "egg",
         "alu": "aloo",
         "aloo": "aloo",
         "parantha": "paratha",
@@ -251,15 +253,17 @@ def grocery_rows(query, selected, acceptable, ingredient_id=None):
             if not (unit == "g" and source.get("min_grams", 0) <= size <= source.get("max_grams", 0)):
                 continue
         sources.append(source)
-    if not config.OFFLINE and not sources and len(term) >= 2:
-        # Query the confirmed provider when permitted. Exact catalogue aliases
-        # can broaden the search without pretending an unrelated product matches.
-        sources = catalog_sources(term, size, unit, acceptable)
-        if not sources and ingredient_id:
+    if not config.OFFLINE and len({source["vendor"] for source in sources}) < 2 and len(term) >= 2:
+        # One known retailer should not stop an authorised catalogue lookup for
+        # additional matching retailers. Keep saved pack evidence alongside the new results.
+        discovered = catalog_sources(term, size, unit, acceptable)
+        if not discovered and not sources and ingredient_id:
             aliases = food_graph.ALIASES.get(ingredient_id, ())
             alternative = next((alias for alias in aliases if alias != term), None)
             if alternative:
-                sources = catalog_sources(alternative, size, unit, acceptable)
+                discovered = catalog_sources(alternative, size, unit, acceptable)
+        known_urls = {source["url"] for source in sources}
+        sources.extend(source for source in discovered if source["url"] not in known_urls)
     rows = []
     for source in sources:
         title, pack = source["title"], source["pack"]
