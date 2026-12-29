@@ -123,6 +123,8 @@ def regional_prices(db, city, day, ingredient_ids=None):
     from .market_prices import consumer_price_estimates
 
     for fallback in consumer_price_estimates(day):
+        if ingredient_ids is not None and fallback.ingredient_id not in keys:
+            continue
         current = result.get(fallback.ingredient_id)
         if current is None or day - current.observed_on > timedelta(days=PRICE_LIFETIME):
             result[fallback.ingredient_id] = fallback
