@@ -27,3 +27,24 @@ test("visual nutrition and spending controls expose real values and filter trans
   await expect(page.getByRole("heading",{name:"Nutrition from logged meals"})).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
 });
+
+test("confirmed expense changes the visible dashboard ring and accessible percentage", async ({page}) => {
+  await page.emulateMedia({reducedMotion:"no-preference"});
+  await page.setViewportSize({width:1366,height:768});
+  await page.goto("/demo");
+  await page.getByRole("button",{name:"Open demo"}).click();
+  const ring=page.getByRole("progressbar",{name:"Food budget used"});
+  await expect(ring).toBeVisible();
+  const before=Number(await ring.getAttribute("aria-valuenow"));
+  const arc=ring.locator("g circle").first();
+  const arcLength=()=>arc.evaluate(element=>Number.parseFloat(getComputedStyle(element).strokeDasharray));
+  await expect.poll(arcLength).toBeGreaterThan(0);
+  await page.getByRole("button",{name:"Log expense"}).click();
+  const expense=page.getByRole("dialog",{name:"Record an expense"});
+  await expense.getByLabel("Amount (₹)").fill("100");
+  await expense.getByLabel("What did you buy?").fill("Chart confirmation test");
+  await expense.getByRole("button",{name:"Record expense"}).click();
+  await expect.poll(async()=>Number(await ring.getAttribute("aria-valuenow"))).toBeGreaterThan(before);
+  const after=Number(await ring.getAttribute("aria-valuenow"));
+  await expect.poll(arcLength).toBeGreaterThan((after-.6)/100*2*Math.PI*51);
+});
