@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowLeft, ArrowRight, ArrowUpRight, Bookmark, Clock3, Plus, SlidersHorizontal, Utensils } from "lucide-react";
+import { ArrowLeft, ArrowRight, ArrowUpRight, Bookmark, Clock3, Flame, Plus, SlidersHorizontal, Utensils } from "lucide-react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -46,6 +46,7 @@ export function RecipeCard({ meal, onOpen, children }: {
   meal: Recipe | Meal; onOpen: () => void; children?: React.ReactNode;
 }) {
   const status = "status" in meal ? meal.status : "catalogued";
+  const energy = "nutrition" in meal && meal.nutrition_complete !== false && Number.isFinite(meal.nutrition?.calories) ? Math.round(meal.nutrition.calories) : null;
   return <article className="catalog-card">
     <div className="catalog-card-dish">
       <button className="catalog-card-main" type="button" onClick={onOpen} aria-label={"View " + meal.name}>
@@ -55,11 +56,12 @@ export function RecipeCard({ meal, onOpen, children }: {
       <div className="catalog-card-copy">
         <span className="catalog-facts">
           {meal.minutes != null && <span><Clock3 size={15} /> {meal.minutes} min</span>}
+          {energy != null && <span title="Estimated calories per serving"><Flame size={15} /> {energy} kcal</span>}
           {meal.diet && <span>{diets[meal.diet]}</span>}
           {"cuisine" in meal && meal.cuisine && <span>{meal.cuisine}</span>}
           {status === "personal" && <span>My recipe</span>}
         </span>
-        <span className="catalog-price">{meal.cost == null || meal.pricing === "stale" ? "Cost unverified" :
+        <span className={"catalog-price" + (meal.cost == null || meal.pricing === "stale" ? " catalog-price-unverified" : "")}>{meal.cost == null || meal.pricing === "stale" ? "Cost unverified" :
           <><strong>{cash(meal.cost)}</strong> estimated / serving</>}</span>
       </div>
     </div>
@@ -333,6 +335,8 @@ function DiscoverView({ direct, media, cook, onMeal, identity }: Props & {
 
   const combined = Array.from(new Map([...(local?.items ?? []), ...(progressive && page === 1 ? remote?.items ?? [] : [])].map(row => [row.id,row])).values());
   const filter = (name:string, value:string) => window.history.pushState(null,"",url({[name]:value},true));
+  const activeFilters = [diet, equipment, minutes, cuisine].filter(Boolean).length;
+  const clearFilters = () => window.history.pushState(null,"",url({diet:"",equipment:"",minutes:"",cuisine:""},true));
   return <>
     <section className="surface discover-controls" aria-label="Food catalogue">
       <div className="discover-control-top">
@@ -348,7 +352,7 @@ function DiscoverView({ direct, media, cook, onMeal, identity }: Props & {
         placeholder={panel === "ingredients" ? "Try paneer, coriander or tamatar" : "Try chicken biryani or 10-minute kettle meals"}
         onPick={item => select({type:panel === "ingredients" ? "ingredient" : "recipe",id:item.id})}
         onSearch={q => window.history.pushState(null,"",url({q},true))} />}
-      {panel === "local" && <details className="catalog-filters"><summary><SlidersHorizontal size={16} /> Filters</summary>
+      {panel === "local" && <details className="catalog-filters"><summary><SlidersHorizontal size={16} /> Filters {activeFilters > 0 && <span className="filter-count">{activeFilters} active</span>}</summary>
         <div className="fields"><label>Diet<select value={diet} onChange={event => filter("diet",event.target.value)}>
           <option value="">Any diet</option>{Object.entries(diets).filter(([id]) => id !== "omnivore").map(([id, name]) => <option key={id} value={id}>{name}</option>)}</select></label>
           <label>Equipment<select value={equipment} onChange={event => filter("equipment",event.target.value)}>
@@ -356,7 +360,7 @@ function DiscoverView({ direct, media, cook, onMeal, identity }: Props & {
           <label>Cuisine<select value={cuisine} onChange={event => filter("cuisine",event.target.value)}>
             <option value="">All cuisines</option>{cuisines.map(name => <option key={name}>{name}</option>)}</select></label>
           <label>Time limit (min)<input type="number" min={1} max={180} value={minutes} onChange={event => filter("minutes",event.target.value)} /></label>
-        </div></details>}
+        </div>{activeFilters > 0 && <button className="text-button filter-clear" type="button" onClick={clearFilters}>Clear filters</button>}</details>}
     </section>
     {panel === "products" && <DiscoverProducts initial={current} />}
     {panel !== "products" && <>
@@ -373,8 +377,11 @@ function DiscoverView({ direct, media, cook, onMeal, identity }: Props & {
         </span></button></article>)}</div>}
     {!error && ((!local && !combined.length) || externalPending) && <FoodSkeleton count={combined.length ? 2 : 3}
       label={combined.length ? "Looking for more recipes" : "Loading catalogue"} />}
-    {local && !externalPending && !combined.length && !error && <Blank title={panel === "saved" ? "No saved recipes found" : "No matches found"}>
-      {panel === "saved" ? "Save a recipe from Discover to find it here." : "Try a dish name, an ingredient or a broader filter."}</Blank>}
+    {local && !externalPending && !combined.length && !error && <div className="catalog-empty">
+      <Blank title={panel === "saved" ? "No saved recipes found" : "No matches found"}>
+        {panel === "saved" ? "Save a recipe from Discover to find it here." : "Try a dish name, an ingredient or a broader filter."}
+      </Blank>{(current || activeFilters > 0) && <button type="button" className="button secondary" onClick={() => window.history.pushState(null,"",url({q:"",diet:"",equipment:"",minutes:"",cuisine:""},true))}>Clear search and filters</button>}
+    </div>}
     {remote?.state === "unavailable" && <div className="provider-note" role="status">
       <p>Some recipes are temporarily unavailable. You can still browse the recipes shown here.</p>
       <button className="text-button" type="button" onClick={() => setRefresh(refresh + 1)}>Retry recipe sources</button>
