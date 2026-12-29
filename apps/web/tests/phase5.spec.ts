@@ -80,6 +80,7 @@ test("Dadi routes to the receipt flow and keeps character controls working with 
   await location.getByRole("textbox", {name:"Delivery pincode"}).fill("560034");
   await location.getByRole("button", {name:"Save location"}).click();
   await expect(location).toHaveCount(0);
+  await page.getByRole("button", { name: "Privacy & Dadi" }).click();
   await page.getByRole("button", { name: "Enable browser alerts" }).click();
   await expect(page.getByRole("status").filter({ hasText: "In-app reminders remain available" })).toBeVisible();
   await page.getByLabel("Appearance").selectOption("hidden");

@@ -1,12 +1,14 @@
 "use client";
 
-import { Bell, LocateFixed, Mic, ShieldCheck, Sparkles } from "lucide-react";
+import { Bell, LocateFixed, Mic, ShieldCheck, Sparkles, Flame, Leaf, CookingPot, ChefHat, Soup, Sunrise, Sun, Moon, ShoppingBasket, Store, Truck, Heart, Plus, X, Volume2, MessageCircle } from "lucide-react";
 import { useEffect, useState } from "react";
+import Image from "next/image";
 import { Alert, AsyncForm } from "./common";
 import { api } from "./data";
 import { type DadiPreferences, setDadiPreferences, useDadiPreferences } from "./dadi-settings";
 import { LocationButton } from "./shopping-location";
 import { ProductSearch } from "./food-picker";
+import { VisualChoice } from "./visual-choice";
 
 type Taste = {
   favorites: string[]; dislikes: string[]; cuisines: string[]; names: Record<string, string>;
@@ -14,33 +16,57 @@ type Taste = {
 };
 export function TastePanel() {
   const [value, setValue] = useState<Taste>();
+  const [cuisineDraft, setCuisineDraft] = useState("");
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
   const [picking, setPicking] = useState<"favorites" | "dislikes">();
   useEffect(() => {
     const stop = new AbortController();
-    api<Taste>("food/preferences", "GET", undefined, stop.signal).then(setValue)
+    api<Taste>("food/preferences", "GET", undefined, stop.signal).then(row => {setValue(row);setCuisineDraft(row.cuisines.join(", "));})
       .catch(failure => {if (!stop.signal.aborted) setError(failure.message);});
     return () => stop.abort();
   }, []);
   return <section className="surface">
     <h2>Food preferences</h2>
     {error && <Alert>{error}</Alert>}
+    {!value && !error && <p role="status" className="muted">Loading food preferences…</p>}
     {value && <AsyncForm action={async form => {
       const saved = await api<Taste>("food/preferences", "PUT", {
         favorites: value.favorites, dislikes: value.dislikes, cuisines: String(form.get("cuisines")).split(",").map(v => v.trim()).filter(Boolean),
         spice: form.get("spice"), experience: form.get("experience"), meal_slot: form.get("slot"), shopping: form.get("shopping"),
       });
-      setValue(saved);setMessage("Food preferences saved.");
+      setValue(saved);setCuisineDraft(saved.cuisines.join(", "));setMessage("Food preferences saved.");
     }}>{busy => <>
-      <div className="fields"><label>Favorite cuisines<input name="cuisines" defaultValue={value.cuisines.join(", ")} placeholder="Bengali, Punjabi, Karnataka" maxLength={250} /></label>
-        <label>Spice preference<select name="spice" defaultValue={value.spice}><option value="mild">Mild</option><option value="medium">Medium</option><option value="hot">Hot</option></select></label>
-        <label>Cooking experience<select name="experience" defaultValue={value.experience}><option value="learning">Learning</option><option value="regular">I cook regularly</option><option value="confident">Confident cook</option></select></label>
-        <label>Meal I usually plan<select name="slot" defaultValue={value.meal_slot}><option value="breakfast">Breakfast</option><option value="lunch">Lunch</option><option value="dinner">Dinner</option></select></label>
-        <label>Shopping preference<select name="shopping" defaultValue={value.shopping}><option value="any">Any shop</option><option value="local">Local shops</option><option value="online">Online groceries</option></select></label></div>
+      <fieldset className="visual-choice"><legend>Favorite cuisines</legend>
+        <div className="visual-options visual-options-photo cuisine-options">{[
+          ["Bengali","/food/machher-jhol.webp"],["Punjabi","/food/palak-paneer.webp"],
+          ["Karnataka","/food/bisi-bele-bath.webp"],["Gujarati","/food/khaman-dhokla.webp"],
+          ["Kerala","/food/appam.webp"],["Hyderabadi","/food/hyderabadi-biryani.webp"],
+        ].map(([name, image]) => {
+          const selected = cuisineDraft.split(",").map(item => item.trim()).filter(Boolean);
+          const active = selected.some(item => item.toLowerCase() === name.toLowerCase());
+          return <button key={name} type="button" className="cuisine-option" aria-pressed={active}
+            onClick={() => setCuisineDraft((active ? selected.filter(item => item.toLowerCase() !== name.toLowerCase()) : [...selected, name]).join(", ").slice(0,250))}>
+            <span className="visual-option-photo"><Image src={image} alt="" fill sizes="140px" unoptimized /></span><span>{name}</span>
+          </button>;
+        })}</div>
+        <label>Selected cuisines or add your own<input name="cuisines" value={cuisineDraft} onChange={event => setCuisineDraft(event.target.value)} placeholder="Bengali, Punjabi, Karnataka" maxLength={250} /></label>
+      </fieldset>
+      <VisualChoice legend="Spice preference" name="spice" selected={value.spice} options={[
+        {value:"mild",label:"Mild",icon:Leaf},{value:"medium",label:"Medium",icon:Flame},{value:"hot",label:"Hot",icon:Flame},
+      ]} />
+      <VisualChoice legend="Cooking experience" name="experience" selected={value.experience} options={[
+        {value:"learning",label:"Learning",icon:Soup},{value:"regular",label:"Regular cook",icon:CookingPot},{value:"confident",label:"Confident cook",icon:ChefHat},
+      ]} />
+      <VisualChoice legend="Meal I usually plan" name="slot" selected={value.meal_slot} options={[
+        {value:"breakfast",label:"Breakfast",icon:Sunrise},{value:"lunch",label:"Lunch",icon:Sun},{value:"dinner",label:"Dinner",icon:Moon},
+      ]} />
+      <VisualChoice legend="Shopping preference" name="shopping" selected={value.shopping} options={[
+        {value:"any",label:"Any shop",icon:ShoppingBasket},{value:"local",label:"Local shops",icon:Store},{value:"online",label:"Online groceries",icon:Truck},
+      ]} />
       {(["favorites", "dislikes"] as const).map(field => <div key={field} className="preference-foods">
-        <div className="section-heading"><h3>{field === "favorites" ? "Favorite ingredients" : "Ingredients I dislike"}</h3>
-          <button type="button" className="text-button" onClick={() => setPicking(picking === field ? undefined : field)}>{picking === field ? "Close search" : "Add ingredient"}</button></div>
+        <div className="section-heading"><h3>{field === "favorites" ? <Heart size={17} /> : <X size={17} />}{field === "favorites" ? "Favorite ingredients" : "Ingredients I dislike"}</h3>
+          <button type="button" className="text-button" onClick={() => setPicking(picking === field ? undefined : field)}>{picking === field ? <X size={16} /> : <Plus size={16} />}{picking === field ? "Close search" : "Add ingredient"}</button></div>
         <div className="chips">{value[field].map(id => <button key={id} className="chip" type="button" aria-label={"Remove " + (value.names[id] ?? id)}
           onClick={() => setValue({ ...value, [field]: value[field].filter(key => key !== id) })}>{value.names[id] ?? id}</button>)}</div>
         {picking === field && <ProductSearch allowProducts={false} onPick={item => {
@@ -103,16 +129,16 @@ export function PermissionCenter() {
   }
   return <section className="surface permission-center">
     <h2><ShieldCheck size={20} /> Permissions and privacy</h2>
-    <p className="muted">Your browser controls access. Change a permission later from the site settings beside its address.</p>
+    <p className="muted">Manage browser permissions from your site settings.</p>
     <ul className="work-rows">
-      <li><LocateFixed size={18} /><span><strong>Location</strong><small>{permission.geolocation} · shopping area and delivery pincode</small></span>
+      <li><LocateFixed size={18} /><span><strong>Location</strong><small>{permission.geolocation} · shopping location</small></span>
         <LocationButton /></li>
-      <li><Mic size={18} /><span><strong>Microphone</strong><small>{permission.microphone} · requested when you choose voice</small></span></li>
-      <li><Bell size={18} /><span><strong>Notifications</strong><small>{permission.notifications} · meal and pantry reminders</small></span>
+      <li><Mic size={18} /><span><strong>Microphone</strong><small>{permission.microphone} · optional voice input</small></span></li>
+      <li><Bell size={18} /><span><strong>Notifications</strong><small>{permission.notifications} · reminders</small></span>
         <button className="text-button" type="button" onClick={() => void notify()}>Enable browser alerts</button></li>
     </ul>
     {message && <p role="status">{message}</p>}
-    <p className="muted">Cravo uses an essential sign-in cookie. Receipt files stay in the browser. Grocery photo recognition is optional.</p>
+    <details className="visual-privacy-note"><summary>Data and privacy</summary><p className="muted">Cravo uses an essential sign-in cookie. Receipt files stay in the browser. Grocery photo recognition is optional.</p></details>
     <h3><Sparkles size={17} /> Dadi on this device</h3>
     <div className="fields">
       <label>Appearance<select value={prefs.mode} onChange={event => set("mode", event.target.value as DadiPreferences["mode"])}>
@@ -127,8 +153,8 @@ export function PermissionCenter() {
         <option key={voice.voiceURI} value={voice.voiceURI}>{voice.name} · {voice.lang}{voice.localService ? " · Installed" : ""}</option>)}
     </select></label>}
     {!voices.length && <p className="muted">Voice availability depends on the browser and device.</p>}
-    <label className="toggle-row"><input type="checkbox" checked={prefs.voice} onChange={event => set("voice", event.target.checked)} /> Enable the microphone control</label>
-    <label className="toggle-row"><input type="checkbox" checked={prefs.readAloud} onChange={event => set("readAloud", event.target.checked)} /> Unmute Dadi’s spoken guidance</label>
-    <label className="toggle-row"><input type="checkbox" checked={prefs.guidance} onChange={event => set("guidance", event.target.checked)} /> Show Dadi’s contextual captions</label>
+    <label className="toggle-row"><Mic size={18} /><input type="checkbox" checked={prefs.voice} onChange={event => set("voice", event.target.checked)} /> Microphone control</label>
+    <label className="toggle-row"><Volume2 size={18} /><input type="checkbox" checked={prefs.readAloud} onChange={event => set("readAloud", event.target.checked)} /> Spoken guidance</label>
+    <label className="toggle-row"><MessageCircle size={18} /><input type="checkbox" checked={prefs.guidance} onChange={event => set("guidance", event.target.checked)} /> Contextual captions</label>
   </section>;
 }

@@ -2,17 +2,18 @@
 
 import {
   ArrowDownRight, ArrowRight, ArrowUpRight, Bell, BookOpen, CalendarDays, CircleCheck, Clock3, Compass, GitCompareArrows,
-  House, Leaf, MapPin, PackageOpen, Plus, Settings2, Wallet,
+  House, Leaf, MapPin, PackageOpen, Plus, Settings2, Wallet, ScanLine, Utensils, Heart, ShieldCheck, UserRound,
 } from "lucide-react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
+import Image from "next/image";
 import { usePathname, useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { Alert, AsyncForm, MealImage, Modal } from "./common";
 import { Brand } from "./brand";
 import { Access, BudgetForm, ExpenseForm, Onboarding, ProfileForm } from "./forms";
 import { BudgetMeter, BudgetPage, ExpenseRows, HistoryPage } from "./ledger";
-import { KitchenNav, useNoticeRefresh } from "./kitchen";
+import { useNoticeRefresh } from "./kitchen";
 import { NutritionSummary, nutritionForDate } from "./nutrition";
 import nutritionStyles from "./nutrition.module.css";
 import { MealIntent } from "./intent";
@@ -68,6 +69,32 @@ const picks = ["banana-kettle-oats", "lemon-chana-chaat", "masoor-dal-and-rice"]
 
 type Dialog = { kind: "budget" | "erase" } | { kind: "expense"; amount?:number|null } | { kind: "edit" | "delete"; expense: Expense };
 
+const settingsSections = [
+  {id:"profile", label:"Meal profile", icon:UserRound},
+  {id:"taste", label:"Food & taste", icon:Heart},
+  {id:"location", label:"Location", icon:MapPin},
+  {id:"privacy", label:"Privacy & Dadi", icon:ShieldCheck},
+] as const;
+
+function Settings({ viewer, onSaved, onLogout, onDelete }: {viewer: Viewer & {profile: Profile}; onSaved:(profile: Profile)=>void; onLogout:()=>void; onDelete:()=>void}) {
+  const [section, setSection] = useState<typeof settingsSections[number]["id"]>("profile");
+  return <div className="visual-settings">
+    <nav aria-label="Settings categories" className="settings-category-grid">
+      {settingsSections.map(({ id, label, icon: Icon }) => <button type="button" aria-pressed={section === id}
+        aria-controls={"settings-" + id} key={id} onClick={() => setSection(id)}>
+        <Icon size={23} strokeWidth={1.75} /><span>{label}</span>
+      </button>)}
+    </nav>
+    <section id="settings-profile" hidden={section !== "profile"} className="settings-pane"><ProfileForm viewer={viewer} onSaved={onSaved} onLogout={onLogout} onDelete={onDelete}/></section>
+    <section id="settings-taste" hidden={section !== "taste"} className="settings-pane"><TastePanel /></section>
+    <section id="settings-location" hidden={section !== "location"} className="settings-pane">
+      <section className="surface profile-location"><div><h2>Shopping location</h2><p className="muted">Delivery and local shops.</p></div><LocationButton /></section>
+      <ContextSettings onSaved={() => window.dispatchEvent(new Event("cravo-location"))} />
+    </section>
+    <section id="settings-privacy" hidden={section !== "privacy"} className="settings-pane"><PermissionCenter /></section>
+  </div>;
+}
+
 function Today({ profile, data, result, featured, onMeal, onBudget, onExpense, alerts }: {
   profile: Profile; data: DashboardData; result: Result | null; featured: Meal[];
   onMeal: (meal: Meal) => void; onBudget: () => void; onExpense: (amount?:number|null) => void; alerts:Notice[];
@@ -83,7 +110,7 @@ function Today({ profile, data, result, featured, onMeal, onBudget, onExpense, a
   const todayNutrition = nutritionForDate(data.history, today);
   return <>
     <div className="page-head today-heading">
-      <div><h1>Hi, {profile.name.split(" ")[0]}<span>.</span></h1><p>Find a meal that fits the day you’re having.</p></div>
+      <div><h1>Hi, {profile.name.split(" ")[0]}<span>.</span></h1><p>What are we eating today?</p></div>
       <button className="button secondary" onClick={() => onExpense()}><Plus size={17} /> Log expense</button>
     </div>
     <MealIntent onMeal={onMeal} onExpense={onExpense} />
@@ -104,7 +131,17 @@ function Today({ profile, data, result, featured, onMeal, onBudget, onExpense, a
         {profile.reminder && !checkedInToday && <Link className="check-reminder" href="/check-in"><Leaf size={17} /> Do a daily check-in <ArrowDownRight size={16} /></Link>}
       </section>
     </div>
-    <div className="today-tools"><KitchenNav /><Link href="/check-in" className="text-button">Detailed check-in <ArrowUpRight size={16} /></Link></div>
+    <section className="dashboard-shortcuts">
+      <div className="section-heading"><h2>Quick actions</h2></div>
+      <div className="dashboard-action-grid">
+        <Link href="/recipes" className="dashboard-action has-photo"><span className="dashboard-action-photo"><Image src="/food/masoor-dal-and-rice.webp" alt="" fill sizes="160px" unoptimized /></span><strong>Find recipes</strong><ArrowUpRight size={16} /></Link>
+        <Link href="/check-in" className="dashboard-action"><span className="dashboard-action-icon"><Utensils size={24} /></span><strong>Meal check-in</strong><ArrowUpRight size={16} /></Link>
+        <Link href="/pantry/import" className="dashboard-action"><span className="dashboard-action-icon"><ScanLine size={24} /></span><strong>Scan groceries</strong><ArrowUpRight size={16} /></Link>
+        <Link href="/pantry" className="dashboard-action"><span className="dashboard-action-icon"><PackageOpen size={24} /></span><strong>My pantry</strong><ArrowUpRight size={16} /></Link>
+        <Link href="/plan" className="dashboard-action"><span className="dashboard-action-icon"><CalendarDays size={24} /></span><strong>Plan meals</strong><ArrowUpRight size={16} /></Link>
+        <Link href="/reminders" className="dashboard-action"><span className="dashboard-action-icon"><Bell size={24} /></span><strong>Reminders</strong><ArrowUpRight size={16} /></Link>
+      </div>
+    </section>
     {alerts.length > 0 && <div className="reminder"><Bell size={17} /><span>{alerts[0].title}</span><Link href="/reminders">See reminders</Link></div>}
     {profile.reminder && !alerts.length && budget && budget.daily_left < 2500 &&
       <div className="reminder"><Wallet size={17} /><span>Your food allowance is tight today.</span><Link href="/budget">Review budget</Link></div>}
@@ -285,12 +322,7 @@ export function Cravo() {
         {view === "/pantry/import" && <PantryImportPage onSaved={() => {changed("Groceries saved.");dadiCue("Your groceries are in the pantry.", "celebrate");}} />}
         {view === "/plan" && <PlanPage />}
         {view === "/reminders" && <ReminderPage />}
-        {view === "/settings" && <section className="surface profile-location"><div><h2>Shopping location</h2>
-          <p className="muted">Choose where to look up deliveries and local shops.</p></div><LocationButton /></section>}
-        {view === "/settings" && <ContextSettings onSaved={() => window.dispatchEvent(new Event("cravo-location"))} />}
-        {view === "/settings" && <TastePanel />}
-        {view === "/settings" && <PermissionCenter />}
-        {view === "/settings" && <ProfileForm viewer={{...viewer, profile}} onSaved={saved => {
+        {view === "/settings" && <Settings viewer={{...viewer, profile}} onSaved={saved => {
           setViewer({...viewer, profile: saved}); setResult(null); setNotice("Preferences updated.");
         }} onLogout={() => void logout()} onDelete={() => setDialog({kind:"erase"})} />}
         {(view === "/today" || view === "/budget" || view === "/history") && !data && !failure && <p role="status">Loading your account…</p>}

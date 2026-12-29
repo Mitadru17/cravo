@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowLeft, ArrowRight, Check, CookingPot, Mail, Wallet } from "lucide-react";
+import { ArrowLeft, ArrowRight, Check, CookingPot, Mail, Wallet, Beef, Egg, Leaf, Sprout, Scale, Dumbbell, Wheat, Thermometer, Microwave, Coffee, Clock3, MapPin, UserRound, Utensils } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
@@ -8,7 +8,8 @@ import { AsyncForm } from "./common";
 import { StepLine } from "./comparison";
 import { DetectLocation, type ShoppingLocation } from "./shopping-location";
 import { Brand } from "./brand";
-import { api, cash, categories, cities, diets, goals, indiaToday, monthDates, paise, tools, values,
+import { VisualChoice } from "./visual-choice";
+import { api, cash, categories, cities, diets, indiaToday, monthDates, paise, tools, values,
   type Budget, type Expense, type Profile, type Tool, type Viewer } from "./data";
 
 const initial: Profile = {
@@ -71,30 +72,54 @@ function IdentityFields({ profile, detected }: { profile: Profile; detected?:Sho
   </div>;
 }
 
+const dietOptions = [
+  {value: "omnivore", label: diets.omnivore, image: "/food/chicken-biryani.webp", icon: Beef},
+  {value: "eggetarian", label: diets.eggetarian, image: "/food/tomato-egg-bhurji.webp", icon: Egg},
+  {value: "vegetarian", label: diets.vegetarian, image: "/food/palak-paneer.webp", icon: Leaf},
+  {value: "vegan", label: diets.vegan, image: "/food/kadala-curry.webp", icon: Sprout},
+];
+const goalOptions = [
+  {value: "balanced", label: "Balanced meals", icon: Scale},
+  {value: "high-protein", label: "More protein", icon: Dumbbell},
+  {value: "high-fibre", label: "More fibre", icon: Wheat},
+];
+const equipmentOptions = [
+  {value: "kettle", label: tools.kettle, icon: Coffee},
+  {value: "stove", label: tools.stove, icon: CookingPot},
+  {value: "microwave", label: tools.microwave, icon: Microwave},
+  {value: "thermometer", label: tools.thermometer, icon: Thermometer},
+];
+
 function FoodFields({ profile }: { profile: Profile }) {
   return <>
+    <VisualChoice legend="Diet" name="diet" selected={profile.diet} options={dietOptions} />
+    <VisualChoice legend="Nutrition goal" name="goal" selected={profile.goal} options={goalOptions} />
     <div className="fields">
-      <label>Diet<select name="diet" defaultValue={profile.diet}>{Object.entries(diets).map(([id, name]) => <option key={id} value={id}>{name}</option>)}</select></label>
-      <label>Nutrition goal<select name="goal" defaultValue={profile.goal}>{Object.entries(goals).map(([id, name]) => <option key={id} value={id}>{name}</option>)}</select></label>
+      <label>Daily calorie target (kcal) <small>Optional, for tracking</small>
+        <input name="daily_calorie_target" type="number" inputMode="numeric" min={1} max={20000} step={1}
+          placeholder="No target" defaultValue={profile.daily_calorie_target ?? ""} />
+      </label>
+      <label>Allergies and ingredients to avoid <small>Separate with commas</small>
+        <input name="exclusions" defaultValue={profile.exclusions.join(", ")} placeholder="Peanut, dairy, onion…" maxLength={550} />
+      </label>
     </div>
-    <label>Daily calorie target (kcal) <small>Optional. Enter your own target for tracking; leave blank for no target.</small>
-      <input name="daily_calorie_target" type="number" inputMode="numeric" min={1} max={20000} step={1}
-        defaultValue={profile.daily_calorie_target ?? ""} />
-    </label>
-    <label>Allergies and ingredients to avoid <small>Optional. Separate individual ingredients with commas.</small>
-      <input name="exclusions" defaultValue={profile.exclusions.join(", ")} placeholder="Peanut, dairy, onion…" maxLength={550} />
-    </label>
   </>;
 }
 
 function KitchenFields({ profile }: { profile: Profile }) {
+  const [minutes, setMinutes] = useState(String(profile.minutes));
   return <>
-    <fieldset><legend>What can you cook with?</legend><input type="hidden" name="tools_present" value="yes" />
-      <div className="chips">{Object.entries(tools).map(([value, name]) => <label className="check-chip" key={value}>
-        <input type="checkbox" name="equipment" value={value} defaultChecked={profile.equipment.includes(value as Tool)} />
-        <CookingPot size={15} />{name}</label>)}</div><small className="muted">Leave these clear for no-cook meals.</small>
-    </fieldset>
-    <label>Usual preparation time (minutes)<input name="minutes" type="number" min="1" max="180" defaultValue={profile.minutes} required /></label>
+    <input type="hidden" name="tools_present" value="yes" />
+    <VisualChoice legend="What can you cook with?" name="equipment" selected={profile.equipment} options={equipmentOptions} multiple />
+    <small className="muted">Select none for no-cook meals.</small>
+    <div className="visual-time">
+      <label>Usual preparation time (minutes)<input name="minutes" type="number" min="1" max="180" value={minutes}
+        onChange={event => setMinutes(event.target.value)} required /></label>
+      <div className="visual-presets" aria-label="Preparation time shortcuts">
+        {[10, 15, 25, 45].map(value => <button type="button" className="visual-preset" aria-pressed={Number(minutes) === value}
+          key={value} onClick={() => setMinutes(String(value))}><Clock3 size={15} />{value} min</button>)}
+      </div>
+    </div>
   </>;
 }
 
@@ -118,7 +143,7 @@ export function Onboarding({ onDone, onLogout, identity }: { onDone: () => Promi
     <section className="onboarding-body">
       <p className="onboard-progress">Step {step+1} of 4</p>
       <div className="steps" role="progressbar" aria-label="Onboarding progress" aria-valuemin={1} aria-valuemax={4} aria-valuenow={step+1}>
-        {titles.map((_, index) => <span key={index} className={index <= step ? "done" : ""} />)}</div>
+        {[UserRound, Utensils, CookingPot, Wallet].map((Icon, index) => <span key={index} className={index <= step ? "done" : ""}><Icon size={18} /><small>{["About you", "Food", "Kitchen", "Budget"][index]}</small></span>)}</div>
       <h1>{titles[step]}</h1><p>{copy[step]}</p>
       <AsyncForm key={step} action={async (form) => {
         const next = readProfile(form, profile);
@@ -149,11 +174,11 @@ export function Onboarding({ onDone, onLogout, identity }: { onDone: () => Promi
             detected.pincode_approximate ? `Suggested pincode ${detected.pincode}` : detected.pincode].filter(Boolean).join(" · ")}</p>}</>}
         {step === 1 && <FoodFields profile={profile} />}
         {step === 2 && <KitchenFields profile={profile} />}
-        {step === 3 && <><p className="muted">{profile.name} · {profile.city} · {diets[profile.diet]} · {profile.equipment.length ? profile.equipment.map(tool=>tools[tool]).join(", ") : "No cooking tools"}</p>
+        {step === 3 && <><div className="visual-profile-summary"><span><UserRound size={17} />{profile.name}</span><span><MapPin size={17} />{profile.city}</span><span><Utensils size={17} />{diets[profile.diet]}</span><span><CookingPot size={17} />{profile.equipment.length ? profile.equipment.map(tool=>tools[tool]).join(", ") : "No cooking tools"}</span></div>
         <label>Monthly amount in ₹ <small>Optional</small>
           <input name="budget" type="number" min="1" max="100000" step=".01" inputMode="decimal"
             value={budget} onChange={event => {setBudget(event.target.value);draft(step,profile,event.target.value);}} placeholder="3000" />
-        </label></>}
+        </label><div className="visual-presets" aria-label="Monthly budget shortcuts">{[1500, 3000, 5000].map(amount => <button type="button" className="visual-preset" key={amount} aria-pressed={Number(budget) === amount} onClick={() => {setBudget(String(amount)); draft(step,profile,String(amount));}}>₹{amount.toLocaleString("en-IN")}</button>)}</div></>}
         <div className="form-actions">
           {step > 0 && <button type="button" className="button secondary" onClick={event => {const form=event.currentTarget.form;const next=form?readProfile(new FormData(form),profile):profile;draft(step-1,next);setProfile(next);setStep(step-1);}} disabled={busy}><ArrowLeft size={17} /> Back</button>}
           <button className="button primary" disabled={busy}>{busy ? "Saving…" : step === 3 ? "Go to Today" : "Continue"}<ArrowRight size={17} /></button>

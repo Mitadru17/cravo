@@ -54,6 +54,7 @@ test("Dadi selects an available voice and mute cancels without opening chat or a
   await page.goto("/demo");
   await page.getByRole("button", { name: "Open demo" }).click();
   await page.getByRole("link", { name: "Profile settings" }).click();
+  await page.getByRole("button", { name: "Privacy & Dadi" }).click();
   await page.getByRole("combobox", { name: "Speech voice" }).selectOption("test-indian-english");
   await page.getByRole("button", { name: "Unmute Dadi" }).click();
   await page.getByRole("navigation", { name: "Main navigation" }).getByRole("link", { name: "Today" }).click();

@@ -59,11 +59,11 @@ test("register, set constraints, log and update meal preferences", async ({ page
   await expect(page.getByRole("heading", { name: "Nutrition from logged meals" })).toBeVisible();
   await expect(page.getByText(recommendations[0].name, { exact: true }).first()).toBeVisible();
   await page.locator(".sidebar-account").click();
-  await page.getByRole("combobox", { name: "Diet", exact: true }).selectOption("vegan");
+  await page.getByRole("radio", { name: "Vegan", exact: true }).check();
   await page.getByRole("button", { name: "Save preferences" }).click();
   await expect(page.getByRole("status").filter({ hasText: "Preferences updated." })).toBeVisible();
   await page.reload();
-  await expect(page.getByRole("combobox", { name: "Diet", exact: true })).toHaveValue("vegan");
+  await expect(page.getByRole("radio", { name: "Vegan", exact: true })).toBeChecked();
   await page.goto("/check-in");
   await page.getByRole("button", { name: "Find my meals" }).click();
   await expect(page.getByRole("heading", { name: "Your meal matches" })).toBeVisible();

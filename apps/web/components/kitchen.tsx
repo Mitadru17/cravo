@@ -1,11 +1,12 @@
 "use client";
 
-import { ArrowLeft, ArrowRight, Bell, CalendarDays, Check, Clock3, PackageOpen, Plus, ScanLine, ShoppingBasket } from "lucide-react";
+import { ArrowLeft, ArrowRight, Bell, CalendarDays, Check, Clock3, PackageOpen, Plus, ScanLine, ShoppingBasket, Scale, Wallet, Zap } from "lucide-react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { Alert, AsyncForm, Blank } from "./common";
 import { StepLine } from "./comparison";
+import { VisualChoice } from "./visual-choice";
 import { FoodSkeleton } from "./discover";
 import { FoodImage } from "./food-image";
 import { VisualSearch } from "./visual-search";
@@ -54,9 +55,9 @@ export function ContextSettings({ notices = false, onSaved }: { notices?: boolea
             <label>Area or neighbourhood<input name="area" defaultValue={context.area} maxLength={80} placeholder="Optional" /></label>
             <label>Pincode<input name="pincode" inputMode="numeric" pattern="[1-9][0-9]{5}" maxLength={6} defaultValue={context.pincode} placeholder="Optional" /></label>
           </div>
-          <label>When comparing meals, prioritize<select defaultValue={context.preference} name="preference">
-            <option value="balanced">Balance cost and time</option><option value="low-cost">Lower checkout cost</option>
-            <option value="convenience">Convenience and speed</option></select></label>
+          <VisualChoice legend="When comparing meals, prioritize" name="preference" selected={context.preference} options={[
+            {value:"balanced",label:"Balance cost and time",icon:Scale},{value:"low-cost",label:"Lower checkout cost",icon:Wallet},{value:"convenience",label:"Convenience and speed",icon:Zap}
+          ]} />
         </>}
         <button className="button primary" disabled={busy}><Check size={16} />{busy ? "Saving…" : notices ? "Save preferences" : "Save location preferences"}</button>
         {message && <p role="status">{message}</p>}
