@@ -6,8 +6,8 @@ import { ArrowUpRight, CookingPot, Map as MapIcon, MapPin, Plus, ShoppingBasket,
 import dynamic from "next/dynamic";
 import Image from "next/image";
 import Link from "next/link";
-import { useRouter, useSearchParams } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useSearchParams } from "next/navigation";
+import { useEffect, useState, type MouseEvent } from "react";
 import { Alert, AsyncForm, Blank, Modal } from "./common";
 import { api, cash, dateLabel, paise, type Profile } from "./data";
 import { LocationButton, useShoppingLocation } from "./shopping-location";
@@ -25,6 +25,20 @@ const modes = [
   {key:"prepared", name:"Food delivery", icon:Utensils},
   {key:"meal", name:"Cook or order", icon:CookingPot},
 ] as const;
+// All compare modes share the same client layout. Its query state is sufficient
+// to select a mode, so don't queue a server navigation behind an in-flight
+// price search. Next integrates pushState with useSearchParams and history.
+function pushCompare(href:string) {
+  if (window.location.pathname + window.location.search !== href) {
+    window.history.pushState(null,"",href);
+  }
+}
+function compareModeClick(event:MouseEvent<HTMLAnchorElement>,href:string) {
+  if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+  event.preventDefault();
+  pushCompare(href);
+}
+
 type Offer = {
   id: string; title: string; vendor: string; pack: string; brand?: string; product_id?: string;
   pack_quantity: number | null; pack_unit: "g" | "ml" | "each" | null; price: number | null; mrp?: number | null;
@@ -115,7 +129,6 @@ function QuantityEstimate({estimate, amount}: {estimate:GroceryEstimate; amount:
 
 function GrocerySearch({ query, amount, account }: {query: string;amount:number;account:string}) {
   const {location, loading, edit} = useShoppingLocation();
-  const router = useRouter();
   const [response, setResponse] = useState<{query:string; data:GroceryResults}>();
   const [failure, setFailure] = useState<{query:string; message:string}>();
   const result = response?.query === query ? response.data : undefined;
@@ -206,7 +219,7 @@ function GrocerySearch({ query, amount, account }: {query: string;amount:number;
   function startSearch(term: string) {
     setResponse(undefined); setFailure(undefined); setStore("");setChecks({});
     if (term === query) setRetry(value => value + 1);
-    else router.push("/compare?" + new URLSearchParams({q:term}), {scroll:false});
+    else pushCompare("/compare?" + new URLSearchParams({q:term}));
     if (!location.pincode) edit();
   }
   async function checkStore(key: string) {
@@ -374,7 +387,6 @@ function DeliveryCard({item}: {item:DeliveryOffer}) {
 
 function PreparedSearch({ query, cap }: {query: string; cap: string}) {
   const {location, loading} = useShoppingLocation();
-  const router = useRouter();
   const connectionNotice = useSearchParams().get("swiggy");
   const [result, setResult] = useState<Prepared[]>();
   const [entry, setEntry] = useState<"menu" | "checkout">();
@@ -383,7 +395,8 @@ function PreparedSearch({ query, cap }: {query: string; cap: string}) {
   const [connecting,setConnecting] = useState(false);
   const [connectionError,setConnectionError] = useState("");
   const [revision, setRevision] = useState(0);
-  const [budget,setBudget] = useState(cap);
+  const [draft,setDraft] = useState({cap,value:cap});
+  const budget = draft.cap === cap ? draft.value : cap;
   const close = () => {setEntry(undefined);setRevision(value => value+1);};
   const [error, setError] = useState("");
   const label = [location.area,location.city,location.pincode].filter(Boolean).join(" ");
@@ -450,7 +463,10 @@ function PreparedSearch({ query, cap }: {query: string; cap: string}) {
   const shown = [...priced, ...historical];
   function search(term:string) {
     if (term.trim().length < 2) return;
-    router.push("/compare?" + new URLSearchParams({mode:"prepared", q:term.trim().slice(0,80), cap:budget}), {scroll:false});
+    const params=new URLSearchParams({mode:"prepared", q:term.trim().slice(0,80)});
+    if (budget.trim()) params.set("cap",budget);
+    setDraft({cap:budget,value:budget});
+    pushCompare("/compare?" + params);
   }
 
   return <div className="phase7-flow">
@@ -461,7 +477,7 @@ function PreparedSearch({ query, cap }: {query: string; cap: string}) {
         <div><span className="delivery-field-label">Dish or restaurant</span><VisualSearch key={query} scope="dishes"
           label="Search dishes or restaurants" value={query} placeholder="Try chicken biryani or veg thali" onSearch={search} /></div>
         <label>Budget (₹)<input name="cap" type="number" min={1} max={100000} step=".01" value={budget}
-          onChange={event => setBudget(event.target.value)} placeholder="Optional" /></label>
+          onChange={event => setDraft({cap,value:event.target.value})} placeholder="Optional" /></label>
         <button className="button secondary" disabled={!query}>Apply budget</button>
       </form>
     </section>
@@ -516,11 +532,15 @@ export function CommercePage({ city, usualMinutes, account }: {city: Profile["ci
   const {location} = useShoppingLocation();
   return <div className="phase7-flow commerce-page">
     <nav className="segmented commerce-tabs" aria-label="Compare modes">
-      {modes.map(({key,name,icon:Icon}) => <Link key={key} aria-current={mode === key ? "page" : undefined} href={key === "groceries" ? "/compare" : "/compare?mode=" + key}><Icon size={17} /> {name}</Link>)}
+      {modes.map(({key,name,icon:Icon}) => {
+        const href=key === "groceries" ? "/compare" : "/compare?mode=" + key;
+        return <Link key={key} aria-current={mode === key ? "page" : undefined} href={href} prefetch={false}
+          onClick={event => compareModeClick(event,href)}><Icon size={17} /> {name}</Link>;
+      })}
       <Link href="/markets"><MapIcon size={17} /> Local markets</Link>
     </nav>
     {mode === "groceries" && <GrocerySearch key={location.pincode} query={query} amount={amount} account={account} />}
-    {mode === "prepared" && <PreparedSearch key={[location.city,location.area,location.pincode,query,cap].join("|")} query={query} cap={cap} />}
+    {mode === "prepared" && <PreparedSearch key={[location.city,location.area,location.pincode,query].join("|")} query={query} cap={cap} />}
     {mode === "meal" && <ComparisonPage city={city} usualMinutes={usualMinutes} />}
     <Link className="text-button" href="/photo-credits" target="_blank">Photo credits <ArrowUpRight size={14} /></Link>
   </div>;
