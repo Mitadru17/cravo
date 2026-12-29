@@ -45,7 +45,12 @@ def response(message, *, result=None, actions=None, recipes=None):
     return {"message": message, "result": result, "actions": actions or [], "recipes": recipes or []}
 
 
-def evaluate(db, user, profile, balance, message, previous=None, *, active_recipe=None):
+def shopping_action(message):
+    """Resolve deterministic grocery/delivery searches without a profile, ledger or model.
+
+    The endpoint still validates the authenticated account and completed profile,
+    and records this answer via its normal serialized history write.
+    """
     text = message.casefold().strip()
     delivery = re.fullmatch(
         r"(?:please )?(?:find|check|search for|compare|show me)\s+(.+?)\s+(?:for delivery|(?:on|from) (?:zomato|swiggy)(?: and (?:zomato|swiggy))?)[?.!]*",
@@ -71,6 +76,14 @@ def evaluate(db, user, profile, balance, message, previous=None, *, active_recip
                 f"Compare {product} by pack size, retailer and source pincode.",
                 actions=[navigation("comparison", "Compare grocery prices", q=product)],
             )
+    return None
+
+
+def evaluate(db, user, profile, balance, message, previous=None, *, active_recipe=None):
+    action = shopping_action(message)
+    if action is not None:
+        return action
+    text = message.casefold().strip()
     if re.search(r"\b(?:scan|import|photograph)\b", text) and re.search(
         r"\b(?:receipt|bill|barcode|groceries|screenshot|order)\b", text
     ):

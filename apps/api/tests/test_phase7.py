@@ -5,7 +5,7 @@ from urllib.parse import parse_qs, urlsplit
 from fastapi import HTTPException
 from test_cravo import account
 
-from cravo import commerce, discovery, grocery_provider, location, market_prices, swiggy
+from cravo import commerce, discovery, grocery_provider, ledger, location, market_prices, swiggy
 from cravo.models import now
 
 
@@ -19,6 +19,31 @@ def test_dadi_links_shopping_requests_to_the_correct_search(client):
         action = reply["actions"][0]
         assert action["path"] == "/compare"
         assert action["query"].get("mode") == mode and action["query"]["q"] == term
+
+
+def test_shopping_navigation_skips_budget_and_full_profile_but_keeps_history(client, monkeypatch):
+    from test_cravo import credentials
+
+    query = {"message": "Compare paneer prices"}
+    assert client.post("/assistant", json=query).status_code == 401
+    assert client.post("/auth/register", json=credentials()).status_code == 201
+    assert client.post("/assistant", json=query).status_code == 409
+    account(client)
+
+    def unnecessary_read(*_args, **_kwargs):
+        raise AssertionError("A deterministic shopping action exceeded its data requirements.")
+
+    monkeypatch.setattr("cravo.main.require_profile", unnecessary_read)
+    monkeypatch.setattr(ledger, "period_for", unnecessary_read)
+    monkeypatch.setattr(ledger, "summarize", unnecessary_read)
+    monkeypatch.setattr("cravo.companion.evaluate", unnecessary_read)
+    reply = client.post("/assistant", json=query).raise_for_status().json()
+    assert reply["actions"] == [{
+        "type": "navigate", "path": "/compare", "label": "Compare grocery prices", "query": {"q": "paneer"}
+    }]
+    assert client.get("/assistant/history").raise_for_status().json() == [{"question": query["message"], **reply}]
+    assert client.delete("/assistant/history").status_code == 204
+    assert client.get("/assistant/history").json() == []
 
 
 def test_retailer_specific_lookup_checks_the_requested_source(client, monkeypatch):

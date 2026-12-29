@@ -387,23 +387,31 @@ def clear_assistant_history(db: DB, user: Account):
 
 @app.post("/assistant")
 def assistant(body: ChatInput, db: DB, user: Account):
-    profile = require_profile(db, user.id)
-    balance = ledger.summarize(db, ledger.period_for(db, user.id, today()))
-    latest = db.scalar(
-        select(AssistantExchange)
-        .where(AssistantExchange.user_id == user.id)
-        .order_by(AssistantExchange.id.desc())
-        .limit(1)
-    )
-    result = companion.evaluate(
-        db,
-        user,
-        profile,
-        balance,
-        body.message,
-        latest.response if latest else None,
-        active_recipe=body.recipe_id,
-    )
+    # Product-search navigation does not consult prices, personal calorie/diet
+    # settings, previous conversation or remaining budget. Keep the existing
+    # profile gate and authenticated history transaction, but avoid those reads.
+    result = companion.shopping_action(body.message)
+    if result is not None:
+        if db.get(Profile, user.id) is None:
+            raise HTTPException(409, "Complete your profile first.")
+    else:
+        profile = require_profile(db, user.id)
+        balance = ledger.summarize(db, ledger.period_for(db, user.id, today()))
+        latest = db.scalar(
+            select(AssistantExchange)
+            .where(AssistantExchange.user_id == user.id)
+            .order_by(AssistantExchange.id.desc())
+            .limit(1)
+        )
+        result = companion.evaluate(
+            db,
+            user,
+            profile,
+            balance,
+            body.message,
+            latest.response if latest else None,
+            active_recipe=body.recipe_id,
+        )
     ledger.lock_account(db, user.id)
     db.add(AssistantExchange(user_id=user.id, question=body.message, response=jsonable_encoder(result)))
     db.flush()
