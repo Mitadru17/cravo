@@ -8,7 +8,7 @@ test("weekly planner defaults to all meals in the budget and exports confirmed c
   await expect(page).toHaveURL(/\/today$/);
   await page.goto("/plan");
   await page.getByRole("button", { name: "Suggest a plan" }).click();
-  await expect(page.getByLabel("Meal", { exact: true })).toHaveValue("all");
+  await expect(page.getByRole("combobox", { name: "Meal", exact: true })).toHaveValue("all");
   await expect(page.getByText(/Budget: .*remaining/)).toBeVisible();
   const response = page.waitForResponse(result => result.url().endsWith("/api/food/planning/preview") && result.ok());
   await page.getByRole("button", { name: "Preview plan" }).click();
