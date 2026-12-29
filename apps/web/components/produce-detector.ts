@@ -1,9 +1,11 @@
+import { OFFLINE } from "./offline";
 import { prepareScan } from "./scan-files";
 
 const food = { apple: "apple", banana: "banana", carrot: "carrot", orange: null, broccoli: null } as const;
 type Produce = keyof typeof food;
 
 export async function detectProduce(files: File[], progress: (value: number) => void) {
+  if (OFFLINE) throw new Error("Photo detection needs the online model download. Use receipt OCR or manual entry.");
   const [tf, coco] = await Promise.all([import("@tensorflow/tfjs-core"), import("@tensorflow-models/coco-ssd"),
     import("@tensorflow/tfjs-backend-cpu"), import("@tensorflow/tfjs-backend-webgl")]);
   try { if (!await tf.setBackend("webgl")) await tf.setBackend("cpu"); }

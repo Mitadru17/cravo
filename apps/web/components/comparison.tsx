@@ -1,5 +1,7 @@
 "use client";
 
+import { allowedImage } from "./offline";
+
 import { VisualSearch } from "./visual-search";
 import { ArrowDownRight, ArrowLeft, ArrowRight, ArrowUpRight, Check, ChefHat, Clock3, MapPin, Plus, ShoppingBasket, Volume2 } from "lucide-react";
 import Link from "next/link";
@@ -171,7 +173,7 @@ export function CompareResult({ result, compact = false }: { result:Comparison; 
     best.checkout !== null && option.checkout > best.checkout).sort((a,b) => a.checkout! - b.checkout!)[0] : undefined;
   return <section className="comparison-results" aria-label="Comparison results">
     <div className="comparison-verdict">
-      <div>{!compact && result.image && <Image className="comparison-dish" src={result.image} alt="" width={96} height={72} />}{compact ? <strong>{result.recipe}</strong> : <h2>{result.recipe}</h2>}<p>{result.servings} {result.servings === 1 ? "serving" : "servings"} · {result.minutes} min limit
+      <div>{!compact && allowedImage(result.image) && <Image className="comparison-dish" src={result.image} alt="" width={96} height={72} />}{compact ? <strong>{result.recipe}</strong> : <h2>{result.recipe}</h2>}<p>{result.servings} {result.servings === 1 ? "serving" : "servings"} · {result.minutes} min limit
         {result.cap !== null ? " · " + cash(result.cap) + " available" : ""}</p></div>
       <div><strong>{best ? best.name : "No option meets all your limits yet"}</strong>
         <p>{best?.explanation ?? "Review missing prices, equipment, time or your available budget below."}</p>
@@ -204,7 +206,7 @@ export function CompareResult({ result, compact = false }: { result:Comparison; 
           <ul>{option.rows.map(row => <li key={row.id}><strong>{row.name}</strong><span>{row.missing} g needed
             {row.pack_grams != null ? ` · ${row.packs} × ${row.pack_grams} g · ${row.leftover} g left over · ${cash(row.purchase!)}` :
               ` · ${row.pantry} g in pantry`}{row.paise_per_kg != null ? ` · ${cash(row.paise_per_kg)}/kg` : ""}</span>
-            {row.title && <span className="pack-product">{row.image && <Image src={row.image} alt="" width={38} height={38} unoptimized />}{row.title}</span>}
+            {row.title && <span className="pack-product">{allowedImage(row.image) && <Image src={row.image} alt="" width={38} height={38} unoptimized />}{row.title}</span>}
             {row.source && <small>{row.source}{row.date && " · " + dateLabel(row.date)}{row.freshness === "historical" ? " · Historical" : ""}{row.pack_price != null ? ` · ${cash(row.pack_price)} per pack` : ""}{row.source === "Rewalto shelf observation" ? " · In stock when observed" : ""}</small>}
             {row.used_cost !== undefined && <small>Value of the portion used {cash(row.used_cost)}</small>}
             {row.url && <a href={row.url} target="_blank" rel="noreferrer" className="text-button">Open listing <ArrowUpRight size={13} /></a>}{row.missing > 0 && !row.url && <Link href={{pathname:"/compare",query:{q:row.name.includes("(atta)") ? "atta" : row.name.split(" (")[0], required_g:row.missing}}} className="text-button">Compare packs <ArrowUpRight size={13} /></Link>}</li>)}</ul>

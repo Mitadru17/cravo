@@ -1,5 +1,7 @@
 "use client";
 
+import { OFFLINE } from "./offline";
+
 import { useCallback, useEffect, useRef, useState } from "react";
 
 type RecognitionResult = ArrayLike<{ transcript: string }> & {isFinal?: boolean};
@@ -57,6 +59,7 @@ export function useDictation(onTranscript: (text: string) => void, language = "e
   }, []);
 
   function listen() {
+    if (OFFLINE) {setMessage("Voice recognition is unavailable offline. Type your message instead.");return;}
     if (session.current) {stop();return;}
     const browser = window as SpeechWindow;
     const Engine = browser.SpeechRecognition ?? browser.webkitSpeechRecognition;

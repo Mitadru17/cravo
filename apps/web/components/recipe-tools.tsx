@@ -1,5 +1,7 @@
 "use client";
 
+import { OFFLINE } from "./offline";
+
 import { ArrowLeft, ArrowRight, ArrowUpRight, Bookmark, Clock3, Volume2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import Image from "next/image";
@@ -36,35 +38,37 @@ export function RecipeVideos({ id, name, openInitially = false }: { id:string;na
     onToggle={event => setOpened(event.currentTarget.open)}>
     <summary>Cooking videos</summary>
     <div className="video-player">
+      {OFFLINE && <p className="muted" role="status">Offline tutorials: saved tutorial titles are available, but playback and new YouTube search require internet.</p>}
       {pending && <p role="status" className="muted">Finding related cooking tutorials…</p>}
       {video && <>
-        <iframe key={video.id} src={"https://www.youtube-nocookie.com/embed/" + video.id} loading="lazy"
-          title={video.title} allow="encrypted-media; picture-in-picture" allowFullScreen referrerPolicy="strict-origin-when-cross-origin" />
+        {!OFFLINE && <iframe key={video.id} src={"https://www.youtube-nocookie.com/embed/" + video.id} loading="lazy"
+          title={video.title} allow="encrypted-media; picture-in-picture" allowFullScreen referrerPolicy="strict-origin-when-cross-origin" />}
         <strong>{video.title}</strong>
         <p className="muted">{video.channel}{video.views != null && " · " +
           new Intl.NumberFormat("en-IN").format(video.views) + " views"}</p>
       </>}
       {!pending && result?.key === searchKey && result.status === "unavailable" && <Alert>
-        Live video search is temporarily unavailable. {video ? "A related tutorial is shown." : "You can still search on YouTube."}
-        {" "}<button type="button" className="text-button" onClick={() => setResult(undefined)}>Try again</button>
+        {OFFLINE ? "No new video lookup while offline." : <>Live video search is temporarily unavailable. {video ? "A related tutorial is shown." : "You can still search on YouTube."}</>}
+        {!OFFLINE && <>{" "}<button type="button" className="text-button" onClick={() => setResult(undefined)}>Try again</button></>}
       </Alert>}
       {!pending && !video && result?.key === searchKey && result.status !== "unavailable" &&
-        <p className="muted">No verified tutorial found for this search. Use the YouTube search link below.</p>}
+        <p className="muted">{OFFLINE ? "No saved tutorial found for this recipe." : "No verified tutorial found for this search. Use the YouTube search link below."}</p>}
       {video && <small className="muted">{video.origin}{!!video.creator_reply_threads &&
         " · Creator replied in "+video.creator_reply_threads+" of "+video.sampled_threads+" sampled threads"}</small>}
       {result?.status==="search" && videos.length<4 && <p className="muted">Only {videos.length} suitable tutorials could be verified.</p>}
       {videos.length > 1 && <div className={styles.choices} role="group" aria-label="More tutorials">
-        {videos.map(item => <button className={styles.choice} key={item.id} type="button" aria-pressed={item.id===video?.id}
+        {videos.map(item => <button className={styles.choice+(OFFLINE ? " "+styles.offlineChoice : "")} key={item.id} type="button" aria-pressed={item.id===video?.id}
           onClick={()=>setSelected(item.id)}>
-          <Image src={item.thumbnail ?? ("https://i.ytimg.com/vi/"+item.id+"/mqdefault.jpg")} alt="" width={104} height={58} />
+          {!OFFLINE && <Image src={item.thumbnail ?? ("https://i.ytimg.com/vi/"+item.id+"/mqdefault.jpg")} alt="" width={104} height={58} />}
           <span><small>{item.origin}</small><strong>{item.title}</strong><small>{item.channel}
           {item.views!=null && " · "+new Intl.NumberFormat("en-IN",{notation:"compact"}).format(item.views)+" views"}</small>
           {!!item.creator_reply_threads && <small>Creator replied in {item.creator_reply_threads} of {item.sampled_threads} sampled threads</small>}</span>
         </button>)}
       </div>}
       {!pending && <div className="video-actions">
-        <a href={url} target="_blank" rel="noreferrer" className="button secondary">{video ? "Watch on YouTube" : "Find this recipe on YouTube"} <ArrowUpRight size={15} /></a>
-        <label>Tutorial language<select value={language} onChange={event => setLanguage(event.target.value)}>
+        {OFFLINE ? <button className="button secondary" disabled type="button">YouTube needs internet</button> :
+          <a href={url} target="_blank" rel="noreferrer" className="button secondary">{video ? "Watch on YouTube" : "Find this recipe on YouTube"} <ArrowUpRight size={15} /></a>}
+        <label>Tutorial language<select disabled={OFFLINE} value={language} onChange={event => setLanguage(event.target.value)}>
           <option value="auto">Regional + English</option><option value="en">English only</option>
           {Object.entries(languageNames).filter(([key])=>key!=="en").map(([key,label])=>
             <option value={key} key={key}>{label} + English</option>)}

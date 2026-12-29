@@ -1,5 +1,7 @@
 "use client";
 
+import { OFFLINE } from "./offline";
+
 import { LocateFixed, MapPin } from "lucide-react";
 import { createContext, useCallback, useContext, useEffect, useState } from "react";
 import { Alert, AsyncForm, Modal } from "./common";
@@ -17,6 +19,7 @@ export function DetectLocation({ onDetected, automatic = false }: {onDetected: (
   const [waiting, setWaiting] = useState(false);
   const locate = useCallback(() => {
     setStatus("");
+    if (OFFLINE) {setStatus("Automatic location requires internet. Choose your city and pincode manually.");return;}
     if (!navigator.geolocation) {
       setStatus("This browser cannot share its location. Choose your city and pincode below.");
       return;
@@ -38,13 +41,14 @@ export function DetectLocation({ onDetected, automatic = false }: {onDetected: (
     }, {enableHighAccuracy:true, timeout:10000, maximumAge:60000});
   }, [onDetected]);
   useEffect(() => {
-    if (!automatic || !navigator.permissions) return;
+    if (OFFLINE || !automatic || !navigator.permissions) return;
     let active = true;
     navigator.permissions.query({name:"geolocation"}).then(permission => {
       if (active && permission.state === "granted") locate();
     }).catch(() => undefined);
     return () => {active = false;};
   }, [automatic, locate]);
+  if (OFFLINE) return <p className="muted">Offline: select your city and pincode manually.</p>;
   return <div className="location-detect">
     <button type="button" className="button secondary" onClick={locate} disabled={waiting}>
       <LocateFixed size={17} />{waiting ? "Finding your area…" : "Use my current location"}
@@ -101,26 +105,42 @@ export function ShoppingLocationProvider({ city, children, onSaved }: {
   const [selected, setSelected] = useState<ShoppingLocation>();
   const [draft, setDraft] = useState<ShoppingLocation>();
   const [loading, setLoading] = useState(true);
+  const [locationError,setLocationError] = useState("");
   const location = selected?.city === city ? selected : fallback;
   const previous = location.previous;
   useEffect(() => {
     let pending: AbortController;
+    let timer = 0;
     function refresh() {
+      window.clearTimeout(timer);
       pending?.abort();
       const stop = new AbortController();
       pending = stop;
-      api<ShoppingLocation>("food/location", "GET", undefined, stop.signal).then(setSelected)
-        .catch(() => undefined).finally(() => {if (!stop.signal.aborted) setLoading(false);});
+      timer = window.setTimeout(()=>{
+        if (pending !== stop || stop.signal.aborted) return;
+        setLoading(false);
+        setLocationError("Could not refresh your shopping location. The last saved location or profile city is shown.");
+        stop.abort();
+      },15000);
+      const activeTimer = timer;
+      api<ShoppingLocation>("food/location", "GET", undefined, stop.signal)
+        .then(value=>{if (!stop.signal.aborted) {setSelected(value);setLocationError("");}})
+        .catch(()=>{if (!stop.signal.aborted) setLocationError("Could not refresh your shopping location. You can retry or enter the area manually.");})
+        .finally(()=>{window.clearTimeout(activeTimer);if (!stop.signal.aborted) setLoading(false);});
     }
     refresh();
     window.addEventListener("cravo-location", refresh);
-    return () => {pending.abort(); window.removeEventListener("cravo-location", refresh);};
+    return () => {window.clearTimeout(timer);pending.abort();window.removeEventListener("cravo-location", refresh);};
   }, [city]);
 
   return <LocationContext value={{location, edit: () => setDraft(location), loading}}>
     {children}
     {draft && <Modal title="Shopping location" onClose={() => setDraft(undefined)}>
       <div className="location-editor">
+        {locationError && <div><Alert>{locationError}</Alert>
+          <button className="text-button" type="button" onClick={()=>window.dispatchEvent(new Event("cravo-location"))}>Retry saved location</button></div>}
+        {!locationError && selected?.city===city && (draft.area!==selected.area || draft.pincode!==selected.pincode) &&
+          <button className="text-button" type="button" onClick={()=>setDraft(selected)}>Use refreshed saved location · {[selected.area,selected.pincode].filter(Boolean).join(" ")}</button>}
         <DetectLocation onDetected={setDraft} automatic={!location.pincode} />
         {(draft.source === "openstreetmap" || draft.pincode_approximate) && <p role="status" className="location-found"><MapPin size={17} />
           {draft.pincode_approximate ? `Suggested pincode ${draft.pincode}. Confirm it or enter your delivery pincode.` :
@@ -143,7 +163,7 @@ export function ShoppingLocationProvider({ city, children, onSaved }: {
             point:detected ? draft.point : null,
             pincode_approximate: same && !!draft.pincode_approximate,
           });
-          setSelected(saved); setDraft(undefined);
+          setSelected(saved); setLocationError("");setDraft(undefined);
           await onSaved();
         }}>
           {busy => <><label>City<select name="city" value={draft.city} onChange={event =>

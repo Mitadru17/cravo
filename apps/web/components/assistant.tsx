@@ -1,5 +1,7 @@
 "use client";
 
+import { OFFLINE } from "./offline";
+
 import { ArrowRight, LoaderCircle, MessageCircle, Mic, RotateCcw, Send, Volume2, VolumeX, X } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
@@ -72,6 +74,7 @@ export function LivingDadi({ view, blocked, onMeal, onExpense }: {view:string;bl
       utterance.lang = speechLocale(prefs.language);
       const voices = engine.getVoices();
       const selected = chooseSpeechVoice(voices, utterance.lang, prefs.voiceURI);
+      if (OFFLINE && !selected) return;
       utterance.voice = selected;
       if (selected) utterance.lang = selected.lang;
       utterance.rate = .96;

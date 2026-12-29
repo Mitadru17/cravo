@@ -1,5 +1,7 @@
 "use client";
 
+import { OFFLINE } from "./offline";
+
 import { dadiCue } from "./dadi-settings";
 import { ArrowLeft, ArrowRight, Barcode, Camera, ClipboardList, FileScan, ImagePlus, PackageCheck, Plus, ScanLine, Search, X } from "lucide-react";
 import Image from "next/image";
@@ -110,6 +112,10 @@ function ScanInput({ method, onPreview, onManual }: {
     try { replaceFiles(accepted([...files, ...Array.from(list)])); setError(""); }
     catch (failure) { setError(failure instanceof Error ? failure.message : "This image could not be selected."); }
   }
+  if (photo && OFFLINE) return <div className="surface">
+    <p>Grocery photo recognition requires a model download. Offline receipt OCR, barcode scanning and manual entry remain available.</p>
+    <button className="button secondary" type="button" onClick={onManual}>Search and add manually</button>
+  </div>;
   return <AsyncForm action={async form => {
     const pasted = String(form.get("receipt_text") ?? "").trim();
     if (!pasted && !files.length) throw new Error("Add at least one image or paste the receipt text.");

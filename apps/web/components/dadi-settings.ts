@@ -1,5 +1,7 @@
 "use client";
 
+import { OFFLINE } from "./offline";
+
 import type { DadiState } from "./dadi";
 import { useSyncExternalStore } from "react";
 
@@ -10,7 +12,8 @@ export const speechLocale = (language: DadiPreferences["language"]) => language 
 /** Prefer the selected voice, then a natural-sounding voice matching the user's locale.
  * Voice names are vendor labels, not a guarantee of a particular engine or accent. */
 export function chooseSpeechVoice(voices: SpeechSynthesisVoice[], locale: string, selected = "") {
-  const exact = voices.find(voice => selected && voice.voiceURI === selected);
+  const available = OFFLINE ? voices.filter(voice=>voice.localService) : voices;
+  const exact = available.find(voice => selected && voice.voiceURI === selected);
   if (exact) return exact;
   const requested = locale.toLowerCase();
   const base = requested.split("-")[0];
@@ -21,7 +24,7 @@ export function chooseSpeechVoice(voices: SpeechSynthesisVoice[], locale: string
     const premium = /natural|neural|enhanced|premium|wavenet/i.test(voice.name);
     return (lang === requested ? 100 : 20) + (premium ? 8 : 0) + (voice.localService ? 15 : 0) + (voice.default ? 1 : 0);
   }
-  return [...voices].filter(voice => score(voice) >= 0).sort((a,b)=>score(b)-score(a))[0] ?? null;
+  return [...available].filter(voice => score(voice) >= 0).sort((a,b)=>score(b)-score(a))[0] ?? null;
 }
 
 const defaults: DadiPreferences = { mode: "auto", language: "en-IN", voice: true, readAloud: false, guidance: true, voiceURI: "" };

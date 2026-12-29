@@ -1,5 +1,7 @@
 "use client";
 
+import { OFFLINE } from "./offline";
+
 import { ArrowUpRight, LocateFixed, MapPin, Navigation, Search, Store } from "lucide-react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
@@ -12,7 +14,7 @@ import { FoodImage } from "./food-image";
 import { googleEmbedUrl } from "./google-maps";
 
 // Browser-visible, website-restricted Maps Embed API key only.
-const GOOGLE_EMBED_KEY = process.env.NEXT_PUBLIC_GOOGLE_MAPS_EMBED_KEY?.trim() || "";
+const GOOGLE_EMBED_KEY = OFFLINE ? "" : process.env.NEXT_PUBLIC_GOOGLE_MAPS_EMBED_KEY?.trim() || "";
 const MarketMap = dynamic(() => import("./market-map"), {ssr:false, loading: () => <div className="market-map map-placeholder" role="status">Opening map…</div>});
 export type MarketPoint = {lat:number;lon:number};
 export type MarketPlace = MarketPoint & {id:string;name:string;category:string;group?: "groceries" | "eateries";address:string;hours:string;url:string;distance:number};
@@ -34,6 +36,7 @@ const marketGroups = [
 const googleSearch = (query:string) => "https://www.google.com/maps/search/?" + new URLSearchParams({api:"1",query});
 
 function GoogleMap({query, centre, zoom}: {query:string;centre?:MarketPoint;zoom:number}) {
+  if (OFFLINE) return null;
   return <div className="market-google-wrap">
     <iframe className="market-map market-google-map" title="Google Maps search results" loading="lazy" allowFullScreen
       referrerPolicy="strict-origin-when-cross-origin" src={googleEmbedUrl(GOOGLE_EMBED_KEY,query,zoom,centre)} />
@@ -47,7 +50,7 @@ function Markets({ loading, city, area, pincode }: {loading:boolean;city:string;
   const [kind,setKind] = useState("");
   const [shopQuery,setShopQuery] = useState("");
   const [limit,setLimit] = useState(8);
-  const [mapVisible,setMapVisible] = useState(true);
+  const [mapVisible,setMapVisible] = useState(!OFFLINE);
   const [mapProvider,setMapProvider] = useState<"google" | "osm">(GOOGLE_EMBED_KEY ? "google" : "osm");
   const [point,setPoint] = useState<MarketPoint>();
   const [moved,setMoved] = useState<MarketPoint>();
@@ -88,7 +91,7 @@ function Markets({ loading, city, area, pincode }: {loading:boolean;city:string;
   const selectedPlace = visible.find(place => place.id === selected);
   const embedQuery = selectedPlace ? selectedPlace.name + " " + selectedPlace.lat + "," + selectedPlace.lon : googleQuery;
   const zoom = radius === "5000" ? 13 : radius === "2500" ? 14 : 15;
-  const googleActive = Boolean(GOOGLE_EMBED_KEY) && mapProvider === "google";
+  const googleActive = !OFFLINE && Boolean(GOOGLE_EMBED_KEY) && mapProvider === "google";
   const canSearch = moved && result && Math.hypot(moved.lat-result.centre.lat,moved.lon-result.centre.lon) > 0.001;
   return <div className="phase7-flow markets-page">
     <section className="surface phase7-flow market-directory">
@@ -104,13 +107,14 @@ function Markets({ loading, city, area, pincode }: {loading:boolean;city:string;
         {GOOGLE_EMBED_KEY && <label>Map provider<select aria-label="Map provider" value={mapProvider} onChange={event => {
           setMapProvider(event.target.value === "google" ? "google" : "osm");setSelected("");setMoved(undefined);
         }}><option value="google">Google Maps</option><option value="osm">OpenStreetMap</option></select></label>}
-        <a className="button secondary" href={googleSearch(googleQuery)} target="_blank" rel="noreferrer"><MapPin size={16} /> {googleActive ? "Open Google Maps" : "Search Google Maps"} <ArrowUpRight size={14} /></a>
-        {result && <button className="button secondary" type="button" aria-pressed={!mapVisible} onClick={() => setMapVisible(!mapVisible)}>
+        {!OFFLINE && <a className="button secondary" href={googleSearch(googleQuery)} target="_blank" rel="noreferrer"><MapPin size={16} /> {googleActive ? "Open Google Maps" : "Search Google Maps"} <ArrowUpRight size={14} /></a>}
+        {!OFFLINE && result && <button className="button secondary" type="button" aria-pressed={!mapVisible} onClick={() => setMapVisible(!mapVisible)}>
           {mapVisible ? "List only" : "Show map"}</button>}
         {mapVisible && !googleActive && <button className="button secondary" type="button" disabled={pending || !canSearch}
           onClick={() => {setPending(true);setPoint(moved);}}><Search size={16} /> Search map area</button>}
         {point && <button type="button" className="text-button" onClick={() => {setPending(true);setPoint(undefined);}}><LocateFixed size={16} /> Back to my area</button>}
       </div>
+      {OFFLINE && <p role="status" className="muted">Offline map: live maps and directions need internet. Showing the bundled mapped-place list and its source attribution where available.</p>}
       {error && <div className="retry"><Alert>{error}</Alert><button type="button" className="button secondary" onClick={() => {setPending(true);setError("");setAttempt(attempt+1);}}>Retry map search</button></div>}
       {(!result || pending) && !error && <p role="status">Looking for mapped food places around {city}…</p>}
       {!result && !loading && googleActive && mapVisible && <GoogleMap query={googleQuery} zoom={zoom} />}
@@ -119,7 +123,7 @@ function Markets({ loading, city, area, pincode }: {loading:boolean;city:string;
           {marketGroups.map(([value,label]) => <button key={value} type="button" aria-pressed={kind === value}
             onClick={() => {setKind(value);setCategory("");setLimit(8);setSelected("");}}>{label}</button>)}
         </div>
-        <p className="muted market-coverage">{result.coverage || "Coverage is partial; restaurants and shops may be missing."} {googleActive ? "The embedded Google Maps search is independent; Cravo’s list uses OpenStreetMap." : GOOGLE_EMBED_KEY ? "Use the map-provider selector to switch to embedded Google Maps." : "Embedded Google Maps is not configured. The interactive map uses OpenStreetMap; you can also search Google Maps separately."}</p>
+        <p className="muted market-coverage">{result.coverage || "Coverage is partial; restaurants and shops may be missing."} {OFFLINE ? "Local mapped records only; coverage is incomplete." : googleActive ? "The embedded Google Maps search is independent; Cravo’s list uses OpenStreetMap." : GOOGLE_EMBED_KEY ? "Use the map-provider selector to switch to embedded Google Maps." : "Embedded Google Maps is not configured. The interactive map uses OpenStreetMap; you can also search Google Maps separately."}</p>
         {categories.length > 1 && <div className="market-categories" aria-label="Filter specific place type">
           {[["", "All types"], ...categories.map(name => [name, name === "Kirana or convenience shop" ? "Kirana & convenience" : name])].map(([value,label]) =>
             <button key={value} type="button" aria-pressed={category === value}
@@ -135,23 +139,24 @@ function Markets({ loading, city, area, pincode }: {loading:boolean;city:string;
                   Math.round(place.distance*1000) + " m" : place.distance.toFixed(1) + " km"}</small>
                   {place.address && <small>{place.address}</small>}</span>
               </button>
-              <a className="text-button market-directions" href={"https://www.google.com/maps/dir/?" + new URLSearchParams({api:"1",destination:place.lat + "," + place.lon})}
-                target="_blank" rel="noreferrer" aria-label={"Get directions to " + place.name}><Navigation size={16} aria-hidden /> Directions</a>
+              {!OFFLINE && <a className="text-button market-directions" href={"https://www.google.com/maps/dir/?" + new URLSearchParams({api:"1",destination:place.lat + "," + place.lon})}
+                target="_blank" rel="noreferrer" aria-label={"Get directions to " + place.name}><Navigation size={16} aria-hidden /> Directions</a>}
               {selected === place.id && <div className="market-active">
                 {place.hours && <span>Mapped hours · {place.hours}</span>}
-                <a className="text-button" href={place.url} target="_blank" rel="noreferrer">View on OpenStreetMap <ArrowUpRight size={15} /></a>
-                <a className="text-button" href={googleSearch(place.name + " " + place.lat + "," + place.lon)}
-                  target="_blank" rel="noreferrer">Find this place on Google Maps <ArrowUpRight size={15} /></a>
+                {OFFLINE ? <small>Coordinates: {place.lat.toFixed(4)}, {place.lon.toFixed(4)} · Maps require internet.</small> : <>
+                  <a className="text-button" href={place.url} target="_blank" rel="noreferrer">View on OpenStreetMap <ArrowUpRight size={15} /></a>
+                  <a className="text-button" href={googleSearch(place.name + " " + place.lat + "," + place.lon)}
+                    target="_blank" rel="noreferrer">Find this place on Google Maps <ArrowUpRight size={15} /></a></>}
               </div>}
             </li>)}</ul>
             {visible.length > shown && <button type="button" className="button secondary" onClick={() => setLimit(shown+8)}>Show more places</button>}
-            {!visible.length && <p>No mapped places match these filters. This does not mean there are none nearby. Try Google Maps or another area.</p>}
+            {!visible.length && <p>No mapped places match these filters. This does not mean there are none nearby. {OFFLINE ? "Try another local area." : "Try Google Maps or another area."}</p>}
           </div>
-          {mapVisible && (googleActive ? <GoogleMap query={embedQuery} centre={selectedPlace ?? result.centre} zoom={zoom} /> :
+          {!OFFLINE && mapVisible && (googleActive ? <GoogleMap query={embedQuery} centre={selectedPlace ?? result.centre} zoom={zoom} /> :
             <MarketMap centre={result.centre} zoom={zoom}
               places={visible} selected={selected} onSelect={onSelect} onMove={setMoved} />)}
         </div>
-        <p className="muted market-source"><MapPin size={15} /> {result.source} · {result.scope} · Distances are approximate straight-line estimates.</p>
+        <p className="muted market-source"><MapPin size={15} /> {result.source} · {result.scope} · Distances are approximate straight-line estimates. {OFFLINE && <>OpenStreetMap contributors · <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">Attribution (opens online)</a></>}</p>
       </>}
     </section>
     <section className="surface phase7-flow"><div><h2>Look up regional produce prices</h2>

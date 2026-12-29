@@ -1,5 +1,7 @@
 "use client";
 
+import { allowedImage } from "./offline";
+
 import { ArrowRight, CircleAlert, Leaf, X } from "lucide-react";
 import Image from "next/image";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
@@ -70,7 +72,7 @@ export function Modal({ title, onClose, children, wide, variant = "" }: {
 
 export function MealImage({ meal }: { meal: Meal }) {
   const [failed,setFailed]=useState<string|null>(null);
-  const exact = meal.image === failed ? null : meal.image;
+  const exact = !allowedImage(meal.image) || meal.image === failed ? null : meal.image;
   const fallback = exact ? null : foodPhoto(meal.name);
   return <span className="meal-photo"><Image className="meal-image" src={exact ?? fallback!.src} alt="" width={480} height={350}
     sizes="(max-width: 600px) 45vw, 240px" onError={()=>setFailed(meal.image)} />

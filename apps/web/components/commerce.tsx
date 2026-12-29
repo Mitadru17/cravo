@@ -1,5 +1,7 @@
 "use client";
 
+import { allowedImage, OFFLINE } from "./offline";
+
 import { ArrowUpRight, CookingPot, Map as MapIcon, MapPin, Plus, ShoppingBasket, Utensils, X } from "lucide-react";
 import dynamic from "next/dynamic";
 import Image from "next/image";
@@ -80,7 +82,7 @@ function productKey(offer: Offer) {
 
 function OfferPicture({ title, image, ingredient = true }: {title:string; image?:string|null;ingredient?:boolean}) {
   const [failed, setFailed] = useState(false);
-  const exact = image && !failed ? image : null;
+  const exact = allowedImage(image) && !failed ? image : null;
   const fallback = foodPhoto(title,null,ingredient);
   const src = exact ?? fallback.src;
   return <div className={exact ? "pack-picture" : "pack-picture pack-picture-ingredient"}>
@@ -365,7 +367,7 @@ function PreparedSearch({ query, cap }: {query: string; cap: string}) {
   const [result, setResult] = useState<Prepared[]>();
   const [entry, setEntry] = useState<"menu" | "checkout">();
   const [vendor,setVendor] = useState("");
-  const [swiggy,setSwiggy] = useState("checking");
+  const [swiggy,setSwiggy] = useState(OFFLINE ? "offline" : "checking");
   const [connecting,setConnecting] = useState(false);
   const [connectionError,setConnectionError] = useState("");
   const [revision, setRevision] = useState(0);
@@ -381,16 +383,18 @@ function PreparedSearch({ query, cap }: {query: string; cap: string}) {
     if (loading) return;
     const stop = new AbortController();
     if (!query) {
+      if (OFFLINE) return;
       api<{connected:boolean;status:string;can_connect:boolean}>("food/swiggy/connection","GET",undefined,stop.signal)
         .then(value => setSwiggy(value.status)).catch(() => setSwiggy("status_unavailable"));
       return () => stop.abort();
     }
     const params = new URLSearchParams({q:query});
     api<{items:Prepared[];swiggy_status:string}>("food/commerce/prepared?" + params, "GET", undefined, stop.signal)
-      .then(value => {setResult(value.items);setSwiggy(value.swiggy_status);}).catch(error => {if (!stop.signal.aborted) setError(error.message);});
+      .then(value => {setResult(value.items);setSwiggy(OFFLINE ? "offline" : value.swiggy_status);}).catch(error => {if (!stop.signal.aborted) setError(error.message);});
     return () => stop.abort();
   }, [query, loading, label, revision]);
   async function connect() {
+    if (OFFLINE) return;
     setConnecting(true);setConnectionError("");
     try {
       const {url} = await api<{url:string}>("food/swiggy/connect?" + new URLSearchParams({q:query}), "POST");
@@ -400,6 +404,7 @@ function PreparedSearch({ query, cap }: {query: string; cap: string}) {
     } finally {setConnecting(false);}
   }
   async function disconnect() {
+    if (OFFLINE) return;
     setConnectionError("");
     try {
       await api("food/swiggy/connection","DELETE");
@@ -459,6 +464,7 @@ function PreparedSearch({ query, cap }: {query: string; cap: string}) {
         <p className="muted">Check the restaurant area and compare menu prices before delivery fees.</p></div>
         <button type="button" className="button secondary" onClick={() => setEntry("checkout")}>Import a checkout <ArrowUpRight size={16} /></button>
       </div>
+      {OFFLINE && <p className="muted" role="status">Offline: showing saved observations and dated references. Live checkout, account sign-in and delivery availability require internet.</p>}
       <div className="delivery-filter" role="group" aria-label="Filter by delivery app">
         <button type="button" aria-pressed={!active} onClick={() => setActive("")}>All apps</button>
         {groups.map(({provider}) => <button type="button" key={provider} aria-pressed={active === provider}
@@ -487,12 +493,12 @@ function PreparedSearch({ query, cap }: {query: string; cap: string}) {
           {!!historical.length && <details className="delivery-over-budget" open={!(priced.length || above.length)}><summary>{historical.length} historical {historical.length === 1 ? "reference" : "references"} · Verify current prices</summary>
             <p className="muted">These older prices are not included in the current budget comparison. Stock, fees and delivery are unverified.</p>
             <div className="delivery-offers">{historical.map(item => <DeliveryCard key={item.id} item={item} />)}</div></details>}
-          {provider === "Swiggy" && ["approval_required","deployment_not_ready"].includes(swiggy) && <p className="muted">A personal sign-in can be offered after Swiggy approves this app and secure hosted OAuth is ready. Until then, verify the menu directly or record your reviewed checkout.</p>}
-          {provider === "Swiggy" && swiggy === "status_unavailable" && <p className="muted">Could not check account connection. Try again when the service is available.</p>}
+          {!OFFLINE && provider === "Swiggy" && ["approval_required","deployment_not_ready"].includes(swiggy) && <p className="muted">A personal sign-in can be offered after Swiggy approves this app and secure hosted OAuth is ready. Until then, verify the menu directly or record your reviewed checkout.</p>}
+          {!OFFLINE && provider === "Swiggy" && swiggy === "status_unavailable" && <p className="muted">Could not check account connection. Try again when the service is available.</p>}
           <div className="delivery-app-actions">
-            {provider === "Swiggy" && swiggy === "connect" && <button type="button" className="button secondary"
+            {!OFFLINE && provider === "Swiggy" && swiggy === "connect" && <button type="button" className="button secondary"
               disabled={connecting} onClick={() => void connect()}>{connecting ? "Connecting…" : "Connect Swiggy"}</button>}
-            {provider === "Swiggy" && ["connected","needs_location","unavailable"].includes(swiggy) && <button type="button" className="text-button" onClick={() => void disconnect()}>Disconnect Swiggy</button>}
+            {!OFFLINE && provider === "Swiggy" && ["connected","needs_location","unavailable"].includes(swiggy) && <button type="button" className="text-button" onClick={() => void disconnect()}>Disconnect Swiggy</button>}
             {(!matched || active) && <button type="button" className="text-button" onClick={() => {setVendor(provider);setEntry("menu");}}>
               <Plus size={16} /> Record {provider} price</button>}
           </div>

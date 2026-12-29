@@ -1,5 +1,7 @@
 "use client";
 
+import { OFFLINE } from "./offline";
+
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 import { useEffect, useRef } from "react";
@@ -13,7 +15,7 @@ export default function MarketMap({ centre, zoom, places, selected, onSelect, on
   const map = useRef<L.Map>(null);
   const layer = useRef<L.LayerGroup>(null);
   useEffect(() => {
-    if (!host.current) return;
+    if (OFFLINE || !host.current) return;
     const instance = L.map(host.current, {scrollWheelZoom:false});
     L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
       maxZoom:19, attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
@@ -48,5 +50,6 @@ export default function MarketMap({ centre, zoom, places, selected, onSelect, on
     }
   }, [places, selected, onSelect]);
 
+  if (OFFLINE) return null;
   return <div ref={host} className="market-map" aria-label="Map of nearby markets. All markers are also listed next to the map." />;
 }

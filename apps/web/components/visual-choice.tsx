@@ -1,5 +1,7 @@
 "use client";
 
+import { allowedImage } from "./offline";
+
 import { Check, type LucideIcon } from "lucide-react";
 import Image from "next/image";
 
@@ -19,7 +21,7 @@ export function VisualChoice({ legend, name, options, selected, multiple = false
             aria-label={label}
             {...(onChange ? { checked, onChange: () => onChange(value) } : { defaultChecked: checked })} />
           <span className="visual-option-content">
-            {image ? <span className="visual-option-photo"><Image src={image} alt="" fill sizes="(max-width: 580px) 140px, 160px" unoptimized /></span>
+            {allowedImage(image) ? <span className="visual-option-photo"><Image src={image} alt="" fill sizes="(max-width: 580px) 140px, 160px" unoptimized /></span>
               : Icon && <span className="visual-option-icon"><Icon size={21} strokeWidth={1.8} /></span>}
             <span className="visual-option-label">{label}{detail && <small>{detail}</small>}</span>
             <span className="visual-option-check" aria-hidden="true"><Check size={13} strokeWidth={3} /></span>
