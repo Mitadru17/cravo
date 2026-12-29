@@ -117,7 +117,15 @@ def test_demo_seeded_location_supports_search_without_setup(client, monkeypatch)
                 .json()
             )
             assert compare["location"]["pincode"] == "560098"
-            assert any(row["checkout"] == 4200 for row in compare["options"])
+            sample = next(
+                row for row in compare["options"] if row["name"].startswith("Demo campus canteen")
+            )
+            assert sample["menu_price"] == 4200
+            if persona == "hostel":
+                # Peanut allergy: a quote is visible, but not approved as safe.
+                assert sample["checkout"] is None and not sample["feasible"]
+            else:
+                assert sample["checkout"] == 4200
             markets = (
                 demo.get("/api/food/location/markets", params={"radius": 5000}).raise_for_status().json()
             )
