@@ -1,0 +1,33 @@
+import { expect, test } from "@playwright/test";
+
+test("Dadi chat keeps the draft, saves real history and confirms clearing it", async ({page}) => {
+  await page.emulateMedia({reducedMotion: "reduce"});
+  await page.setViewportSize({width:390,height:844});
+  await page.goto("/demo");
+  await page.getByRole("button",{name:"Open demo"}).click();
+  await page.getByRole("button",{name:"Ask Dadi"}).click();
+  let chat=page.getByRole("dialog",{name:"Ask Dadi"});
+  await expect(chat.getByText("What can I help with?")).toBeVisible();
+  await chat.getByRole("textbox",{name:"Message Dadi"}).fill("What is in my pantry?");
+  await chat.getByRole("button",{name:"Close dialog"}).click();
+  await page.getByRole("button",{name:"Ask Dadi"}).click();
+  chat=page.getByRole("dialog",{name:"Ask Dadi"});
+  await expect(chat.getByRole("textbox",{name:"Message Dadi"})).toHaveValue("What is in my pantry?");
+  await chat.getByRole("button",{name:"Send message"}).click();
+  await expect(chat.getByText(/Your usable stock includes/)).toBeVisible();
+  await chat.getByRole("button",{name:"Close dialog"}).click();
+  await page.reload();
+  await page.getByRole("button",{name:"Ask Dadi"}).click();
+  chat=page.getByRole("dialog",{name:"Ask Dadi"});
+  await expect(chat.getByText(/Your usable stock includes/)).toBeVisible();
+  await chat.getByRole("button",{name:"Clear chat"}).click();
+  await expect(chat.getByRole("group",{name:"Clear chat confirmation"})).toBeVisible();
+  await chat.getByRole("button",{name:"Cancel"}).click();
+  await expect(chat.getByText(/Your usable stock includes/)).toBeVisible();
+  await chat.getByRole("button",{name:"Clear chat"}).click();
+  await chat.getByRole("button",{name:"Clear history"}).click();
+  await expect(chat.getByText("What can I help with?")).toBeVisible();
+  await chat.getByRole("button",{name:"How many calories today?"}).click();
+  await expect(chat.getByText(/haven't logged any meals today/)).toBeVisible();
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBe(390);
+});

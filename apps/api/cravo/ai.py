@@ -1,6 +1,7 @@
 """Optional reason ranking over approved evidence; the app owns decisions and writes."""
 
 import json
+import logging
 import os
 import re
 from time import monotonic
@@ -13,9 +14,12 @@ from .discovery import reserve
 GEMMA = ("gemma-4-26b-a4b-it", "gemma-4-31b-it")
 FLASH = {"gemini-2.5-flash", "gemini-2.5-flash-lite"}
 cooldown = {}
+logger = logging.getLogger(__name__)
 
 
 def approved_choices(prompt, allowed):
+    if not allowed or any(not tags for tags in allowed.values()):
+        return {}, "template"
     schema = {
         "type": "object",
         "properties": {meal: {"type": "string", "enum": list(tags)} for meal, tags in allowed.items()},
@@ -30,15 +34,19 @@ def approved_choices(prompt, allowed):
             raw = request_choices(provider, model, key, prompt, schema)
             output = raw.strip()
             fenced = re.fullmatch(r"\x60\x60\x60(?:json)?\s*(.*?)\s*\x60\x60\x60", output, re.DOTALL)
-            data = json.loads(fenced[1] if fenced else output)
+            data = json.loads(fenced[1] if fenced else output, object_pairs_hook=unique_object)
             if (
                 isinstance(data, dict)
                 and set(data) == set(allowed)
                 and all(value in allowed[meal] for meal, value in data.items())
             ):
                 return data, provider
+            logger.info("AI reason picker returned unapproved labels (%s)", provider)
         except httpx.HTTPStatusError as error:
-            if error.response.status_code == 429 or error.response.status_code >= 500:
+            status = error.response.status_code
+            # Do not log the response or exception: provider bodies can contain secrets.
+            logger.info("AI reason picker unavailable (%s, HTTP %s)", provider, status)
+            if status in {401, 402, 403, 404, 429} or status >= 500:
                 cooldown[provider, model] = monotonic() + 120
         except (
             httpx.HTTPError,
@@ -53,6 +61,15 @@ def approved_choices(prompt, allowed):
     return {}, "template"
 
 
+def unique_object(pairs):
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError("Duplicate reason key")
+        result[key] = value
+    return result
+
+
 def providers():
     key = os.getenv("GEMINI_API_KEY")
     model = os.getenv("GEMINI_MODEL", GEMMA[0])
@@ -60,6 +77,12 @@ def providers():
         yield "gemini", model, key
         if model in GEMMA:
             yield "gemini", next(alternate for alternate in GEMMA if alternate != model), key
+    # The free router cannot silently fall back to a paid model. Never accept a
+    # user-controlled URL or send a paid model slug.
+    openrouter = os.getenv("OPENROUTER_API_KEY")
+    free_model = os.getenv("CRAVO_OPENROUTER_MODEL", "openrouter/free")
+    if openrouter and (free_model == "openrouter/free" or re.fullmatch(r"[A-Za-z0-9._/-]+:free", free_model)):
+        yield "openrouter", free_model, openrouter
     local = os.getenv("CRAVO_OLLAMA_MODEL", "")
     if re.fullmatch(r"[A-Za-z0-9._:/-]{1,100}", local):
         yield "ollama", local, None
@@ -81,7 +104,23 @@ def request_choices(provider, model, key, prompt, schema):
         )
         response.raise_for_status()
         return response.json()["response"]
-    config = {"maxOutputTokens": 192, "temperature": 0}
+    if provider == "openrouter":
+        response = httpx.post(
+            "https://openrouter.ai/api/v1/chat/completions",
+            headers={"Authorization": f"Bearer {key}"},
+            json={
+                "model": model,
+                "messages": [{"role": "user", "content": prompt}],
+                "response_format": {"type": "json_object"},
+                "max_tokens": 384,
+                "temperature": 0,
+                "stream": False,
+            },
+            timeout=4,
+        )
+        response.raise_for_status()
+        return response.json()["choices"][0]["message"]["content"]
+    config = {"maxOutputTokens": 384, "temperature": 0}
     if model in GEMMA:
         config["thinkingConfig"] = {"thinkingLevel": "MINIMAL"}
     else:
@@ -94,7 +133,7 @@ def request_choices(provider, model, key, prompt, schema):
         f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
         headers={"x-goog-api-key": key},
         json={"contents": [{"parts": [{"text": prompt}]}], "generationConfig": config},
-        timeout=3,
+        timeout=4,
     )
     response.raise_for_status()
     parts = response.json()["candidates"][0]["content"]["parts"]

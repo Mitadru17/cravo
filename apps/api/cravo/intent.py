@@ -5,7 +5,7 @@ from fastapi import APIRouter, HTTPException
 from pydantic import StringConstraints, ValidationError
 from sqlalchemy import select
 
-from . import acquisition, inventory, ledger
+from . import acquisition, ai, inventory, ledger
 from .auth import DB, Account
 from .catalogue import local_view, profile_context, related_filter, saved_keys, search_terms
 from .config import today
@@ -54,6 +54,7 @@ def decide(body: IntentInput, db: DB, user: Account):
             minutes=result["context"]["minutes"],
             question="How much can you spend on this meal?",
             notice=None,
+            explanation_source="template",
         )
     day, _, prices, pantry = profile_context(db, user.id)
     saved = saved_keys(db, user.id)
@@ -212,6 +213,8 @@ def decide(body: IntentInput, db: DB, user: Account):
             ),
         )
     )
+    choices = choices[:3]
+    explanation_source = explain_verified_choices(choices, use_model=not user.demo)
     notice = None
     if not choices:
         notice = (
@@ -220,9 +223,53 @@ def decide(body: IntentInput, db: DB, user: Account):
             else result["notice"] or "No verified match. Try a different dish or adjust your limits."
         )
     return dict(
-        choices=choices[:3],
+        choices=choices,
         cap=result["cap"],
         minutes=result["context"]["minutes"],
         question=None,
         notice=notice,
+        explanation_source=explanation_source,
     )
+
+
+def explain_verified_choices(choices, *, use_model):
+    """Explain only the already-selected feasible acquisition options.
+
+    Keep the user's message, location, prices, profile, and plan out of provider
+    requests. Providers receive public recipe IDs and the valid reason labels;
+    the complete explanation is written locally and cannot invent facts.
+    """
+    reasons = {}
+    defaults = {}
+    for choice in choices:
+        option = choice["recommended"]
+        if not option or not option.get("feasible"):
+            continue
+        meal_id = choice["meal"]["id"]
+        labels = {
+            "checkout": "This option fits the meal's checkout allowance.",
+            "time": "This option fits the available time.",
+        }
+        if option.get("channel") == "home" and option.get("checkout") == 0 and option.get("confidence") == "pantry":
+            labels["pantry"] = "Your pantry covers the ingredients without an extra checkout cost."
+        reasons[meal_id] = labels
+        defaults[meal_id] = "pantry" if "pantry" in labels else "checkout"
+    labels, source = {}, "template"
+    if reasons and use_model:
+        public_rows = "\n".join(
+            f"{meal}: " + ", ".join(options)
+            for meal, options in reasons.items()
+        )
+        prompt = (
+            "Pick one available reason label for each public recipe ID. "
+            "Prefer pantry if present, otherwise checkout or time. "
+            'Return only JSON mapping every recipe ID to one allowed label, e.g. {"pasta":"time"}. '
+            "Approved labels by recipe:\n" + public_rows
+        )
+        labels, source = ai.approved_choices(prompt, reasons)
+    for choice in choices:
+        meal_id = choice["meal"]["id"]
+        if meal_id in reasons:
+            chosen = labels.get(meal_id, defaults[meal_id])
+            choice["reason"] = reasons[meal_id][chosen]
+    return source

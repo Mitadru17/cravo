@@ -13,7 +13,7 @@ os.environ["DATABASE_URL"] = os.environ.get(
     "CRAVO_TEST_DATABASE_URL", f"sqlite:///{Path(scratch.name) / 'tests.db'}"
 )
 os.environ["CRAVO_ENV"] = "test"
-for key in ("GEMINI_API_KEY", "YOUTUBE_API_KEY", "REWALTO_API_KEY"):
+for key in ("GEMINI_API_KEY", "YOUTUBE_API_KEY", "REWALTO_API_KEY", "OPENROUTER_API_KEY"):
     os.environ[key] = ""
 
 from cravo import discovery  # noqa: E402

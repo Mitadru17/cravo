@@ -8,21 +8,23 @@ import { dadiCue, useDadiPreferences } from "./dadi-settings";
 import {type Saved, type Watch} from "./phase3-data";
 
 export function RecipeVideos({ id, name, openInitially = false }: { id:string;name:string;openInitially?:boolean }) {
-  const [result, setResult] = useState<{key:string;videos:Watch[]}>();
+  const [result, setResult] = useState<{key:string;videos:Watch[];status:string}>();
+  const [selected, setSelected] = useState<string>();
   const [language, setLanguage] = useState("en");
   const [opened, setOpened] = useState(openInitially);
   const searchKey = id + ":" + language;
   useEffect(() => {
     if (!opened || result?.key === searchKey) return;
     const stop = new AbortController();
-    api<{videos:Watch[]}>("food/videos/" + encodeURIComponent(id) + "?language=" + language, "GET", undefined, stop.signal)
-      .then(value => setResult({key:searchKey, videos:value.videos}))
-      .catch(() => {if (!stop.signal.aborted) setResult({key:searchKey, videos:[]});});
+    api<{videos:Watch[];status:string}>("food/videos/" + encodeURIComponent(id) + "?language=" + language, "GET", undefined, stop.signal)
+      .then(value => setResult({key:searchKey, videos:value.videos, status:value.status}))
+      .catch(() => {if (!stop.signal.aborted) setResult({key:searchKey, videos:[], status:"unavailable"});});
     return () => stop.abort();
   }, [opened, id, language, searchKey, result?.key]);
 
   const pending = opened && result?.key !== searchKey;
-  const video = result?.key === searchKey ? result.videos[0] : undefined;
+  const videos = result?.key === searchKey ? result.videos : [];
+  const video = videos.find(item => item.id === selected) ?? videos[0];
   const url = video ? "https://www.youtube.com/watch?v=" + video.id :
     "https://www.youtube.com/results?search_query=" + encodeURIComponent(name + " recipe" + (language === "hi" ? " Hindi" : ""));
   return <details className="quote-detail" open={openInitially || undefined}
@@ -37,6 +39,16 @@ export function RecipeVideos({ id, name, openInitially = false }: { id:string;na
         <p className="muted">{video.channel}{video.views != null && " · " +
           new Intl.NumberFormat("en-IN").format(video.views) + " views"}</p>
       </>}
+      {!pending && result?.key === searchKey && result.status === "unavailable" && <Alert>
+        Live video search is temporarily unavailable. {video ? "A related tutorial is shown." : "You can still search on YouTube."}
+        {" "}<button type="button" className="text-button" onClick={() => setResult(undefined)}>Try again</button>
+      </Alert>}
+      {!pending && !video && result?.key === searchKey && result.status !== "unavailable" &&
+        <p className="muted">No verified tutorial found for this search. Use the YouTube search link below.</p>}
+      {video && <small className="muted">{video.origin}</small>}
+      {videos.length > 1 && <label>More tutorials<select value={video?.id ?? ""} onChange={event => setSelected(event.target.value)}>
+        {videos.map(item => <option key={item.id} value={item.id}>{item.title}</option>)}
+      </select></label>}
       {!pending && <div className="video-actions">
         <a href={url} target="_blank" rel="noreferrer" className="button secondary">{video ? "Watch on YouTube" : "Find this recipe on YouTube"} <ArrowUpRight size={15} /></a>
         <label>Language<select value={language} onChange={event => setLanguage(event.target.value)}>

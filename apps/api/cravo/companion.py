@@ -7,7 +7,7 @@ from sqlalchemy import select
 
 from . import acquisition
 from .config import today
-from .models import Ingredient, PantryBatch, PersonalRecipe, Recipe, RecipeSource
+from .models import Ingredient, MealLog, PantryBatch, PersonalRecipe, Recipe, RecipeSource
 from .phase3_schema import CompareInput
 from .recommend import DIET_ORDER, SUBSTITUTIONS, catalog, parse_request, recommend
 
@@ -93,12 +93,17 @@ def evaluate(db, user, profile, balance, message, previous=None, *, active_recip
             request += " pantry only"
         decision = decide(IntentInput(message=request[:500], mode="cook"), db, user)
         hits = [row for row in decision["choices"] if row["recommended"]]
-        meals = [dict(row["meal"], reason=row["recommended"].get("explanation")) for row in hits]
+        meals = [dict(row["meal"], reason=row.get("reason") or row["recommended"].get("explanation")) for row in hits]
         return response(
             f"I found {len(meals)} meal{'s' if len(meals) != 1 else ''} you can cook from your available stock."
             if meals
             else "I couldn’t verify a pantry meal within those limits. Check your quantities or broaden your request.",
-            result={"meals": meals, "cap": decision["cap"], "notice": None} if meals else None,
+            result={
+                "meals": meals,
+                "cap": decision["cap"],
+                "notice": None,
+                "explanation_source": decision["explanation_source"],
+            } if meals else None,
             actions=[
                 navigation("today", "See meal options", q=request[:500]),
                 navigation("pantry", "Check pantry"),
@@ -162,6 +167,34 @@ def evaluate(db, user, profile, balance, message, previous=None, *, active_recip
             else "Open activity to see your recorded food expenses.",
             actions=[navigation("budget", "View food budget")],
         )
+    if re.fullmatch(
+        r"(?:please )?(?:(?:how many|what are|what is|show(?: me)?|check) )?"
+        r"(?:my )?(?:logged |total )?(?:calories|kcal|nutrition)"
+        r"(?: (?:have i |i )?(?:eaten|consumed|logged))?(?: (?:for )?today)[?.!]*",
+        text,
+    ):
+        logs = list(
+            db.scalars(select(MealLog).where(MealLog.user_id == user.id, MealLog.day == today()))
+        )
+        target = profile.get("daily_calorie_target")
+        if not logs:
+            message = "You haven't logged any meals today. That records no intake, not that you haven't eaten."
+        else:
+            calories = sum(log.nutrition.get("calories", 0) or 0 for log in logs)
+            protein = sum(log.nutrition.get("protein", 0) or 0 for log in logs)
+            incomplete = any(getattr(log, "nutrition_complete", None) is not True for log in logs)
+            message = (
+                f"Your logged meals contain about {calories:g} kcal and {protein:g} g protein today."
+            )
+            if incomplete:
+                message += " Some nutrition records are incomplete or unverified, so this is a partial estimate."
+            elif target is not None:
+                message += (
+                    f" Your chosen daily target is {target:g} kcal; "
+                    f"about {max(0, target - calories):g} kcal remains against that target."
+                )
+        return response(message, actions=[navigation("history", "View nutrition history")])
+
     if re.search(r"\b(?:prices?|nutri(?:ents|tion)|protein|fibre|fiber|calories)\b", text):
         parts = list(db.scalars(select(Ingredient).order_by(Ingredient.name)))
         part = next(

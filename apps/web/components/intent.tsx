@@ -14,11 +14,12 @@ import { navPaths, type Action } from "./phase3-data";
 import { useDictation } from "./voice";
 
 type TaskResult = {message:string; actions:Action[]; result?:{meals:Meal[]}};
-const taskRequest = /^(?:(?:please )?(?:log|record|add|open|show|scan|set|edit|update|clear|delete)\b|how much (?:did i spend|have i spent|is left)\b)/i;
+const taskRequest = /^(?:(?:please )?(?:log|record|add|open|show|scan|set|edit|update|clear|delete)\b|how much (?:did i spend|have i spent|is left)\b|how many (?:calories|kcal)\b)/i;
 
 type Decision = {
-  choices: { meal: Meal; comparison: Comparison; recommended: Comparison["options"][number] | null; conditional: boolean }[];
+  choices: { meal: Meal; comparison: Comparison; recommended: Comparison["options"][number] | null; conditional: boolean; reason?: string }[];
   cap: number | null; minutes: number; question: string | null; notice: string | null;
+  explanation_source?: "template" | "gemini" | "ollama" | "openrouter";
 };
 
 export function MealIntent({ onMeal, onExpense }: { onMeal: (meal: Meal) => void; onExpense: (amount:number|null) => void }) {
@@ -110,6 +111,11 @@ function MealIntentForm({ onMeal, onExpense, initial }: { onMeal: (meal: Meal) =
       {!pending && result && !result.question && <section className="intent-matches">
         <div className="section-heading"><h2>Meals for this request</h2><span className="chip">{result.cap != null && `Up to ${cash(result.cap)} · `}{result.minutes} min</span></div>
         {result.notice && <p className="result-notice">{result.notice}</p>}
+        {result.choices.some(choice => choice.reason) && <p className="muted">
+          {result.explanation_source && result.explanation_source !== "template"
+            ? "AI-assisted explanations · meal choices and prices checked against available data"
+            : "Rule-based explanations · meal choices and prices checked against available data"}
+        </p>}
         {!!result.choices.length && <div className="catalog-grid">{result.choices.map(choice => {
           const home = choice.comparison.options[0];
           const picked = choice.recommended;
@@ -121,6 +127,7 @@ function MealIntentForm({ onMeal, onExpense, initial }: { onMeal: (meal: Meal) =
               {picked?.checkout != null ? <p>{cash(picked.checkout)} checkout · {picked.minutes} min</p> :
                 choice.conditional ? <p>{cash(home.checkout!)} ingredient estimate · {home.prep} min prep</p> :
                 <p>Price, availability or suitability needs confirmation.</p>}
+              {choice.reason && <p>{choice.reason}</p>}
               <p className="muted">{ready.some(option => option.feasible) ? "Prepared option available" : "No verified prepared checkout for this request"}</p>
               <details className="embedded-comparison" onToggle={event => {
                 const open = event.currentTarget.open;

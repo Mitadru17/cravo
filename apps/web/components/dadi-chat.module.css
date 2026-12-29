@@ -1,0 +1,50 @@
+/* Narrow companion panel; use Cravo's existing palette and shared dialog. */
+.body {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+}
+.body :global(.dadi-chat-thread) {
+  flex: 1;
+  min-height: 120px;
+  padding: 12px 3px 5px;
+}
+.context {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  align-items: center;
+  justify-content: space-between;
+  color: var(--muted);
+  font-size: .8rem;
+  padding: 2px 4px 8px;
+  border-bottom: 1px solid var(--line);
+}
+.clear {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 32px;
+  font-weight: 700;
+  color: var(--teal);
+}
+.confirm {
+  display: grid;
+  gap: 8px;
+  background: var(--paper);
+  padding: 12px;
+  margin-top: 8px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  color: var(--ink);
+  font-size: .86rem;
+}
+.confirm > div { display: flex; flex-wrap: wrap; gap: 8px; }
+.historyNotice { margin-bottom: 10px; }
+.source {
+  display: block;
+  font-size: .72rem;
+  margin-top: 6px;
+  color: var(--muted);
+}
