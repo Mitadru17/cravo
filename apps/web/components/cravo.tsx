@@ -292,11 +292,11 @@ export function Cravo() {
   const city=profile?.city;
   const featured=featuredState?.owner===owner && featuredState?.city===city ? featuredState?.meals ?? [] : [];
   const onToday=pathname==="/today" || pathname==="/";
-  const dashboardReady=Boolean(data);
+  const dashboardDay=data?.budgets.today;
   useEffect(()=>{
-    if (!owner || !city || !onToday || !dashboardReady) return;
+    if (!owner || !city || !onToday || !dashboardDay) return;
     const cached=featuredCache.current;
-    const day=indiaToday();
+    const day=dashboardDay;
     if (cached?.owner===owner && cached.city===city && cached.day===day && Date.now()-cached.loadedAt<FEATURED_TTL) return;
     const stop=new AbortController();
     // First paint and ledger take priority; the recipe shelf is secondary.
@@ -309,7 +309,7 @@ export function Cravo() {
       }).catch(()=>{});
     },200);
     return ()=>{window.clearTimeout(timer);stop.abort();};
-  },[owner,city,onToday,dashboardReady]);
+  },[owner,city,onToday,dashboardDay]);
 
   useEffect(() => {
     if (!notice) return;
