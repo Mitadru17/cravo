@@ -14,6 +14,6 @@ export default defineConfig({
   webServer: [
     { command: "../../scripts/test-api-server.sh", url: "http://127.0.0.1:8011/health", timeout: 60000 },
     { command: process.env.CRAVO_PLAYWRIGHT_PRODUCTION ? "npm run start -- --hostname 127.0.0.1 --port 3011" : "npm run dev -- --hostname 127.0.0.1 --port 3011", url: "http://127.0.0.1:3011", timeout: 60000,
-      env: { CRAVO_API_URL: "http://127.0.0.1:8011", CRAVO_NEXT_DIST_DIR: process.env.CRAVO_PLAYWRIGHT_PRODUCTION ? ".next-visual" : ".next-playwright", NEXT_TELEMETRY_DISABLED: "1" } },
+      env: { CRAVO_API_URL: "http://127.0.0.1:8011", CRAVO_NEXT_DIST_DIR: process.env.CRAVO_NEXT_DIST_DIR || (process.env.CRAVO_PLAYWRIGHT_PRODUCTION ? ".next-visual" : ".next-playwright"), NEXT_TELEMETRY_DISABLED: "1" } },
   ],
 });
