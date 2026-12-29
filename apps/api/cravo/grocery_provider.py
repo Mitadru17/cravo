@@ -171,7 +171,7 @@ def postal_directory(city):
             rows = response.json()["data"]
             if isinstance(rows, list):
                 return rows
-        except (httpx.HTTPError, ValueError, KeyError, TypeError):
+        except (httpx.HTTPError, ImportError, ValueError, KeyError, TypeError):
             pass
         raise HTTPException(503, "The postal directory is temporarily unavailable.")
 
@@ -231,7 +231,7 @@ def search_packs(query, pincode, *, retailer=None):
             rows = response.json()["data"]
             if not isinstance(rows, list):
                 raise ValueError("Invalid listing records")
-        except (httpx.HTTPError, ValueError, AttributeError, KeyError, TypeError):
+        except (httpx.HTTPError, ImportError, ValueError, AttributeError, KeyError, TypeError):
             raise HTTPException(503, "Online pack lookup is temporarily unavailable.") from None
         current = now()
         return [

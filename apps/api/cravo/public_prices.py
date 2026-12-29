@@ -43,7 +43,7 @@ def web_page(url):
             else:
                 response.raise_for_status()
                 parser.parse(response.text.splitlines())
-        except httpx.HTTPError:
+        except (httpx.HTTPError, ImportError):
             return False
         return parser
 
@@ -74,7 +74,7 @@ def web_page(url):
                         if len(data) > MAX_BYTES:
                             return None
                     return data.decode(response.encoding or "utf-8", errors="replace"), now().isoformat()
-        except (httpx.HTTPError, UnicodeError):
+        except (httpx.HTTPError, ImportError, UnicodeError):
             return None
 
     try:

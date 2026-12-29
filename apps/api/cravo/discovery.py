@@ -83,7 +83,7 @@ def get_json(url, params, headers=None, *, missing_ok=False):
         if not isinstance(value, dict):
             raise ValueError("Expected an object")
         return value
-    except (httpx.HTTPError, ValueError):
+    except (httpx.HTTPError, ImportError, ValueError):
         raise HTTPException(503, "The external source is temporarily unavailable.") from None
 
 

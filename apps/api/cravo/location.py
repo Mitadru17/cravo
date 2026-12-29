@@ -100,7 +100,7 @@ def osm_geo(kind, params):
                 result = httpx.get(f"{GEO}/{kind}", params=params, headers=agent(), timeout=5)
                 result.raise_for_status()
                 return result.json()
-            except (httpx.HTTPError, ValueError):
+            except (httpx.HTTPError, ImportError, ValueError):
                 raise HTTPException(
                     503, "Location lookup is temporarily unavailable. Enter a pincode instead."
                 ) from None
@@ -341,7 +341,7 @@ def nearby_places(lat, lon, radius):
             response.raise_for_status()
             body = response.json()
             return [place for item in body.get("elements", [])[:200] if (place := normalize_place(item))]
-        except (httpx.HTTPError, ValueError, TypeError, AttributeError):
+        except (httpx.HTTPError, ImportError, ValueError, TypeError, AttributeError):
             raise HTTPException(503, "Live map search is temporarily unavailable.") from None
 
     return discovery.cached(("nearby-osm-v2", lat, lon, radius), lookup, 3600)
