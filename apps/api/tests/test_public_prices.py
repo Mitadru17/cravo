@@ -185,9 +185,10 @@ def test_expired_menu_and_grocery_snapshots_remain_distinct_historical_reference
         .raise_for_status()
         .json()["items"]
     )
-    assert meals and {row["source"] for row in meals} == {"historical"}
-    assert any(row["vendor"] == "Zomato" for row in meals)
-    assert all(row["expires"] == "2026-12-10" and row["checked_at"] == "" for row in meals)
+    historical = [row for row in meals if row["source"] == "historical"]
+    assert historical and any(row["vendor"] == "Zomato" for row in historical)
+    assert all(row["expires"] == "2026-12-10" and row["checked_at"] == "" for row in historical)
+    assert all(row["checked_at"] == "2026-12-29" for row in meals if row["source"] == "indexed")
     packs = (
         client.get("/food/commerce/grocery-web", params={"q": "Paneer 200 g"})
         .raise_for_status()
@@ -593,3 +594,48 @@ def test_rr_nagar_menu_sources_and_excluded_venue(client, monkeypatch):
     assert not rows("Falthu Dhaba")
     assert any("Falthu Dhaba" == menu["restaurant"] for menu in public_prices.SOURCES["menus"])
     assert all(row["source"] == "historical" and not row["delivery_verified"] for row in rows("biryani"))
+
+
+def test_rr_nagar_platform_menu_matches_various_dishes_and_location(monkeypatch):
+    monkeypatch.setattr(public_prices, "today", lambda: date(2026, 12, 29))
+    monkeypatch.setattr(public_prices, "web_page", lambda _: None)
+    selected = {"city": "Bengaluru", "area": "Rajarajeshwarinagar", "pincode": "560098"}
+    assert public_prices.menu_area(selected, []) == "Rajarajeshwari Nagar"
+    for dish, expected in (
+        (
+            "butter chicken",
+            {
+                "Godavari": 15000,
+                "Rajaratna Fine Dine Family Restaurant": 17000,
+                "Chef Kitchen Food": 24900,
+            },
+        ),
+        ("paneer tikka masala", {"Godavari": 15000, "Chef Kitchen Food": 22900}),
+        ("jeera rice", {"Rajaratna Fine Dine Family Restaurant": 8000, "Chef Kitchen Food": 8900}),
+    ):
+        rows = public_prices.food_rows(dish, selected)
+        found = {row["restaurant"]: row["price"] for row in rows if row["vendor"] == "Magicpin"}
+        assert all(found.get(name) == price for name, price in expected.items()), (dish, found)
+        assert all(row["url"] and not row.get("delivery_verified") for row in rows)
+    assert public_prices.excluded_venue("Faltu Dhaba") and public_prices.excluded_venue("Falthu Dhaba")
+
+
+def test_directory_discovery_uses_canonical_area_and_multiple_distinct_venues(monkeypatch):
+    selected = {"city": "Bengaluru", "area": "Rajarajeshwarinagar", "pincode": "560098"}
+    base = "/Bangalore/Rajarajeshwari-Nagar/Restaurant/"
+    paths = [
+        base + name + "/store/" + str(i) + "/delivery"
+        for i, name in enumerate(
+            ("Faltu-Dhaba", "Kudla", "Godavari", "Raj-Mess", "Platform-65", "Extra")
+        )
+    ]
+    calls = []
+
+    def page(url):
+        calls.append(url)
+        return " ".join('href="' + path + '"' for path in paths), "2026-12-29"
+
+    monkeypatch.setattr(public_prices, "web_page", page)
+    urls = public_prices.local_menus(selected, [])
+    assert calls == ["https://magicpin.in/india/Bangalore/Rajarajeshwari-Nagar/Restaurant/"]
+    assert len(urls) == 4 and "Faltu" not in " ".join(urls) and "Godavari" in " ".join(urls)

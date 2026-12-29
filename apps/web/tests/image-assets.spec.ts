@@ -2,7 +2,11 @@ import { expect, test, type Locator } from "@playwright/test";
 
 async function expectLocalPicture(picture: Locator) {
   await picture.scrollIntoViewIfNeeded();
-  await expect(picture).toHaveAttribute("src", /^\/(food|ingredients|characters)\//);
+  await expect.poll(() => picture.evaluate(node => {
+    const img = node as HTMLImageElement;
+    const url = new URL(img.getAttribute("src") ?? "", window.location.origin);
+    return url.origin === window.location.origin && /^\/(food|ingredients|characters)\//.test(url.pathname);
+  })).toBe(true);
   await expect.poll(() => picture.evaluate(node => {
     const img = node as HTMLImageElement;
     return img.complete && img.naturalWidth > 0;

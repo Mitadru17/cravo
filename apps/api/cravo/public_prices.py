@@ -4,6 +4,7 @@ import json
 import os
 import re
 from collections import Counter
+from concurrent.futures import ThreadPoolExecutor
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from urllib.parse import quote, urlencode, urlsplit
@@ -366,11 +367,11 @@ def local_menus(selected, known):
     if not directory:
         return []
     paths = re.findall(re.escape(place) + MAGICPIN_VENUE + r'(?=[/"?])', directory[0], re.I)
-    paths = [path for path in paths if "falthu-dhaba" not in path.casefold()]
+    paths = [path for path in paths if not re.search(r"falt(?:h)?u-dhaba", path, re.I)]
     urls = (root + path + "/delivery" for path in dict.fromkeys(paths))
     known_urls = {menu["url"] for menu in known}
-    # shortcut: read two nearby public menus, expand with a locality menu index.
-    return [url for url in urls if url not in known_urls][:2]
+    # Keep discovery bounded and cover distinct nearby venues, not one default restaurant.
+    return [url for url in urls if url not in known_urls][:4]
 
 
 def menu_area(selected, known):
@@ -380,13 +381,33 @@ def menu_area(selected, known):
         selected["pincode"] == "560094" or normalized in {"nagashettyhalli", "sanjaynagar"}
     ):
         return "Sanjay Nagar"
+    if selected["city"] == "Bengaluru":
+        if (
+            normalized
+            in {
+                "rrnagar",
+                "rajarajeshwarinagar",
+                "rajarajeshwarinagara",
+                "rajarajeshwaranagar",
+                "mylasandra",
+                "bemllayout",
+            }
+            or selected["pincode"] == "560098"
+        ):
+            return "Rajarajeshwari Nagar"
+        if normalized in {"kengerisatellitetown", "kengerisatellite"} or selected["pincode"] == "560060":
+            return (
+                "Kengeri Satellite Town"
+                if normalized in {"kengerisatellitetown", "kengerisatellite"}
+                else "Kengeri"
+            )
     return area or next(
         (menu["area"] for menu in known if menu.get("pincode") == selected["pincode"]), ""
     )
 
 
 def excluded_venue(name):
-    return "falthu dhaba" in food_graph.words(name or "")
+    return bool(re.search(r"\bfalt(?:h)?u dhaba\b", food_graph.words(name or "")))
 
 
 def food_rows(query, selected, cap=None):
@@ -409,15 +430,52 @@ def food_rows(query, selected, cap=None):
         ]
     elif selected["city"] == "Bengaluru" and selected["pincode"] in {"560059", "560060", "560098"}:
         known = [menu for menu in known if "sanjay nagar" not in menu["area"].casefold()]
-    for menu in known + [{"vendor": "Magicpin", "url": url} for url in local_menus(selected, known)]:
-        if menu["vendor"] == "Magicpin" and not config.OFFLINE:
-            page = web_page(menu["url"])
-            if page:
-                try:
-                    rows.extend({**row, "url": menu["url"]} for row in magicpin_menu(page))
-                    continue
-                except (ValueError, KeyError, AttributeError, TypeError):
-                    pass
+
+    # The public menu directory remains useful for arbitrary dish searches, but avoid
+    # fetching a directory on every repeat query if several nearby dated references exist.
+    def has_dish(menu):
+        return any(
+            matches(query, item["title"]) or matches(query, menu.get("restaurant", ""))
+            for item in menu.get("items", [])
+        )
+
+    magic = [menu for menu in known if menu["vendor"] == "Magicpin"]
+    matched = [menu for menu in magic if has_dish(menu) and snapshot_source(menu)]
+    discovered = [] if config.OFFLINE or len(matched) >= 3 else local_menus(selected, known)
+    menus = known + [{"vendor": "Magicpin", "url": url} for url in discovered]
+    # Fetch public menus in a bounded parallel batch, reusing the per-page cache.
+    # Query-relevant references come first; unknown menus can fill discovery gaps.
+    refresh = (
+        []
+        if config.OFFLINE
+        else list(
+            dict.fromkeys(
+                menu["url"]
+                for menu in matched
+                + [menu for menu in magic if not menu.get("items")]
+                + [{"url": url} for url in discovered]
+                + magic
+            )
+        )[:6]
+    )
+
+    def refresh_menu(url):
+        page = web_page(url)
+        if page:
+            try:
+                return [{**row, "url": url, "delivery_verified": False} for row in magicpin_menu(page)]
+            except (ValueError, KeyError, AttributeError, TypeError):
+                pass
+        return None
+
+    live = {}
+    if refresh:
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            live = dict(zip(refresh, pool.map(refresh_menu, refresh)))
+    for menu in menus:
+        if menu["url"] in live and live[menu["url"]] is not None:
+            rows.extend(live[menu["url"]])
+            continue
         if source := snapshot_source(menu):
             # A restaurant-owned indicative menu is a citywide reference,
             # never a pincode-specific delivery or checkout availability claim.
