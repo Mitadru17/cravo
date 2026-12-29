@@ -83,7 +83,7 @@ test("mobile navigation, recipe search and demo transactions", async ({ page }) 
   await page.goto("/demo");
   await page.getByLabel("Demo profile").selectOption("hostel");
   await page.getByRole("button", { name: "Open demo" }).click();
-  await expect(page.getByText("Demo account · Sample transactions")).toBeVisible();
+  await expect(page.getByText("Demo account · Sample meals, expenses & location")).toBeVisible();
   await expect(page.getByRole("heading", { name: "Hi, Meera." })).toBeVisible();
   const mobile = page.getByRole("navigation", { name: "Mobile navigation" });
   await expect(mobile).toBeVisible();

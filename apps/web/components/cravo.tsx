@@ -331,7 +331,7 @@ export function Cravo() {
           <Link className="avatar" href="/settings" aria-label="Profile settings">{initials}</Link></div>
       </header>
       <main id="main" className="content">
-        {viewer.demo && <p className="demo-note"><span /> Demo account · Sample transactions</p>}
+        {viewer.demo && <p className="demo-note"><span /> Demo account · Sample meals, expenses & location</p>}
         {current && <header className="page-head"><div><h1>{current[0]}</h1><p>{current[1]}</p></div>
           {view === "/check-in" && <Link href="/today" className="text-button">Back to Today <ArrowUpRight size={17} /></Link>}</header>}
         {failure && <div className="retry"><Alert>{failure}</Alert><button className="button secondary"
