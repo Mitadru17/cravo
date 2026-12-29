@@ -36,6 +36,10 @@ export function NutritionSummary({ summary, target, showTarget = true, onTarget,
   const uncertain = summary.incomplete_count > 0;
   const percent = hasTarget ? Math.round(summary.calories / target * 100) : null;
   const [selected, setSelected] = useState<keyof Nutrients>("protein");
+  const [showRemaining,setShowRemaining] = useState(false);
+  const remainingMode = showRemaining && hasTarget && !uncertain;
+  const energyValue = remainingMode ? Math.max(0,rounded(target - summary.calories)) : summary.calories;
+  const energyPercent = remainingMode ? Math.round(energyValue / target * 100) : percent;
   const macroData = macros.map(([key, label], index) => ({key,label,value:summary[key],color:insightColors[index]}));
   const macroTotal = macroData.slice(0,3).reduce((sum, item) => sum + item.value, 0);
   const icons = [Dumbbell,Wheat,Droplets,Leaf];
@@ -54,10 +58,10 @@ export function NutritionSummary({ summary, target, showTarget = true, onTarget,
   });
   return <div className={styles.summary}>
     <div className={styles.energyRow}>
-      <InsightRing segments={hasTarget && !uncertain ? [{value:summary.calories,color:"#b91858"}] : []}
-        total={hasTarget ? target : 0} label={hasTarget && !uncertain ? "Daily calorie target progress" : `${number.format(summary.calories)} estimated kcal logged`}
-        progress={hasTarget && !uncertain ? {value:percent!,text:`${number.format(summary.calories)} of ${number.format(target)} kcal logged (${percent}%)`} : undefined}>
-        <strong className={styles.energyNumber} data-compact={number.format(summary.calories).length>6}>{number.format(summary.calories)}</strong><small>kcal logged</small>
+      <InsightRing segments={hasTarget && !uncertain ? [{value:energyValue,color:remainingMode?"#50803c":"#b91858"}] : []}
+        total={hasTarget ? target : 0} label={hasTarget && !uncertain ? remainingMode?"Remaining daily calorie target":"Daily calorie target progress" : `${number.format(summary.calories)} estimated kcal logged`}
+        progress={hasTarget && !uncertain ? {value:energyPercent!,text:`${number.format(energyValue)} of ${number.format(target)} kcal ${remainingMode?"remaining":"logged"} (${energyPercent}%)`} : undefined}>
+        <strong className={styles.energyNumber} data-compact={number.format(energyValue).length>6}>{number.format(energyValue)}</strong><small>{remainingMode?"kcal left":"kcal logged"}</small>
       </InsightRing>
       <div className={styles.energyCopy}>
         <small className={styles.energyCaption}><Flame size={15} />{uncertain ? "Partial energy estimate" : "Energy logged"}</small>
@@ -66,6 +70,7 @@ export function NutritionSummary({ summary, target, showTarget = true, onTarget,
         {hasTarget && !uncertain && <div className={styles.targetRow}><strong>{summary.calories <= target
           ? `${number.format(rounded(target - summary.calories))} kcal to target`
           : `${number.format(rounded(summary.calories - target))} kcal above target`}</strong><span>{percent}% logged</span></div>}
+        {hasTarget && !uncertain && <button type="button" className={styles.energyToggle} aria-pressed={remainingMode} onClick={()=>setShowRemaining(value=>!value)}>{remainingMode?"Show logged":"Show remaining"}</button>}
       </div>
     </div>
     {uncertain && <p className={styles.warning} role="note">{summary.incomplete_count} {summary.incomplete_count === 1 ? "meal has" : "meals have"} missing or unverified nutrition data. Totals may be incomplete.{hasTarget ? " Remaining calories cannot be estimated reliably." : ""}</p>}

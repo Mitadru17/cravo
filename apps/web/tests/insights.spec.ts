@@ -96,6 +96,10 @@ test("calorie number fits inside the larger ring at desktop and mobile widths; b
   await expect(budget.getByRole("progressbar",{name:"Food budget used"})).toBeVisible();
   const calories=page.getByRole("progressbar",{name:"Daily calorie target progress"});
   await expect(calories).toBeVisible();
+  await page.getByRole("button",{name:"Show remaining",exact:true}).click();
+  await expect(page.getByRole("progressbar",{name:"Remaining daily calorie target"})).toBeVisible();
+  await page.getByRole("button",{name:"Show logged",exact:true}).click();
+  await expect(calories).toBeVisible();
   for(const width of [1366,390]){
     await page.setViewportSize({width,height:768});
     await expect.poll(()=>calories.evaluate(el=>{

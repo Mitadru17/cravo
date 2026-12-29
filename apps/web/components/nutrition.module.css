@@ -97,3 +97,6 @@
   .energyRow{grid-template-columns:minmax(124px,138px) minmax(0,1fr);}
   .energyRow > div:first-child .energyNumber{font-size:1.2rem;}
 }
+.energyToggle {display:inline-flex;justify-content:center;align-items:center;justify-self:start;min-height:36px;padding:5px 10px;border:1px solid var(--cravo-outline);border-radius:999px;font-size:.72rem;font-weight:750;text-align:center;line-height:1.25;color:var(--teal);background:var(--surface);}
+.energyToggle[aria-pressed="true"] {background:var(--cravo-lime-soft);border-color:#50803c;}
+.energyToggle:hover {background:var(--cravo-rose);}
