@@ -30,8 +30,9 @@ type Offer = {
   pincode?:string; area?:string; distance_km?:number;
 };
 type GroceryReference = {name:string; date:string; unit:string; price:number; scope:string; source:string; url:string};
+type GroceryEstimate = {ingredient:string; ingredient_id:string; city:string; date:string; paise_per_kg:number; source:string; modelled:boolean};
 type GroceryResults = {
-  items: Offer[]; message: string; state: string; references?: GroceryReference[];
+  items: Offer[]; message: string; state: string; references?: GroceryReference[]; estimate?: GroceryEstimate|null;
   nearby?: {pincode:string; area:string; distance_km:number; items:Offer[]} | null;
 };
 type BasketLine = { offer: Offer; choices: string[]; required: number };
@@ -46,7 +47,7 @@ type Prepared = {
   evidence?:{kind?:string; restaurant?:string; approximate?:boolean};
 };
 type PublicPrice = {title:string; vendor:string; price:number; url:string; source:"web"|"indexed"|"historical"; checked_at:string; expires?:string|null};
-type PublicPack = PublicPrice & {id:string; pack:string; pack_quantity:number|null; pack_unit:string|null; near_pin:string; image:string|null};
+type PublicPack = PublicPrice & {id:string; pack:string; pack_quantity:number|null; pack_unit:string|null; near_pin:string; image:string|null; min_grams?:number|null; max_grams?:number|null; city?:string|null};
 type PublicMeal = PublicPrice & {restaurant:string; area:string; image?:string|null};
 const foodPlatforms = ["Swiggy", "Zomato", "Toing", "Ownly", "Magicpin", "Restaurant websites"] as const;
 
@@ -55,11 +56,11 @@ function useWebPrices<T>(route:string, query:string, scope:string, cap?:number|n
   if (cap) params.set("cap",String(cap));
   const path = "food/commerce/" + route + "?" + params;
   const key = [path,scope,retry].join("|");
-  const [response,setResponse] = useState<{key:string;items:T[];error?:string}>();
+  const [response,setResponse] = useState<{key:string;items:T[];error?:string;estimate?:GroceryEstimate|null}>();
   useEffect(() => {
     if (query.length < 2) return;
     const stop = new AbortController();
-    api<{items:T[]}>(path,"GET",undefined,stop.signal).then(value => setResponse({key,items:value.items}))
+    api<{items:T[];estimate?:GroceryEstimate|null}>(path,"GET",undefined,stop.signal).then(value => setResponse({key,items:value.items,estimate:value.estimate}))
       .catch(() => {if (!stop.signal.aborted) setResponse({key,items:[],error:"Public price lookup could not finish. Open the provider or record a reviewed quote."});});
     return () => stop.abort();
   }, [path,key,query]);
@@ -68,7 +69,7 @@ function useWebPrices<T>(route:string, query:string, scope:string, cap?:number|n
 
 function webScope(row: PublicPrice, pin?:string) {
   if (row.source === "historical") return "Historical reference"+(row.expires ? " · expired "+dateLabel(row.expires,{day:"numeric",month:"short",year:"numeric"}) : "")+" · Not a live price";
-  if (row.source === "indexed") return "Indexed web price"+(row.checked_at ? " · "+dateLabel(row.checked_at) : "")+" · Delivery unverified";
+  if (row.source === "indexed") return "Published price snapshot"+(row.checked_at ? " · "+dateLabel(row.checked_at) : "")+" · Delivery unverified";
   return (pin ? "Web check near " + pin : "Public web price · Delivery unverified") +
     (row.checked_at ? " · " + dateLabel(row.checked_at) : "");
 }
@@ -88,6 +89,29 @@ function OfferPicture({ title, image, ingredient = true }: {title:string; image?
   </div>;
 }
 
+function QuantityEstimate({estimate, amount}: {estimate:GroceryEstimate; amount:number}) {
+  const [quantity,setQuantity] = useState(amount > 0 ? amount : 500);
+  return <section className="surface grocery-estimate" aria-label="Budget estimate">
+    <div className="grocery-estimate-summary">
+      <OfferPicture title={estimate.ingredient} />
+      <div><span className="grocery-estimate-tag">Planning estimate · {estimate.city}</span>
+        <h2>{estimate.ingredient}</h2><p>{cash(estimate.paise_per_kg)}/kg</p></div>
+      <div className="grocery-estimate-total" aria-live="polite">
+        <small>Estimated cost for {quantity} g</small>
+        <strong>{cash(Math.round(estimate.paise_per_kg * quantity / 1000))}</strong>
+      </div>
+    </div>
+    <div className="grocery-quantity-choices" aria-label="Choose a quantity">
+      {[100,250,500,1000].map(grams => <button type="button" key={grams} aria-pressed={quantity === grams}
+        onClick={() => setQuantity(grams)}><span>{grams === 1000 ? "1 kg" : grams + " g"}</span><strong>{cash(Math.round(estimate.paise_per_kg * grams / 1000))}</strong></button>)}
+      <label>Custom (g)<input type="number" min={1} max={50000} value={quantity}
+        onChange={event => setQuantity(Math.max(1,Math.min(50000,Math.floor(Number(event.target.value) || 1))))} /></label>
+    </div>
+    <p className="muted">{estimate.source} · dated {dateLabel(estimate.date,{day:"numeric",month:"short",year:"numeric"})}.
+      {estimate.modelled ? " Sample budget model, not measured market data." : " Regional reference, not a retailer quote."} Pack prices, fees and availability may differ.</p>
+  </section>;
+}
+
 function GrocerySearch({ query, amount, account }: {query: string;amount:number;account:string}) {
   const {location, loading, edit} = useShoppingLocation();
   const router = useRouter();
@@ -98,6 +122,9 @@ function GrocerySearch({ query, amount, account }: {query: string;amount:number;
   const [retry, setRetry] = useState(0);
   const webResponse = useWebPrices<PublicPack>("grocery-web",loading ? "" : query,location.pincode,null,retry);
   const web = webResponse?.items;
+  const estimate = result?.estimate ?? webResponse?.estimate;
+  const quantityMatch = query.match(/\b(\d+(?:\.\d+)?)\s*(kg|g|grams?)\b/i);
+  const requestedGrams = amount || (quantityMatch ? Math.min(50000,Math.round(Number(quantityMatch[1])*(quantityMatch[2].toLowerCase() === "kg" ? 1000 : 1))) : 500);
   const [sort, setSort] = useState("match");
   const [store, setStore] = useState("");
   const [checks, setChecks] = useState<Record<string,{query:string; exactOnly?:boolean; result?:GroceryResults; error?:boolean}>>({});
@@ -186,8 +213,21 @@ function GrocerySearch({ query, amount, account }: {query: string;amount:number;
       <GroceryFinder key={query} query={query} disabled={loading} onSearch={startSearch} />
       {amount > 0 && <p>Shopping list quantity · {amount} g still needed</p>}
     </section>
+    {estimate && <QuantityEstimate key={query + estimate.city + estimate.ingredient_id + requestedGrams} estimate={estimate} amount={requestedGrams} />}
+    {!!web?.length && <section className="surface phase7-flow" aria-labelledby="public-grocery-prices">
+      <div><h2 id="public-grocery-prices">Published store prices</h2>
+        <p className="muted">Compare like-sized packs. Historical references are not current prices. Confirm stock, fees and delivery at your address on the retailer’s site.</p></div>
+      <ul className="grocery-published-grid">{web.map(row => <li key={row.id} className="grocery-published-card">
+        <OfferPicture title={row.title} image={row.image} />
+        <span><strong>{row.vendor}</strong><small>{row.title} · {row.pack}</small><small>{row.city ? row.city + " · " : ""}{webScope(row,row.near_pin)}</small></span>
+        <span><strong>{cash(row.price)}</strong>{row.pack_quantity && row.pack_unit !== "each" &&
+          <small>{cash(Math.round(row.price * 1000 / row.pack_quantity))}/{row.pack_unit === "g" ? "kg" : "L"}</small>}{row.min_grams && row.max_grams && <small>{cash(Math.round(row.price*1000/row.max_grams))}–{cash(Math.round(row.price*1000/row.min_grams))}/kg</small>}</span>
+        <a className="text-button" href={row.url} target="_blank" rel="noreferrer" aria-label={"View " + row.vendor + " source for " + row.title}>
+          View product <ArrowUpRight size={15} /></a>
+      </li>)}</ul>
+    </section>}
     {query && <section className="retailer-shortcuts" aria-label="Retailer prices">
-      <div className="section-heading"><div><h2>Prices by retailer</h2><p className="muted">Pack sizes and source pincodes can vary.</p></div>
+      <div className="section-heading"><div><h2>Check nearby retailers</h2><p className="muted">Open a store to confirm delivery to {location.pincode || "your address"}.</p></div>
         <Link className="text-button" href="/markets"><MapIcon size={17} /> Find local shops</Link></div>
       <ul>{groceryStores.map(([key,vendor]) => {
         const published = web?.find(row => row.vendor === vendor && row.source !== "historical");
@@ -204,37 +244,25 @@ function GrocerySearch({ query, amount, account }: {query: string;amount:number;
             <small>{[cheapest.pack,cheapest.pincode,cheapest.fresh ? "Observed" : dateLabel(cheapest.observed_at)].filter(Boolean).join(" · ")}</small></> :
             published ? <><span className="retailer-amount">{cash(published.price)}</span>
               <small>{published.pack} · {webScope(published,published.near_pin)}</small></> :
-            <small aria-live="polite">{checking || !web ? "Checking prices…" : check?.error || check?.result?.state === "unavailable"
-              ? "Price feed unavailable" : "No price found for this search"}</small>}
+            <small aria-live="polite">{checking || (!web && !result) ? "Checking prices…" : check?.error || check?.result?.state === "unavailable" || result?.state === "unavailable"
+              ? "Check price in store" : "No price published"}</small>}
           <div className="retailer-tile-actions">
             <button className="text-button" type="button" disabled={checking || loading}
               onClick={() => cheapest ? showOffers(vendor) : void checkStore(key)}
               aria-pressed={cheapest ? activeStore === vendor : undefined}
-              aria-label={(cheapest ? "Filter " : "Look up prices at ") + vendor}>{cheapest ? "Show offers" : "Check nearby"}</button>
+              aria-label={(cheapest ? "Filter " : "Look up prices at ") + vendor}>{cheapest ? "Offers" : "Recheck"}</button>
             <a className="icon-button" href={published?.url ?? retailerSearch(vendor,query) ?? undefined} target="_blank" rel="noreferrer"
-              aria-label={(published ? "Open product on " : "Search ") + vendor + " for " + query}><ArrowUpRight size={16} /></a>
+              aria-label={(published ? "Open product on " : "Search ") + vendor + " for " + query} title={"Open " + vendor + " to verify delivery and price"}><ArrowUpRight size={16} /></a>
           </div>
         </li>;
       })}</ul>
     </section>}
     {webResponse?.error && <p role="status" className="provider-note">{webResponse.error}</p>}
-    {!!web?.length && <section className="surface phase7-flow" aria-labelledby="public-grocery-prices">
-      <div><h2 id="public-grocery-prices">Public retailer prices</h2>
-        <p className="muted">Compare like-sized packs. Historical references are not current prices. Confirm stock, fees and delivery at your address on the retailer’s site.</p></div>
-      <ul className="work-rows">{web.map(row => <li key={row.id} className="public-price-row">
-        <OfferPicture title={row.title} image={row.image} />
-        <span><strong>{row.title}</strong><small>{row.vendor} · {row.pack} · {webScope(row,row.near_pin)}</small></span>
-        <span><strong>{cash(row.price)}</strong>{row.pack_quantity && row.pack_unit !== "each" &&
-          <small>{cash(Math.round(row.price * 1000 / row.pack_quantity))}/{row.pack_unit === "g" ? "kg" : "L"}</small>}</span>
-        <a className="text-button" href={row.url} target="_blank" rel="noreferrer" aria-label={"View " + row.vendor + " source for " + row.title}>
-          View product <ArrowUpRight size={15} /></a>
-      </li>)}</ul>
-    </section>}
     {query && location.pincode && !result && !error && <p role="status" className="surface">Looking up offers for {query} in {location.pincode}…</p>}
     {error && <div className="retry"><Alert>{error}</Alert><button type="button" className="button secondary" onClick={() => startSearch(query)}>Try again</button></div>}
     {result && !rows.length && <section className="surface phase7-flow" aria-labelledby="grocery-offers">
-      <div role="status"><h2 id="grocery-offers">{web?.length ? "Delivery-area observations" : result.state === "unavailable" ? "Grocery lookup unavailable" : "No matching listings for " + query}</h2>
-        <p className="muted">{result.message}</p></div>
+      <div role="status"><h2 id="grocery-offers">{result.state === "unavailable" ? "Live retailer feeds unavailable" : web?.length ? "No delivery-area observations" : "No matching listings for " + query}</h2>
+        <p className="muted">{result.state === "unavailable" ? "Live shelf prices could not be retrieved. Use the published prices or regional planning estimate above when available, or open a store directly." : result.message}</p></div>
       {!!result.references?.length && <div><h3>Reference prices</h3>
         <p className="muted">Use these to estimate your budget. Check the retailer for stock and checkout prices.</p>
         <ul className="work-rows">{result.references.map(row => <li key={row.scope + row.date + row.price}>

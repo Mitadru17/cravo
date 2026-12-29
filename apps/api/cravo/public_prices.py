@@ -209,10 +209,14 @@ def grocery_rows(query, selected, acceptable):
     sources = []
     for source in SOURCES["groceries"]:
         title, pack = source["title"], source["pack"]
+        if source.get("city") and source["city"] != selected["city"]:
+            continue
         if not matches(term, title) or not acceptable(term, title):
             continue
         if size and unit and (size, unit) != grocery_provider.pack_size(pack):
-            continue
+            # An explicitly variable-weight pack is only comparable as a range.
+            if not (unit == "g" and source.get("min_grams", 0) <= size <= source.get("max_grams", 0)):
+                continue
         sources.append(source)
     if not sources and len(term) >= 2:
         sources = catalog_sources(term, size, unit, acceptable)
@@ -259,13 +263,16 @@ def grocery_rows(query, selected, acceptable):
             continue
         rows.append(
             {
-                "id": "web:" + source["vendor"] + ":" + source.get("sku", title),
+                "id": "web:" + source["vendor"] + ":" + source.get("sku", title + ":" + pack),
                 "title": title,
                 "vendor": source["vendor"],
                 "price": price,
                 "pack": pack,
                 "pack_quantity": quantity,
                 "pack_unit": pack_unit,
+                "min_grams": source.get("min_grams"),
+                "max_grams": source.get("max_grams"),
+                "city": source.get("city"),
                 "url": url,
                 "image": discovery.valid_url(photo, PHOTO_HOSTS),
                 "source": evidence,

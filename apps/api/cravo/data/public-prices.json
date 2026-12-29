@@ -1,5 +1,10 @@
 {
   "groceries": [
+    {"vendor":"BigBasket","title":"Fresho Chicken Breast Boneless","pack":"500 g","url":"https://www.bigbasket.com/pd/10000900/fresho-chicken-breast-boneless-antibiotic-residue-free-4-5-pcs-500-g/","price":18900,"checked_at":"2026-12-29","expires":"2027-01-05"},
+    {"vendor":"BigBasket","title":"Fresho Chicken Breast Boneless","pack":"250 g","url":"https://www.bigbasket.com/pd/10000901/fresho-chicken-breast-boneless-antibiotic-residue-free-250-g/","price":11900,"checked_at":"2026-12-29","expires":"2027-01-05"},
+    {"vendor":"BigBasket","title":"Fresho Chicken Breast Boneless","pack":"1 kg","url":"https://www.bigbasket.com/pd/10001001/fresho-chicken-breast-boneless-antibiotic-residue-free-1-kg/","price":40900,"checked_at":"2026-12-29","expires":"2027-01-05"},
+    {"vendor":"ChopChop","city":"Bengaluru","title":"Chicken Breast Boneless Fillets","pack":"450 g","url":"https://www.chopchop.in/chicken/fresh-chicken/chicken-breast-boneless-without-skin-500-g/","price":27900,"checked_at":"2026-12-29","expires":"2027-01-05"},
+    {"vendor":"FreshToHome","city":"Bengaluru","title":"Premium Chicken Boneless Breast Fillet","pack":"480–500 g","min_grams":480,"max_grams":500,"url":"https://www.freshtohome.com/299-store-bangalore/chicken-breast-fillet-480g-pack.html","price":31900,"checked_at":"2026-12-29","expires":"2027-01-05"},
     {"vendor":"Blinkit","title":"Amul Fresh Malai Paneer","pack":"200 g","sku":"329500","url":"https://blinkit.com/prn/amul-fresh-malai-paneer/prid/329500","price":9500,"expires":"2026-12-10"},
     {"vendor":"BigBasket","title":"Amul Fresh Malai Paneer","pack":"200 g","sku":"40096747","url":"https://bbnow.bigbasket.com/pd/40096747/amul-malai-fresh-paneer-200-g/","price":7600,"expires":"2026-12-10"},
     {"vendor":"Zepto","title":"Amul Fresh Malai Paneer","pack":"200 g","url":"https://www.zepto.com/pn/amul-fresh-malai-paneer/pvid/54099eb2-2d08-4013-a822-a3eebc72f19f?region_id=5ca7734d","price":9700,"expires":"2026-12-10"},

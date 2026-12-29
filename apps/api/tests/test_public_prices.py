@@ -209,3 +209,51 @@ def test_restaurant_website_is_not_mislabeled_as_delivery_app(client, monkeypatc
     ]
     assert rows[0]["url"] == "https://sikorifoods.com/menu.html"
     assert rows[0]["source"] == "indexed"
+
+
+def test_chicken_breast_estimate_and_public_pack_references(client, monkeypatch):
+    from fastapi import HTTPException
+
+    from cravo import commerce
+
+    account(client)
+    client.put("/food/location", json={"city": "Bengaluru", "pincode": "560098"}).raise_for_status()
+    monkeypatch.setattr(public_prices, "today", lambda: date(2026, 12, 29))
+
+    def failed(*args, **kwargs):
+        raise HTTPException(503, "Live feed unavailable")
+
+    monkeypatch.setattr(commerce, "retailer_prices", failed)
+    monkeypatch.setattr(commerce, "nearby_groceries", lambda *args, **kwargs: None)
+    result = (
+        client.get("/food/commerce/groceries", params={"q": "chicken breast"}).raise_for_status().json()
+    )
+    assert result["state"] == "unavailable"
+    assert result["items"] == []
+    assert result["estimate"]["paise_per_kg"] == 33000
+    assert result["estimate"]["modelled"] is True
+    assert result["estimate"]["city"] == "Bengaluru"
+    response = (
+        client.get("/food/commerce/grocery-web", params={"q": "chicken breast"})
+        .raise_for_status()
+        .json()
+    )
+    rows = response["items"]
+    assert len({row["id"] for row in rows}) == len(rows)
+    assert {(row["vendor"], row["price"]) for row in rows} == {
+        ("BigBasket", 18900),
+        ("BigBasket", 11900),
+        ("BigBasket", 40900),
+        ("ChopChop", 27900),
+        ("FreshToHome", 31900),
+    }
+    assert all(row["source"] == "indexed" and not row["near_pin"] for row in rows)
+    fresh = next(row for row in rows if row["vendor"] == "FreshToHome")
+    assert fresh["pack_quantity"] is None and (fresh["min_grams"], fresh["max_grams"]) == (480, 500)
+    exact = (
+        client.get("/food/commerce/grocery-web", params={"q": "chicken breast 500 g"})
+        .raise_for_status()
+        .json()["items"]
+    )
+    assert {row["vendor"] for row in exact} == {"BigBasket", "FreshToHome"}
+    assert client.get("/food/commerce/groceries", params={"q": "madeup"}).json()["estimate"] is None

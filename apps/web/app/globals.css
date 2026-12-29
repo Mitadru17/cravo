@@ -1236,3 +1236,30 @@ input:focus-visible, select:focus-visible { outline-offset: 2px; }
 .cuisine-option[aria-pressed="true"] { border-color: var(--teal); box-shadow: inset 0 0 0 1px var(--teal); background: var(--sage); color: var(--teal); }
 .cuisine-option > span:last-child { padding: 0 4px 4px; overflow-wrap: anywhere; }
 @media(max-width:680px) { .cuisine-options { grid-template-columns: repeat(3,minmax(0,1fr)); } }
+/* Grocery planning panel and published store cards, kept distinct from retailer inventory. */
+.grocery-estimate { display:grid; gap:16px; border:1px solid var(--line); background:var(--surface); }
+.grocery-estimate-summary { display:grid; grid-template-columns:auto minmax(0,1fr) auto; gap:14px; align-items:center; }
+.grocery-estimate-summary .pack-picture { width:88px; height:88px; }
+.grocery-estimate-summary h2 { font-size:clamp(1.1rem,2vw,1.55rem); }
+.grocery-estimate-tag { font-size:.78rem; font-weight:650; color:var(--teal); }
+.grocery-estimate-total { background:var(--sage); color:var(--teal); border-radius:10px; padding:13px 17px; display:grid; gap:4px; text-align:right; }
+.grocery-estimate-total strong { font-size:clamp(1.55rem,3vw,2.7rem); line-height:1.1; font-variant-numeric:tabular-nums; }
+.grocery-quantity-choices { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:8px; }
+.grocery-quantity-choices button { display:grid; gap:3px; padding:10px; text-align:left; border:1px solid var(--line); background:var(--surface); border-radius:9px; color:var(--teal); }
+.grocery-quantity-choices button[aria-pressed="true"] { border-color:var(--teal); background:var(--sage); }
+.grocery-quantity-choices label { min-width:0; display:grid; font-size:.8rem; gap:4px; }
+.grocery-quantity-choices input { width:100%; min-width:0; }
+.grocery-published-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr)); gap:12px; }
+.grocery-published-card { border:1px solid var(--line); border-radius:12px; padding:14px; display:grid; grid-template-columns:auto 1fr; gap:12px; align-items:center; }
+.grocery-published-card > span { display:grid; gap:4px; min-width:0; }
+.grocery-published-card small { color:var(--muted); }
+.grocery-published-card > span:nth-child(3) strong { font-size:1.35rem; color:var(--teal); }
+.grocery-published-card > a { justify-self:end; align-self:end; }
+.grocery-staples { grid-template-columns:repeat(7,minmax(0,1fr)); }
+@media(max-width:760px) {
+  .grocery-staples { grid-template-columns:repeat(3,minmax(0,1fr)); }
+  .grocery-estimate-summary { grid-template-columns:auto minmax(0,1fr); }
+  .grocery-estimate-total { grid-column:1/-1; text-align:left; }
+  .grocery-quantity-choices { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .grocery-quantity-choices label { grid-column:1/-1; }
+}

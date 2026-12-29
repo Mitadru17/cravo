@@ -11,7 +11,9 @@ from sqlalchemy import func, or_, select
 
 from . import acquisition, food_graph, grocery_provider, location, market_prices, public_prices, swiggy
 from .auth import DB, Account
+from .config import today
 from .models import Recipe, RetailObservation, ShopQuote, now
+from .recommend import PRICE_LIFETIME, regional_prices
 from .schemas import Input
 
 router = APIRouter(prefix="/food/commerce", tags=["Compare prices"])
@@ -208,6 +210,26 @@ def nearby_groceries(db, term, selected, live, retailer=None):
     return None
 
 
+def ingredient_estimate(db, city, term):
+    """Use the same dated planning model as recipe costs, never retailer quotes."""
+    ingredient, _ = food_graph.ingredient_match(db, term)
+    if not ingredient:
+        return None
+    day = today()
+    price = regional_prices(db, city, day).get(ingredient.id)
+    if not price or (day - price.observed_on).days > PRICE_LIFETIME:
+        return None
+    return {
+        "ingredient": ingredient.name,
+        "ingredient_id": ingredient.id,
+        "city": city,
+        "date": price.observed_on.isoformat(),
+        "paise_per_kg": price.paise_per_kg,
+        "source": price.source,
+        "modelled": "sample" in price.source.casefold(),
+    }
+
+
 @router.get("/groceries")
 def groceries(
     db: DB,
@@ -226,6 +248,7 @@ def groceries(
             "location": selected,
             "state": "needs_location",
             "message": "Set a delivery pincode to check grocery prices.",
+            "estimate": ingredient_estimate(db, selected["city"], term),
         }
     try:
         raw = retailer_prices(term, pin, retailer)
@@ -278,6 +301,7 @@ def groceries(
         "location": selected,
         "state": state,
         "message": message,
+        "estimate": ingredient_estimate(db, selected["city"], term),
         "references": []
         if shown
         else market_prices.grocery_references(db, selected["city"], singular_ingredient(term)),
@@ -290,7 +314,11 @@ def exact_product(row):
 
 @router.get("/grocery-web")
 def grocery_web(db: DB, user: Account, q: Search):
-    return {"items": public_prices.grocery_rows(q, location.view(db, user.id), grocery_match)}
+    selected = location.view(db, user.id)
+    return {
+        "items": public_prices.grocery_rows(q, selected, grocery_match),
+        "estimate": ingredient_estimate(db, selected["city"], search_term(q)),
+    }
 
 
 @router.post("/basket")

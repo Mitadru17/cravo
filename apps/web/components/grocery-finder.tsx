@@ -10,6 +10,7 @@ const staples = [
   ["Tomato", "tomato", "Produce"],
   ["Atta", "atta", "Flour"],
   ["Eggs", "egg", "Protein"],
+  ["Chicken breast", "chicken-breast", "Protein"],
 ];
 
 const searchUrls: Record<string, string> = {
