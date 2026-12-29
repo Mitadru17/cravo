@@ -55,6 +55,11 @@ EATERY_CATEGORIES = {
 lock = Lock()
 last_geocode = 0.0
 SNAPSHOT = Path(__file__).with_name("data") / "local-markets.json"
+# This exact OSM node was reported unusable by a local user. The upstream
+# record is an amenity=marketplace node from Dec 2013 with no address,
+# hours or website. No verified present-day replacement was found.
+# Suppress only its stable ID; unrelated shops with similar names remain.
+UNVERIFIED_PLACE_IDS = {"node/2587475453"}
 NONFOOD_PLACE = re.compile(
     r"\b(?:couriers?|stationer(?:y|ies)|xerox|cigarette|footwear|footprint|sports planet|babys planet)\b",
     re.I,
@@ -94,6 +99,7 @@ def agent():
 def osm_geo(kind, params):
     if OFFLINE:
         raise HTTPException(503, "Live geocoding is disabled offline. Choose your city and pincode.")
+
     def lookup():
         global last_geocode
         discovery.reserve("openstreetmap-geocode", 24)
@@ -302,6 +308,7 @@ def normalize_place(item):
         and not NONFOOD_PLACE.search(name)
         and element in {"node", "way", "relation"}
         and type(identity) is int
+        and f"{element}/{identity}" not in UNVERIFIED_PLACE_IDS
         and type(lat) in {int, float}
         and type(lon) in {int, float}
     ):
@@ -324,6 +331,7 @@ def normalize_place(item):
 def nearby_places(lat, lon, radius):
     if OFFLINE:
         return []
+
     def lookup():
         discovery.reserve("overpass", 18)
         area = f"(around:{radius},{lat},{lon})"
@@ -432,7 +440,12 @@ def markets(
     seen = set()
     for row in places:
         group = row["group"]
-        if row["id"] in seen or row["distance"] > radius / 1000 or counts[group] >= 60:
+        if (
+            row["id"] in UNVERIFIED_PLACE_IDS
+            or row["id"] in seen
+            or row["distance"] > radius / 1000
+            or counts[group] >= 60
+        ):
             continue
         selected_places.append(row)
         counts[group] += 1

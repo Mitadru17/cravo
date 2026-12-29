@@ -43,6 +43,7 @@ const ingredientsByName: [RegExp,string][] = [
   [/\b(?:black tea)\b/i,"black-tea"], [/\b(?:coffee)\b/i,"coffee"],
 ];
 const dishes: [RegExp,string][] = [
+  [/\b(?:chaas|chhach+h?|chhaach+h?|spiced buttermilk|masala buttermilk)\b/i,"masala-chaas"],
   [/\b(?:veg|vegetable|vegetarian)\b.*\bbiryani\b/i,"vegetable-biryani"],
   [/\bpaneer\b.*\b(?:biryani|biriyani)\b/i,"vegetable-biryani"],
   [/\b(?:chicken|dum)\b.*\b(?:biryani|biriyani|briyani)\b/i,"chicken-biryani"],
