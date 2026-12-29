@@ -21,6 +21,18 @@ def test_recipe_specific_illustrations_are_distinct_and_local(client):
         "egg-cucumber-salad",
         "tomato-cucumber-sandwich",
         "apple-and-peanut-curd",
+        "curd-and-egg-sandwich",
+        "sesame-cucumber-tofu-bowl",
+        "egg-chana-chaat",
+        "punjabi-style-chickpea-curd-bowl",
+        "lemon-couscous-and-chickpeas",
+        "microwave-banana-porridge",
+        "cucumber-couscous",
+        "corn-and-pea-couscous",
+        "carrot-curd-rice",
+        "aloo-chana-chaat",
+        "carrot-and-paneer-chaat",
+        "lemon-rice-with-peanuts",
     }
     assert expected <= RECIPE_ILLUSTRATIONS.keys()
     assert expected <= IMAGES
