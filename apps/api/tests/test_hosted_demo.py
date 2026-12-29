@@ -89,6 +89,7 @@ def test_demo_seeded_location_supports_search_without_setup(client, monkeypatch)
     monkeypatch.setattr(market_prices, "grocery_references", lambda *args, **kwargs: [])
     monkeypatch.setattr(swiggy, "menu_items", lambda *args: ([], "unavailable"))
     monkeypatch.setattr(location, "osm_geo", lambda *args: [])
+    monkeypatch.setattr(location, "postal_areas", lambda *args: [])
     monkeypatch.setattr(location, "nearby_places", lambda *args: [])
     for persona in ("student", "hostel", "protein"):
         with TestClient(app, base_url="https://testserver") as demo:
@@ -120,7 +121,7 @@ def test_demo_seeded_location_supports_search_without_setup(client, monkeypatch)
             markets = (
                 demo.get("/api/food/location/markets", params={"radius": 5000}).raise_for_status().json()
             )
-            assert markets["scope"] == "postal area" and markets["places"]
+            assert markets["scope"] == "mapped postal area" and markets["places"]
             changed = (
                 demo.put("/api/food/location", json={"city": "Bengaluru", "pincode": "560060"})
                 .raise_for_status()

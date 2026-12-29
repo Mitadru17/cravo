@@ -5,6 +5,7 @@ import os
 import re
 from math import asin, cos, radians, sin, sqrt
 from pathlib import Path
+from statistics import median
 from threading import Lock
 from time import monotonic, sleep
 from typing import Annotated, Literal
@@ -371,6 +372,25 @@ def map_centre(selected):
         for row in postal_areas(selected["city"]):
             if row["pincode"] == selected["pincode"]:
                 return round(row["lat"], 3), round(row["lon"], 3), "postal area"
+        # A local OSM snapshot can locate the mapped postal area when both
+        # live geocoding and the retailer directory are unavailable. Its
+        # median shop coordinates are only a search centre, never user GPS.
+        if SNAPSHOT.is_file():
+            try:
+                points = [
+                    place
+                    for item in json.loads(SNAPSHOT.read_text())
+                    if item.get("tags", {}).get("addr:postcode") == selected["pincode"]
+                    and (place := normalize_place(item))
+                ]
+            except (ValueError, OSError, TypeError):
+                points = []
+            if points:
+                return (
+                    round(median(place["lat"] for place in points), 3),
+                    round(median(place["lon"] for place in points), 3),
+                    "mapped postal area",
+                )
     return *CENTRES[selected["city"]], "city centre"
 
 
