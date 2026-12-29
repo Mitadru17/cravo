@@ -220,6 +220,7 @@ export function Cravo() {
   const [revision, setRevision] = useState(0);
   // Cache only in this mounted signed-in workspace. Never persist private ledger data.
   const ledgerCache = useRef<{owner:string; revision:number; loadedAt:number; day:string} | null>(null);
+  const ledgerFlight=useRef<{owner:string;revision:number;day:string;controller:AbortController}|null>(null);
   const featuredCache = useRef<{owner:string; city:string; day:string; loadedAt:number} | null>(null);
 
   const reloadViewer = useCallback(async () => {
@@ -229,7 +230,7 @@ export function Cravo() {
       return incoming;
     } catch (error) {
       if (error instanceof ApiError && error.status === 401) {
-        ledgerCache.current=null;featuredCache.current=null;setDashboard(null);setFeaturedState(null);setViewer(null);
+        ledgerFlight.current?.controller.abort();ledgerFlight.current=null;ledgerCache.current=null;featuredCache.current=null;setDashboard(null);setFeaturedState(null);setViewer(null);
         return null;
       }
       throw error;
@@ -251,30 +252,42 @@ export function Cravo() {
   const needsLedger = ["/today","/","/budget","/history","/assistant"].includes(pathname) ||
     dialog?.kind === "budget" || dialog?.kind === "expense" || dialog?.kind === "edit";
   const alerts = useNoticeRefresh(owner, !needsLedger || Boolean(data), pathname === "/reminders").filter(item=>!item.read);
-  useEffect(() => {
-    if (!owner || !needsLedger) return;
-    const cached = ledgerCache.current;
-    if (cached?.owner === owner && cached.revision === revision && cached.day === indiaToday() && Date.now()-cached.loadedAt < LEDGER_TTL) return;
-    const stop = new AbortController();
-    api<DashboardData>("dashboard","GET",undefined,stop.signal).then(incoming=>{
-      if (stop.signal.aborted) return;
+  // One in-flight read per account/revision/day. Switching workspace sections
+  // does not throw away a valid pending request and start an identical one.
+  useEffect(()=>{
+    const day=indiaToday();
+    const previous=ledgerFlight.current;
+    if(previous && (previous.owner!==owner || previous.revision!==revision || previous.day!==day)){
+      previous.controller.abort();ledgerFlight.current=null;
+    }
+    if(!owner || !needsLedger) return;
+    const cached=ledgerCache.current;
+    if(cached?.owner===owner && cached.revision===revision && cached.day===day && Date.now()-cached.loadedAt<LEDGER_TTL) return;
+    if(ledgerFlight.current) return;
+    const controller=new AbortController();
+    const request={owner,revision,day,controller};
+    ledgerFlight.current=request;
+    api<DashboardData>("dashboard","GET",undefined,controller.signal).then(incoming=>{
+      if(controller.signal.aborted || ledgerFlight.current!==request) return;
       ledgerCache.current={owner,revision,loadedAt:Date.now(),day:incoming.budgets.today};
       setDashboard({owner,data:incoming});setFailure("");
     }).catch(error=>{
-      if (stop.signal.aborted) return;
-      if (error instanceof ApiError && error.status === 401) {
-        ledgerCache.current=null;featuredCache.current=null;setDashboard(null);setFeaturedState(null);setViewer(null);
+      if(controller.signal.aborted || ledgerFlight.current!==request) return;
+      if(error instanceof ApiError && error.status===401){
+        ledgerFlight.current=null;ledgerCache.current=null;featuredCache.current=null;
+        setDashboard(null);setFeaturedState(null);setViewer(null);
       } else setFailure(error.message);
-    });
-    return ()=>stop.abort();
-  }, [owner,revision,needsLedger]);
+    }).finally(()=>{if(ledgerFlight.current===request)ledgerFlight.current=null;});
+  },[owner,revision,needsLedger]);
+
+  useEffect(()=>()=>{ledgerFlight.current?.controller.abort();ledgerFlight.current=null;},[]);
 
   // Revalidate on return to a visible tab after the cache expires, or when the date changes.
   useEffect(()=>{
     if (!owner || !needsLedger) return;
     let lastFocusRequest = 0;
     const refresh=(focus=false)=>{
-      if (document.hidden) return;
+      if (document.hidden || ledgerFlight.current) return;
       const cached=ledgerCache.current;
       if (!cached || cached.owner!==owner) return;
       const dateChanged=indiaToday()!==cached.day;
@@ -326,9 +339,10 @@ export function Cravo() {
   }, [loading, failure, authenticated, publicPath, pathname, router]);
 
   async function onAccess() {
-    ledgerCache.current=null;featuredCache.current=null;setDashboard(null); setResult(null); setFeaturedState(null); setFailure("");
+    ledgerFlight.current?.controller.abort();ledgerFlight.current=null;ledgerCache.current=null;featuredCache.current=null;setDashboard(null); setResult(null); setFeaturedState(null); setFailure("");
+    // The auth redirect effect routes public pages; onboarding already lives
+    // inside the workspace. A second router.replace caused duplicate RSC loads.
     await reloadViewer();
-    router.replace("/today");
   }
 
   function changed(message: string) {
@@ -339,7 +353,7 @@ export function Cravo() {
   async function logout() {
     try {
       await api("auth/logout", "POST");
-      ledgerCache.current=null;featuredCache.current=null;setViewer(null); setDashboard(null); setResult(null); setFeaturedState(null); setNotice(""); setFailure("");
+      ledgerFlight.current?.controller.abort();ledgerFlight.current=null;ledgerCache.current=null;featuredCache.current=null;setViewer(null); setDashboard(null); setResult(null); setFeaturedState(null); setNotice(""); setFailure("");
       router.replace("/");
     } catch (error) { setFailure(error instanceof Error ? error.message : "Could not sign out."); }
   }
