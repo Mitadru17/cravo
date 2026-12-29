@@ -12,19 +12,28 @@ import { FoodImage } from "./food-image";
 
 const MarketMap = dynamic(() => import("./market-map"), {ssr:false, loading: () => <div className="market-map map-placeholder" role="status">Opening map…</div>});
 export type MarketPoint = {lat:number;lon:number};
-export type MarketPlace = MarketPoint & {id:string;name:string;category:string;address:string;hours:string;url:string;distance:number};
-type MarketResult = {places:MarketPlace[];centre:MarketPoint;scope:string;source:string};
+export type MarketPlace = MarketPoint & {id:string;name:string;category:string;group?: "groceries" | "eateries";address:string;hours:string;url:string;distance:number};
+type MarketResult = {places:MarketPlace[];centre:MarketPoint;scope:string;source:string;coverage?:string};
 type MarketPrice = {name:string; market:string; variety?:string; kind:string; date:string; paise_per_kg:number; url:string; provider:string; low?:number;high?:number};
 
 export function MarketsPage() {
   const {location, loading} = useShoppingLocation();
   const locationKey = [location.city,location.pincode,location.area,location.point?.lat,location.point?.lon].join("/");
-  return <Markets key={locationKey} loading={loading} city={location.city} />;
+  return <Markets key={locationKey} loading={loading} city={location.city} area={location.area} pincode={location.pincode} />;
 }
 
-function Markets({ loading, city }: {loading:boolean;city:string}) {
+const EATERIES = new Set(["Restaurant", "Fast food", "Café", "Food court", "Canteen", "Ice cream shop"]);
+const marketGroups = [
+  ["", "All food places", "food shops and restaurants"],
+  ["groceries", "Groceries & markets", "grocery stores and supermarkets"],
+  ["eateries", "Restaurants & cafés", "restaurants and cafés"],
+] as const;
+const googleSearch = (query:string) => "https://www.google.com/maps/search/?" + new URLSearchParams({api:"1",query});
+
+function Markets({ loading, city, area, pincode }: {loading:boolean;city:string;area:string;pincode:string}) {
   const [radius,setRadius] = useState("5000");
   const [category,setCategory] = useState("");
+  const [kind,setKind] = useState("");
   const [shopQuery,setShopQuery] = useState("");
   const [limit,setLimit] = useState(8);
   const [mapVisible,setMapVisible] = useState(true);
@@ -54,22 +63,29 @@ function Markets({ loading, city }: {loading:boolean;city:string}) {
   }, [point,radius,loading,attempt]);
 
   const terms = shopQuery.trim().toLocaleLowerCase().split(/\s+/);
-  const visible = result?.places.filter(place => (!category || place.category === category) &&
-    terms.every(term => `${place.name} ${place.address}`.toLocaleLowerCase().includes(term))) ?? [];
+  const groupOf = (place:MarketPlace) => place.group || (EATERIES.has(place.category) ? "eateries" : "groceries");
+  const grouped = (result?.places ?? []).filter(place => !kind || groupOf(place) === kind);
+  const visible = grouped.filter(place => (!category || place.category === category) &&
+    terms.every(term => `${place.name} ${place.address}`.toLocaleLowerCase().includes(term)));
   const shown = Math.max(limit, visible.findIndex(place => place.id === selected) + 1);
-  const categories = [...new Set(result?.places.map(place => place.category))].sort();
+  const categories = [...new Set(grouped.map(place => place.category))].sort();
+  const googleArea = result?.scope === "visible area" || result?.scope === "detected area"
+    ? result.centre.lat + "," + result.centre.lon
+    : [area, city, pincode, "India"].filter(Boolean).join(", ");
+  const googleQuery = [shopQuery.trim() || category || marketGroups.find(([value]) => value === kind)?.[2] || "food places", "near", googleArea].join(" ");
   const canSearch = moved && result && Math.hypot(moved.lat-result.centre.lat,moved.lon-result.centre.lon) > 0.001;
   return <div className="phase7-flow markets-page">
     <section className="surface phase7-flow market-directory">
-      <div className="section-heading"><div><h2>Find a shop nearby</h2><p className="muted">Kirana stores, produce shops and supermarkets around your shopping location.</p></div><LocationButton /></div>
+      <div className="section-heading"><div><h2>Local food places</h2><p className="muted">Find kirana stores, produce markets, restaurants, cafés and canteens around your selected area.</p></div><LocationButton /></div>
       <div className="market-controls">
-        {result && <div className="market-name-search"><VisualSearch scope="shops" label="Search nearby shops" value={shopQuery}
-          choices={result.places.map(place => ({...place,search:place.name + " " + place.address,detail:place.address || place.category}))}
-          onPick={place => {setShopQuery(place.name);setSelected(place.id);setLimit(8);}}
+        {result && <div className="market-name-search"><VisualSearch scope="shops" label="Search nearby food places" value={shopQuery}
+          choices={grouped.map(place => ({...place,search:place.name + " " + place.address,detail:place.address || place.category}))}
+          onPick={place => {setShopQuery(place.name);setSelected(place.id);setCategory("");setLimit(8);}}
           onSearch={term => {setShopQuery(term);setLimit(8);}} /></div>}
         <label>Distance<select value={radius} onChange={event => {setPending(true);setRadius(event.target.value);}}>
           <option value="1000">Within 1 km</option><option value="2500">Within 2.5 km</option><option value="5000">Within 5 km</option>
         </select></label>
+        <a className="button secondary" href={googleSearch(googleQuery)} target="_blank" rel="noreferrer"><MapPin size={16} /> Search Google Maps <ArrowUpRight size={14} /></a>
         {result && <button className="button secondary" type="button" aria-pressed={!mapVisible} onClick={() => setMapVisible(!mapVisible)}>
           {mapVisible ? "List only" : "Show map"}</button>}
         {mapVisible && <button className="button secondary" type="button" disabled={pending || !canSearch}
@@ -77,16 +93,21 @@ function Markets({ loading, city }: {loading:boolean;city:string}) {
         {point && <button type="button" className="text-button" onClick={() => {setPending(true);setPoint(undefined);}}><LocateFixed size={16} /> Back to my area</button>}
       </div>
       {error && <div className="retry"><Alert>{error}</Alert><button type="button" className="button secondary" onClick={() => {setPending(true);setError("");setAttempt(attempt+1);}}>Retry map search</button></div>}
-      {(!result || pending) && !error && <p role="status">Looking for food shops around {city}…</p>}
+      {(!result || pending) && !error && <p role="status">Looking for mapped food places around {city}…</p>}
       {result && <>
-        {categories.length > 1 && <div className="market-categories" aria-label="Filter shop type">
-          {[["", "All shops"], ...categories.map(name => [name, name === "Kirana or convenience shop" ? "Kirana & convenience" : name])].map(([value,label]) =>
+        <div className="market-categories" aria-label="Filter food place group">
+          {marketGroups.map(([value,label]) => <button key={value} type="button" aria-pressed={kind === value}
+            onClick={() => {setKind(value);setCategory("");setLimit(8);setSelected("");}}>{label}</button>)}
+        </div>
+        <p className="muted market-coverage">{result.coverage || "Coverage is partial; restaurants and shops may be missing."} Search Google Maps for more listings. Google Maps opens separately; the embedded map uses OpenStreetMap.</p>
+        {categories.length > 1 && <div className="market-categories" aria-label="Filter specific place type">
+          {[["", "All types"], ...categories.map(name => [name, name === "Kirana or convenience shop" ? "Kirana & convenience" : name])].map(([value,label]) =>
             <button key={value} type="button" aria-pressed={category === value}
               onClick={() => {setCategory(value);setLimit(8);}}>{label}</button>)}
         </div>}
         <div className={"market-layout" + (mapVisible ? "" : " market-list-only")}>
           <div className="market-list">
-            <p role="status" className="market-count">{visible.length} {visible.length === 1 ? "shop" : "shops"} · Nearest first</p>
+            <p role="status" className="market-count">{visible.length} {visible.length === 1 ? "mapped place" : "mapped places"} · Nearest first</p>
             <ul>{visible.slice(0,shown).map(place => <li key={place.id} className="market-stop">
               <button type="button" onClick={() => {if (mapVisible) onSelect(place.id);else setSelected(selected === place.id ? "" : place.id);}}
                 aria-pressed={selected === place.id}>
@@ -99,15 +120,17 @@ function Markets({ loading, city }: {loading:boolean;city:string}) {
               {selected === place.id && <div className="market-active">
                 {place.hours && <span>Mapped hours · {place.hours}</span>}
                 <a className="text-button" href={place.url} target="_blank" rel="noreferrer">View on OpenStreetMap <ArrowUpRight size={15} /></a>
+                <a className="text-button" href={googleSearch(place.name + " " + place.lat + "," + place.lon)}
+                  target="_blank" rel="noreferrer">Find this place on Google Maps <ArrowUpRight size={15} /></a>
               </div>}
             </li>)}</ul>
-            {visible.length > shown && <button type="button" className="button secondary" onClick={() => setLimit(shown+8)}>Show more shops</button>}
-            {!visible.length && <p>No shops match these filters. Try another shop type, a wider distance or a different area.</p>}
+            {visible.length > shown && <button type="button" className="button secondary" onClick={() => setLimit(shown+8)}>Show more places</button>}
+            {!visible.length && <p>No mapped places match these filters. This does not mean there are none nearby. Try Google Maps or another area.</p>}
           </div>
           {mapVisible && <MarketMap centre={result.centre} zoom={radius === "5000" ? 13 : 14}
             places={visible} selected={selected} onSelect={onSelect} onMove={setMoved} />}
         </div>
-        <p className="muted market-source"><MapPin size={15} /> {result.source} · Distances are approximate straight-line estimates.</p>
+        <p className="muted market-source"><MapPin size={15} /> {result.source} · {result.scope} · Distances are approximate straight-line estimates.</p>
       </>}
     </section>
     <section className="surface phase7-flow"><div><h2>Look up regional produce prices</h2>

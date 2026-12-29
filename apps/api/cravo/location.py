@@ -41,6 +41,14 @@ TAGS = {
     "marketplace": "Market",
     "food_court": "Food court",
     "canteen": "Canteen",
+    "restaurant": "Restaurant",
+    "fast_food": "Fast food",
+    "cafe": "Café",
+    "ice_cream": "Ice cream shop",
+    "bakery": "Bakery",
+}
+EATERY_CATEGORIES = {
+    TAGS[k] for k in ("restaurant", "fast_food", "cafe", "food_court", "canteen", "ice_cream")
 }
 lock = Lock()
 last_geocode = 0.0
@@ -298,6 +306,7 @@ def normalize_place(item):
         "id": f"{element}/{identity}",
         "name": name[:120],
         "category": TAGS[kind],
+        "group": "eateries" if TAGS[kind] in EATERY_CATEGORIES else "groceries",
         "lat": lat,
         "lon": lon,
         "address": ", ".join(
@@ -313,11 +322,13 @@ def nearby_places(lat, lon, radius):
         discovery.reserve("overpass", 18)
         area = f"(around:{radius},{lat},{lon})"
         query = (
-            '[out:json][timeout:10];(nwr["shop"~"^(supermarket|greengrocer|grocery|convenience|butcher|seafood)$"]["name"]'
+            '[out:json][timeout:7];(nwr["shop"~"^(supermarket|greengrocer|grocery|convenience|butcher|seafood|bakery)$"]["name"]'
             + area
-            + ';nwr["amenity"~"^(marketplace|food_court|canteen)$"]["name"]'
+            + ';nwr["amenity"="marketplace"]["name"]'
             + area
-            + ";);out center 100;"
+            + ';) -> .groceries; (nwr["amenity"~"^(restaurant|fast_food|cafe|food_court|canteen|ice_cream)$"]["name"]'
+            + area
+            + ";) -> .eateries; .groceries out center 100; .eateries out center 100;"
         )
         try:
             response = httpx.get(
@@ -328,11 +339,11 @@ def nearby_places(lat, lon, radius):
             )
             response.raise_for_status()
             body = response.json()
-            return [place for item in body.get("elements", [])[:100] if (place := normalize_place(item))]
+            return [place for item in body.get("elements", [])[:200] if (place := normalize_place(item))]
         except (httpx.HTTPError, ValueError, TypeError, AttributeError):
             raise HTTPException(503, "Live map search is temporarily unavailable.") from None
 
-    return discovery.cached(("nearby-osm", lat, lon, radius), lookup, 3600)
+    return discovery.cached(("nearby-osm-v2", lat, lon, radius), lookup, 3600)
 
 
 def map_centre(selected):
@@ -390,8 +401,21 @@ def markets(
         ({**row, "distance": distance(lat, lon, row["lat"], row["lon"])} for row in places),
         key=lambda row: (row["distance"], row["id"]),
     )
+    # Separate caps prevent dense restaurant results from hiding grocery shops and vice versa.
+    selected_places = []
+    counts = {"groceries": 0, "eateries": 0}
+    seen = set()
+    for row in places:
+        group = row["group"]
+        if row["id"] in seen or row["distance"] > radius / 1000 or counts[group] >= 60:
+            continue
+        selected_places.append(row)
+        counts[group] += 1
+        seen.add(row["id"])
     return dict(
-        places=[row for row in places if row["distance"] <= radius / 1000][:60],
+        places=selected_places,
+        coverage="Partial mapped results; nearby places may be missing.",
+        counts=counts,
         centre={"lat": lat, "lon": lon},
         scope=scope,
         source=state,
