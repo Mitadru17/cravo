@@ -15,6 +15,7 @@ from .ledger import month
 from .models import (
     Budget,
     Expense,
+    FoodSettings,
     MealLog,
     Profile,
     Recipe,
@@ -25,6 +26,7 @@ from .models import (
     UserEquipment,
     now,
 )
+from .phase3_schema import ContextInput
 from .recommend import nutrition, nutrition_complete
 from .schemas import Credentials
 
@@ -160,6 +162,10 @@ def demo(request: Request, response: Response, db: DB):
         )
     )
     db.flush()
+    # Fixed illustrative shopping area for every isolated demo account.
+    # No device location, user address or coordinates are read or stored.
+    sample_location = ContextInput(area="Rajarajeshwarinagar", pincode="560098")
+    db.add(FoodSettings(user_id=user.id, **sample_location.model_dump()))
     db.add(UserEquipment(user_id=user.id, equipment_id="kettle"))
     if persona == "hostel":
         db.add(Restriction(user_id=user.id, name="peanut"))
@@ -211,8 +217,8 @@ def demo(request: Request, response: Response, db: DB):
             diet="vegan",
             available=True,
             city="Bengaluru",
-            area="",
-            pincode="",
+            area=sample_location.area,
+            pincode=sample_location.pincode,
             observed_at=now(),
         )
     )
