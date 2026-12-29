@@ -10,7 +10,7 @@ from sqlalchemy import select
 from .config import IST, today
 from .discovery import cached, get_json, reserve
 from .grocery_provider import grams
-from .models import RetailObservation
+from .models import Price, RetailObservation
 
 BASE = "https://prices.openfoodfacts.org"
 AGMARKNET = "https://data.gov.in/resource/current-daily-price-various-commodities-various-markets-mandi"
@@ -270,3 +270,20 @@ def grocery_references(db, city, ingredient):
                     }
                 )
     return result
+
+
+def consumer_price_estimates(day):
+    """Dated official retail averages, for planning only (no DB writes)."""
+    with CONSUMER_SNAPSHOT.open(encoding="utf-8") as source:
+        for row in csv.DictReader(source):
+            observed = date.fromisoformat(row["date"])
+            amount = minor(row["price"])
+            if row["unit"] != "kg" or not amount or not day - timedelta(days=60) <= observed <= day:
+                continue
+            yield Price(
+                ingredient_id=row["ingredient"],
+                city="India",
+                observed_on=observed,
+                paise_per_kg=amount,
+                source="Department of Consumer Affairs · India retail average (dated benchmark)",
+            )

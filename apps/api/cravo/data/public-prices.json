@@ -1,5 +1,7 @@
 {
   "groceries": [
+    {"vendor":"BigBasket","title":"Aashirvaad Whole Wheat Atta","pack":"1 kg","url":"https://www.bigbasket.com/pd/30006887/aashirvaad-atta-whole-wheat-1-kg-pouch/?z=MzE0OTkyNTYxMw","price":7148,"checked_at":"2026-12-29","expires":"2027-01-05"},
+    {"vendor":"BigBasket","title":"Fresho Potato","pack":"1 kg","url":"https://www.bigbasket.com/pd/10000159/fresho-potato-1-kg/?nc=l2category&t_pos_item=32&t_pos_sec=1&t_s=Potato","price":2900,"checked_at":"2026-12-29","expires":"2027-01-05"},
     {"vendor":"BigBasket","title":"Fresho Chicken Breast Boneless","pack":"500 g","url":"https://www.bigbasket.com/pd/10000900/fresho-chicken-breast-boneless-antibiotic-residue-free-4-5-pcs-500-g/","price":18900,"checked_at":"2026-12-29","expires":"2027-01-05"},
     {"vendor":"BigBasket","title":"Fresho Chicken Breast Boneless","pack":"250 g","url":"https://www.bigbasket.com/pd/10000901/fresho-chicken-breast-boneless-antibiotic-residue-free-250-g/","price":11900,"checked_at":"2026-12-29","expires":"2027-01-05"},
     {"vendor":"BigBasket","title":"Fresho Chicken Breast Boneless","pack":"1 kg","url":"https://www.bigbasket.com/pd/10001001/fresho-chicken-breast-boneless-antibiotic-residue-free-1-kg/","price":40900,"checked_at":"2026-12-29","expires":"2027-01-05"},

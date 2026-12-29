@@ -222,7 +222,7 @@ def ingredient_estimate(db, city, term):
     return {
         "ingredient": ingredient.name,
         "ingredient_id": ingredient.id,
-        "city": city,
+        "city": price.city,
         "date": price.observed_on.isoformat(),
         "paise_per_kg": price.paise_per_kg,
         "source": price.source,

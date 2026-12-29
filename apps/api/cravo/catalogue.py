@@ -522,7 +522,7 @@ def ingredient_view(item, prices, pantry, day, city):
             paise_per_kg=price.paise_per_kg,
             source=price.source,
             observed_on=price.observed_on,
-            city=city,
+            city=price.city,
             stale=day - price.observed_on > timedelta(days=PRICE_LIFETIME),
         )
         if price

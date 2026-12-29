@@ -205,6 +205,12 @@ def snapshot_source(source):
 
 def grocery_rows(query, selected, acceptable):
     term = food_graph.words(food_graph.UNIT.sub(" ", query))
+    term = {
+        "whole wheat flour": "atta",
+        "wheat flour": "atta",
+        "raw potato": "potato",
+        "potatoes": "potato",
+    }.get(term, term)
     size, unit = food_graph.weight(query)
     sources = []
     for source in SOURCES["groceries"]:

@@ -1263,3 +1263,8 @@ input:focus-visible, select:focus-visible { outline-offset: 2px; }
   .grocery-quantity-choices { grid-template-columns:repeat(2,minmax(0,1fr)); }
   .grocery-quantity-choices label { grid-column:1/-1; }
 }
+
+.comparison-option-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,310px),1fr)); gap:12px; border:0; border-radius:0; background:transparent; overflow:visible; }
+.comparison-option-grid .acquisition-row { min-width:0; align-content:start; padding:16px; border:1px solid var(--line); border-radius:12px; background:var(--surface); }
+.comparison-option-grid .acquisition-row.chosen { background:var(--sage); border-color:var(--teal); }
+.comparison-option-grid .acquisition-facts { border-radius:8px; background:color-mix(in srgb,var(--sage) 40%,var(--surface)); padding:12px; margin:8px 0; }

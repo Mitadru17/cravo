@@ -1,11 +1,10 @@
 "use client";
 
 import { VisualSearch } from "./visual-search";
-import { FoodImage } from "./food-image";
 import { ArrowDownRight, ArrowLeft, ArrowRight, ArrowUpRight, Check, ChefHat, Clock3, MapPin, Plus, ShoppingBasket, Volume2 } from "lucide-react";
 import Link from "next/link";
 import Image from "next/image";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import { Alert, AsyncForm, Blank } from "./common";
 import { dadiCue, useDadiPreferences } from "./dadi-settings";
@@ -181,14 +180,14 @@ export function CompareResult({ result, compact = false }: { result:Comparison; 
         {alternative && best?.checkout != null && <p>Projected checkout difference of {cash(alternative.checkout! - best.checkout)} vs. {alternative.name}.</p>}
         {best && !compact && best.channel === "home" && <Link className="button secondary" href={"/recipes?recipe=" + result.recipe_id}>Open recipe <ArrowRight size={16} /></Link>}</div>
     </div>
-    {!!result.price_status?.length && <ul className="surface option-reasons">{result.price_status.map(message=><li key={message}>{message}</li>)}</ul>}
-    <div className="comparison-ledger">{[...result.options].sort((a,b) => Number(Boolean(b.recommended)) - Number(Boolean(a.recommended))).map(option =>
+    {!!result.price_status?.length && <details className="surface"><summary>Price source details</summary><ul className="option-reasons">{result.price_status.map(message=><li key={message}>{message}</li>)}</ul></details>}
+    <div className={compact ? "comparison-ledger" : "comparison-ledger comparison-option-grid"}>{[...result.options].sort((a,b) => Number(Boolean(b.recommended)) - Number(Boolean(a.recommended))).map(option =>
       <article key={option.name} className={"acquisition-row " + (option.recommended ? "chosen" : "")}>
         <div className="acquisition-title"><div><h3>{option.name}</h3><p>{option.source}</p>
           {option.observed_at && <p>Observed {dateLabel(option.observed_at)}</p>}</div>
           <span className="chip">{option.confidence === "observation" ? "Observed" : option.confidence === "pantry" ? "From pantry" : "Estimate"}</span></div>
         <dl className="acquisition-facts">
-          <div><dt>{option.checkout === null && option.subtotal != null ? option.missing?.length ? "Matched packs subtotal" : "Whole packs subtotal" : "Checkout cash"}</dt><dd>{option.checkout === null ? option.subtotal != null ? cash(option.subtotal) : "Unknown" : cash(option.checkout)}</dd></div>
+          <div><dt>{option.channel === "home" ? "Estimated spending" : option.checkout === null && option.subtotal != null ? option.missing?.length ? "Matched packs subtotal" : "Whole packs subtotal" : "Checkout cash"}</dt><dd>{option.checkout === null ? option.subtotal != null ? cash(option.subtotal) : "Unknown" : cash(option.checkout)}</dd></div>
           <div><dt>Per serving used</dt><dd>{option.per_serving === null ? "Unknown" : cash(option.per_serving)}</dd></div>
           <div><dt>Total time</dt><dd>{option.minutes === null ? "Unknown" : option.minutes + " min"}</dd></div>
         </dl>
@@ -201,15 +200,16 @@ export function CompareResult({ result, compact = false }: { result:Comparison; 
           const amount=option.evidence?.[field as CheckoutCharge]; return amount != null ? [`${label} ${cash(amount)}`] : [];
         }).join(" · ")}</p>}
         {!!option.reasons.length && <ul className="option-reasons">{option.reasons.map(reason => <li key={reason}>{reason}</li>)}</ul>}
-        {!!option.rows.length && <details className="acquisition-detail" open={!compact && option.subtotal != null}><summary>Ingredient quantities and prices</summary>
+        {!!option.rows.length && <details className="acquisition-detail"><summary>Ingredient quantities and prices</summary>
           <ul>{option.rows.map(row => <li key={row.id}><strong>{row.name}</strong><span>{row.missing} g needed
             {row.pack_grams != null ? ` · ${row.packs} × ${row.pack_grams} g · ${row.leftover} g left over · ${cash(row.purchase!)}` :
               ` · ${row.pantry} g in pantry`}{row.paise_per_kg != null ? ` · ${cash(row.paise_per_kg)}/kg` : ""}</span>
             {row.title && <span className="pack-product">{row.image && <Image src={row.image} alt="" width={38} height={38} unoptimized />}{row.title}</span>}
             {row.source && <small>{row.source}{row.date && " · " + dateLabel(row.date)}{row.freshness === "historical" ? " · Historical" : ""}{row.pack_price != null ? ` · ${cash(row.pack_price)} per pack` : ""}{row.source === "Rewalto shelf observation" ? " · In stock when observed" : ""}</small>}
             {row.used_cost !== undefined && <small>Value of the portion used {cash(row.used_cost)}</small>}
-            {row.url && <a href={row.url} target="_blank" rel="noreferrer" className="text-button">Open listing <ArrowUpRight size={13} /></a>}</li>)}</ul>
+            {row.url && <a href={row.url} target="_blank" rel="noreferrer" className="text-button">Open listing <ArrowUpRight size={13} /></a>}{row.missing > 0 && !row.url && <Link href={{pathname:"/compare",query:{q:row.name.includes("(atta)") ? "atta" : row.name.split(" (")[0], required_g:row.missing}}} className="text-button">Compare packs <ArrowUpRight size={13} /></Link>}</li>)}</ul>
         </details>}
+        {!compact && option.channel === "home" && <div className="offer-actions"><Link className="button primary" href={"/recipes?recipe=" + result.recipe_id}>Cook this meal <ArrowRight size={16}/></Link>{option.rows.some(row=>row.missing > 0) && <Link className="button secondary" href={{pathname:"/compare",query:{q:option.rows.find(row=>row.missing > 0)?.name.split(" (")[0]}}}>Find ingredients <ShoppingBasket size={16}/></Link>}</div>}
         {option.url && <a href={option.url} target="_blank" rel="noreferrer" className="text-button">Open listing <ArrowUpRight size={15} /></a>}
       </article>)}</div>
     {!!result.local_ranges.length && <section className="surface"><h2>Local price ranges</h2>
@@ -222,6 +222,7 @@ export function CompareResult({ result, compact = false }: { result:Comparison; 
         <span>{row.low !== undefined && row.high !== undefined ? `${cash(row.low)}–${cash(row.high)}` : cash(row.paise_per_kg)}/kg</span>
         <a className="text-button" href={row.url} target="_blank" rel="noreferrer">Source <ArrowUpRight size={14} /></a>
       </li>)}</ul></section>}
+    {!compact && <Link className="button secondary" href={{pathname:"/compare",query:{mode:"prepared",q:result.recipe}}}>Compare restaurant prices <ArrowUpRight size={16}/></Link>}
     <details className="surface unavailable">
       <summary>Providers without matching offers</summary>
       <ul>{result.unavailable.map(provider => <li key={provider.name}><a href={provider.url} target="_blank" rel="noreferrer"
@@ -232,23 +233,20 @@ export function CompareResult({ result, compact = false }: { result:Comparison; 
 
 export function OnlinePacks({ pincode, query = "" }: {pincode:string;query?:string}) {
   const [term,setTerm] = useState(query);
-  const [packs,setPacks]=useState<{id:string;title:string;vendor:string;pack:string;price:number|null;paise_per_kg:number|null;
-    available:boolean|null;fresh:boolean;observed_at:string;url:string|null;source:string}[]>();
-  return <details className="surface online-packs">
-    <summary>Search online grocery packs</summary>
-    <p className="muted">Matching packs appear in the meal comparison. Shelf readings show observed prices and stock. A private checkout quote can include delivery and other charges.</p>
-    {!pincode ? <Link className="text-button" href="/settings">Set a pincode <ArrowUpRight size={15} /></Link> :
-      <AsyncForm action={async () => setPacks(await api("food/packs?" + new URLSearchParams({q:term})))}>
-        {busy => <><VisualSearch scope="groceries" label="Search online grocery packs" value={term}
-          placeholder="Basmati rice" onSearch={value => setTerm(value.slice(0,80))} />
-        <button className="button primary" disabled={busy || term.length < 2}><ShoppingBasket size={16} />{busy?"Searching…":"Search pack prices"}</button></>}</AsyncForm>}
-    {packs && (packs.length ? <ul className="work-rows">{packs.map((offer,index) => <li key={offer.id+index} className="public-price-row">
-      <FoodImage food={{name:offer.title}} ingredient /><span><strong>{offer.title}</strong><small>{offer.vendor} · {offer.pack || "Unknown size"} · {offer.source} · {dateLabel(offer.observed_at)}
-        {offer.fresh ? "" : " · Outdated"} · {offer.available===true?"In stock":offer.available===false?"Out of stock":"Stock unknown"}</small></span>
-      <span>{offer.price!==null?cash(offer.price):"Price unavailable"}{offer.paise_per_kg!==null && <small>{cash(offer.paise_per_kg)}/kg</small>}</span>
-      {offer.url && <a className="text-button" href={offer.url} target="_blank" rel="noreferrer">View listing <ArrowUpRight size={14} /></a>}
-    </li>)}</ul> : <Blank title="No matching observations for this pincode" />)}
-  </details>;
+  const router = useRouter();
+  const search = (value:string) => {
+    if(value.trim().length < 2) return;
+    router.push("/compare?" + new URLSearchParams({q:value.trim().slice(0,80)}));
+  };
+  return <section className="surface online-packs">
+    <h3>Compare grocery packs</h3>
+    <p className="muted">See published pack prices, quantity estimates and store links in one place.{!pincode && " You can set your delivery pincode there."}</p>
+    <div className="offer-actions">
+      <VisualSearch scope="groceries" label="Search online grocery packs" value={term}
+        placeholder="Basmati rice" onSearch={value => {setTerm(value.slice(0,80));search(value);}} />
+      {term.trim().length >= 2 && <Link className="button primary" href={{pathname:"/compare",query:{q:term}}}><ShoppingBasket size={16}/> Compare packs <ArrowRight size={16}/></Link>}
+    </div>
+  </section>;
 }
 
 export function ComparisonPage(props: {city:string;usualMinutes:number}) {

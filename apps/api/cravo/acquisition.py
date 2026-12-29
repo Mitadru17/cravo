@@ -440,11 +440,19 @@ def compare(db, user_id, profile, recipe, body, balance, *, current_context=None
     def add(name, channel, confidence, checkout, per_total, minutes, problems, **extra):
         reasons = list(problems)
         if checkout is None:
-            reasons.append("Full checkout price unavailable")
+            reasons.append(
+                "Some ingredient prices unavailable"
+                if channel == "home"
+                else "Full checkout price unavailable"
+            )
         elif cap is None:
             reasons.append("Enter a spending limit to check affordability")
         elif checkout > cap:
-            reasons.append("Checkout exceeds the available budget")
+            reasons.append(
+                "Estimated spending exceeds the available budget"
+                if channel == "home"
+                else "Checkout exceeds the available budget"
+            )
         if minutes is None:
             reasons.append("Total time unavailable")
         elif minutes > time_limit:
@@ -480,7 +488,7 @@ def compare(db, user_id, profile, recipe, body, balance, *, current_context=None
         rows=parts,
         prep=meal["minutes"],
         acquisition=(body.local_minutes if needs else 0),
-        source="Your pantry and dated city ingredient estimates",
+        source="Your pantry and dated ingredient budget references (sample model or official retail benchmark)",
         effort="Cook",
         nutrition=meal["nutrition"],
     )

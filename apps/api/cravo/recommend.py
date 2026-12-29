@@ -98,7 +98,16 @@ def regional_prices(db, city, day):
     prices = db.scalars(
         select(Price).where(Price.city == city, Price.observed_on <= day).order_by(Price.observed_on)
     ).all()
-    return {price.ingredient_id: price for price in prices}
+    result = {price.ingredient_id: price for price in prices}
+    # Only use the documented India-wide retail benchmark for otherwise missing
+    # per-kilogram ingredients. It is an estimate, never a city/shop observation.
+    from .market_prices import consumer_price_estimates
+
+    for fallback in consumer_price_estimates(day):
+        current = result.get(fallback.ingredient_id)
+        if current is None or day - current.observed_on > timedelta(days=PRICE_LIFETIME):
+            result[fallback.ingredient_id] = fallback
+    return result
 
 
 def nutrition(recipe, servings=1):

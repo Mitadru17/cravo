@@ -257,3 +257,51 @@ def test_chicken_breast_estimate_and_public_pack_references(client, monkeypatch)
     )
     assert {row["vendor"] for row in exact} == {"BigBasket", "FreshToHome"}
     assert client.get("/food/commerce/groceries", params={"q": "madeup"}).json()["estimate"] is None
+
+
+def test_aloo_paratha_uses_dated_benchmark_for_atta(client, monkeypatch):
+    from datetime import date
+
+    from cravo import acquisition, recommend
+    from cravo.config import SessionLocal
+    from cravo.models import Recipe
+
+    day = date(2026, 12, 29)
+    with SessionLocal() as db:
+        prices = recommend.regional_prices(db, "Bengaluru", day)
+        assert prices["atta"].paise_per_kg == 3819
+        assert prices["atta"].city == "India"
+        assert prices["atta"].observed_on == date(2026, 11, 25)
+        meal = recommend.recipe_view(db.get(Recipe, "aloo-paratha"), prices, day)
+        assert meal["pricing"] == "estimated"
+        assert meal["cost"] is not None
+        assert all(part["cost"] is not None for part in meal["ingredients"])
+    account(client)
+    monkeypatch.setattr(acquisition, "today", lambda: day)
+    response = (
+        client.post(
+            "/food/compare",
+            json={
+                "recipe_id": "aloo-paratha",
+                "cap": 20000,
+                "minutes": 90,
+                "local_minutes": 10,
+            },
+        )
+        .raise_for_status()
+        .json()
+    )
+    home = next(option for option in response["options"] if option["channel"] == "home")
+    assert home["confidence"] == "estimate"
+    assert home["checkout"] is not None
+    assert home["per_serving"] is not None
+    assert any("Department of Consumer Affairs" in (row["source"] or "") for row in home["rows"])
+    monkeypatch.setattr(public_prices, "today", lambda: day)
+    result = (
+        client.get("/food/commerce/grocery-web", params={"q": "Whole-wheat flour"})
+        .raise_for_status()
+        .json()
+    )
+    assert result["estimate"]["city"] == "India"
+    assert result["estimate"]["paise_per_kg"] == 3819
+    assert any(row["vendor"] == "BigBasket" and row["price"] == 7148 for row in result["items"])
