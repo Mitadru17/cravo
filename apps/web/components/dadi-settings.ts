@@ -7,6 +7,23 @@ export type DadiPreferences = {
   mode: "auto" | "2d" | "hidden"; language: "en-IN" | "hi-IN" | "hinglish"; voice: boolean; readAloud: boolean; guidance: boolean; voiceURI: string;
 };
 export const speechLocale = (language: DadiPreferences["language"]) => language === "hinglish" ? "en-IN" : language;
+/** Prefer the selected voice, then a natural-sounding voice matching the user's locale.
+ * Voice names are vendor labels, not a guarantee of a particular engine or accent. */
+export function chooseSpeechVoice(voices: SpeechSynthesisVoice[], locale: string, selected = "") {
+  const exact = voices.find(voice => selected && voice.voiceURI === selected);
+  if (exact) return exact;
+  const requested = locale.toLowerCase();
+  const base = requested.split("-")[0];
+  const normalize = (lang:string)=>lang.toLowerCase().replaceAll("_","-");
+  function score(voice: SpeechSynthesisVoice) {
+    const lang = normalize(voice.lang);
+    if (lang.split("-")[0] !== base) return -1;
+    const premium = /natural|neural|enhanced|premium|wavenet/i.test(voice.name);
+    return (lang === requested ? 100 : 20) + (premium ? 15 : 0) + (voice.localService ? 7 : 0) + (voice.default ? 1 : 0);
+  }
+  return [...voices].filter(voice => score(voice) >= 0).sort((a,b)=>score(b)-score(a))[0] ?? null;
+}
+
 const defaults: DadiPreferences = { mode: "auto", language: "en-IN", voice: true, readAloud: false, guidance: true, voiceURI: "" };
 const key = "cravo-dadi-preferences";
 const listeners = new Set<() => void>();

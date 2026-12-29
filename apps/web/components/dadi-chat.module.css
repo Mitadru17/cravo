@@ -6,8 +6,8 @@
 .dock:global(.dadi-dock)[hidden] { display: none; }
 .header { display: flex; flex-direction: column; align-items: center; position: relative; }
 .character { flex: none; }
-.character :global(.dadi-visual) { width: 94px; height: 94px; }
-.character :global(.dadi-visual) img { width: 79px; height: 90px; object-fit: contain; }
+.character :global(.dadi-visual) { width: 106px; height: 106px; }
+.character :global(.dadi-visual) img { width: 94px; height: 102px; object-fit: contain; }
 .trigger {
   border-radius: 999px; padding: 9px 14px; min-height: 40px; background: #164f40; color: #fff;
   display: inline-flex; align-items: center; gap: 6px; font-weight: 700; font-size: .84rem;
@@ -31,9 +31,9 @@
   flex-direction: row; gap: 14px; min-width: 0; align-items: center;
   background: #edf4ec; border-bottom: 1px solid #c9d8ce; padding: 8px 14px;
 }
-.open .character { background: #dfece0; border-radius: 14px; overflow: hidden; }
-.open .character :global(.dadi-visual) { width: 82px; height: 82px; }
-.open .character :global(.dadi-visual) img { width: 70px; height: 80px; }
+.open .character { background: radial-gradient(ellipse at 50% 44%, #f4f8ed, #d1e2d0); border: 1px solid #bfd2c2; border-radius: 14px; overflow: hidden; }
+.open .character :global(.dadi-visual) { width: 126px; height: 126px; }
+.open .character :global(.dadi-visual) img { width: 117px; height: 126px; }
 .identity { flex: 1; min-width: 0; }
 .identity h2 { margin: 0 0 3px; font-size: 1.35rem; color: #17382d; }
 .identity p { color: #456455; font-size: .82rem; margin: 0; }
@@ -78,8 +78,8 @@
   .open:global(.dadi-dock) { left: 6px; right: 6px; bottom: max(6px,env(safe-area-inset-bottom)); width: auto;
     height: min(640px, calc(100dvh - max(12px,env(safe-area-inset-bottom)))); border-radius: 16px; }
   .open .header { gap: 10px; padding: 7px 10px; }
-  .open .character :global(.dadi-visual) { width: 64px; height: 64px; }
-  .open .character :global(.dadi-visual) img { width: 54px; height: 62px; }
+  .open .character :global(.dadi-visual) { width: 82px; height: 82px; }
+  .open .character :global(.dadi-visual) img { width: 76px; height: 82px; }
   .identity h2 { font-size: 1.2rem; }
   .identity p { font-size: .74rem; }
   .open .controls { gap: 3px; }
@@ -88,6 +88,17 @@
   .quickActions { padding-inline: 12px; }
   .open :global(.dadi-composer) { padding-inline: 10px; }
 }
+.waiting { display: flex; align-items: center; gap: 8px; }
+.waiting svg { flex: none; animation: waitSpin 1s linear infinite; }
+@keyframes waitSpin { to { transform: rotate(360deg); } }
+.error { flex: 1 0 100%; }
+.retry { min-height: 44px; display: inline-flex; align-items:center; gap: 6px; border: 1px solid #c5d7c9;
+  padding: 8px 11px; border-radius: 8px; color: #194733; background: #f2f7f2; font-weight: 650; margin-top: 4px; }
+@media(max-width:350px) {
+  .open .character :global(.dadi-visual) { width: 68px; height: 68px; }
+  .open .character :global(.dadi-visual) img { width: 63px; height: 68px; }
+}
 @media (prefers-reduced-motion: reduce) {
+  .waiting svg { animation: none; }
   .dock * { transition: none !important; }
 }

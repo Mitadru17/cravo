@@ -43,3 +43,37 @@ test("Dadi chat keeps the draft, saves real history and confirms clearing it", a
   await expect(chat.getByText(/haven't logged any meals today/)).toBeVisible();
   expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBe(390);
 });
+
+test("Compare paneer quick action shows a real assistant result and opens grocery comparison",async({page})=>{
+  await page.emulateMedia({reducedMotion:"reduce"});
+  await page.goto("/demo");
+  await page.getByRole("button",{name:"Open demo"}).click();
+  await page.getByRole("button",{name:"Ask Dadi"}).click();
+  const chat=page.getByRole("dialog",{name:"Ask Dadi"});
+  await expect(chat.locator(".dadi-visual")).toHaveCSS("width","126px");
+  const response=page.waitForResponse(r=>r.url().endsWith("/api/assistant")&&r.request().method()==="POST");
+  await chat.getByRole("button",{name:"Compare paneer prices"}).click();
+  expect((await response).ok()).toBeTruthy();
+  const compare=chat.getByRole("link",{name:"Compare grocery prices"});
+  await expect(compare).toBeVisible();
+  await expect(compare).toHaveAttribute("href",/\/compare\?q=paneer/i);
+  await compare.click();
+  await expect(page).toHaveURL(/\/compare\?q=paneer/i);
+  await expect(chat).toHaveCount(0);
+});
+
+test("Dadi preserves a failed quick question and lets the user retry",async({page})=>{
+  await page.emulateMedia({reducedMotion:"reduce"});
+  await page.goto("/demo");
+  await page.getByRole("button",{name:"Open demo"}).click();
+  await page.getByRole("button",{name:"Ask Dadi"}).click();
+  const chat=page.getByRole("dialog",{name:"Ask Dadi"});
+  await page.route("**/api/assistant",async route=>{
+    await route.abort("failed");
+  },{times:1});
+  await chat.getByRole("button",{name:"Compare paneer prices"}).click();
+  await expect(chat.getByRole("alert")).toBeVisible();
+  await expect(chat.getByRole("textbox",{name:"Message Dadi"})).toHaveValue("Compare paneer prices");
+  await chat.getByRole("button",{name:"Retry question"}).click();
+  await expect(chat.getByRole("link",{name:"Compare grocery prices"})).toBeVisible();
+});

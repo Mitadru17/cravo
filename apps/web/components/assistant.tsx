@@ -1,10 +1,10 @@
 "use client";
 
-import { ArrowRight, MessageCircle, Mic, RotateCcw, Send, Volume2, VolumeX, X } from "lucide-react";
+import { ArrowRight, LoaderCircle, MessageCircle, Mic, RotateCcw, Send, Volume2, VolumeX, X } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { DadiVisual, type DadiState } from "./dadi";
-import { dadiCue, setDadiPreferences, speechLocale, useDadiPreferences, type DadiCue } from "./dadi-settings";
+import { chooseSpeechVoice, dadiCue, setDadiPreferences, speechLocale, useDadiPreferences, type DadiCue } from "./dadi-settings";
 import { Alert, MealList } from "./common";
 import { api, type Meal } from "./data";
 import { navPaths, type Action } from "./phase3-data";
@@ -71,12 +71,11 @@ export function LivingDadi({ view, blocked, onMeal, onExpense }: {view:string;bl
       const utterance = new SpeechSynthesisUtterance(text);
       utterance.lang = speechLocale(prefs.language);
       const voices = engine.getVoices();
-      utterance.voice = voices.find(voice => prefs.voiceURI && voice.voiceURI === prefs.voiceURI)
-        ?? voices.find(voice => voice.localService && voice.lang === utterance.lang)
-        ?? voices.find(voice => voice.lang === utterance.lang)
-        ?? null;
-      utterance.rate = .89;
-      utterance.pitch = .92;
+      const selected = chooseSpeechVoice(voices, utterance.lang, prefs.voiceURI);
+      utterance.voice = selected;
+      if (selected) utterance.lang = selected.lang;
+      utterance.rate = .96;
+      utterance.pitch = 1.01;
       currentSpeech.current = utterance;
       utterance.onstart = () => {if (currentSpeech.current === utterance) setSpeaking(true);};
       utterance.onend = utterance.onerror = () => {
@@ -90,7 +89,7 @@ export function LivingDadi({ view, blocked, onMeal, onExpense }: {view:string;bl
   }, [prefs.language, prefs.readAloud, prefs.voiceURI]);
 
   useEffect(() => {
-    if (!visible || prefs.mode !== "auto") return;
+    if (!visible || prefs.mode !== "auto" || chat) return;
     const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
     let timer = 0;
     let end = 0;
@@ -105,7 +104,7 @@ export function LivingDadi({ view, blocked, onMeal, onExpense }: {view:string;bl
     }
     schedule();
     return () => {window.clearTimeout(timer);window.clearTimeout(end);};
-  }, [visible, prefs.mode]);
+  }, [visible, prefs.mode, chat]);
 
   useEffect(() => {
     if (view !== "/today" || greeted.current || !visible) return;
@@ -166,7 +165,7 @@ const prompts = {
   "/compare": ["Compare paneer prices", "Find biryani for delivery", "How much did I spend today?"],
   "/pantry": ["What’s in my pantry?", "Cook without spending", "Scan a receipt"],
   "/history": ["How many calories today?", "How much did I spend today?", "Open my budget"],
-  default: ["Cook without spending", "How many calories today?", "Compare milk prices"],
+  default: ["Cook without spending", "How many calories today?", "Compare paneer prices"],
 };
 
 function DadiChat({view,draft,setDraft,onClose,onMeal,onExpense}: {view:string;draft:string;setDraft:(value:string)=>void;onClose:()=>void;onMeal:(meal:Meal)=>void;onExpense:(amount:number|null)=>void}) {
@@ -178,16 +177,23 @@ function DadiChat({view,draft,setDraft,onClose,onMeal,onExpense}: {view:string;d
   const [clearing,setClearing] = useState(false);
   const [pending,setPending] = useState("");
   const [error,setError] = useState("");
+  const [retryable,setRetryable] = useState(false);
   const running = useRef<AbortController | null>(null);
   const end = useRef<HTMLDivElement>(null);
   const composer = useRef<HTMLTextAreaElement>(null);
   const voice = useDictation(value => setDraft(value.slice(0,500)), speechLocale(prefs.language));
   useEffect(() => {
     const stop = new AbortController();
+    let disposed = false;
+    const timeout = window.setTimeout(() => {
+      if (!disposed) {setHistoryError(true);setRows([]);}
+      stop.abort();
+    }, 10000);
     api<Exchange[]>("assistant/history","GET",undefined,stop.signal).then(values => {
-      if (!stop.signal.aborted) setRows(values);
-    }).catch(() => {if (!stop.signal.aborted) {setHistoryError(true);setRows([]);}});
-    return () => {stop.abort();running.current?.abort();};
+      if (!disposed && !stop.signal.aborted) setRows(values);
+    }).catch(() => {if (!disposed && !stop.signal.aborted) {setHistoryError(true);setRows([]);}})
+      .finally(()=>window.clearTimeout(timeout));
+    return () => {disposed=true;window.clearTimeout(timeout);stop.abort();running.current?.abort();};
   }, [historyRevision]);
   useEffect(() => {end.current?.scrollIntoView({block:"nearest"});}, [rows,pending]);
 
@@ -197,19 +203,31 @@ function DadiChat({view,draft,setDraft,onClose,onMeal,onExpense}: {view:string;d
     voice.stop();
     const stop = new AbortController();
     running.current = stop;
-    setError(""); setDraft(""); setPending(question); setClearConfirm(false);
+    setError(""); setRetryable(false); setDraft(""); setPending(question); setClearConfirm(false);
     dadiCue("", "thinking", false, true);
+    const timeout = window.setTimeout(() => {
+      if (running.current !== stop || stop.signal.aborted) return;
+      // End the visible wait even if the network hangs. Preserve the request;
+      // a retry is explicit because the server may have finished in the meantime.
+      running.current = null;
+      setPending("");setDraft(question);
+      setError("Dadi didn’t respond in time. You can retry this question.");setRetryable(true);
+      dadiCue("", "concern", false, true);
+      stop.abort();
+    }, 20000);
     try {
       const reply = await api<Reply>("assistant","POST",{message:question},stop.signal);
+      if (stop.signal.aborted) return;
       setRows(values => [...(values ?? []),{...reply,question}].slice(-20));
       dadiCue(reply.message, "approve", true, true);
     } catch (failure) {
       if (!stop.signal.aborted) {
         setDraft(question);
-        setError(failure instanceof Error ? failure.message : "Try sending that again.");
+        setError(failure instanceof Error ? failure.message : "Try sending that again.");setRetryable(true);
       }
     } finally {
-      running.current = null;
+      window.clearTimeout(timeout);
+      if (running.current === stop) running.current = null;
       if (!stop.signal.aborted) {setPending("");composer.current?.focus();}
     }
   }
@@ -219,14 +237,20 @@ function DadiChat({view,draft,setDraft,onClose,onMeal,onExpense}: {view:string;d
     voice.stop();
     const stop = new AbortController();
     running.current = stop;
-    setError(""); setClearing(true);
+    setError(""); setRetryable(false);setClearing(true);
+    const timeout = window.setTimeout(()=>{
+      if (running.current !== stop || stop.signal.aborted) return;
+      running.current = null;setClearing(false);setError("Could not confirm that history was cleared. Reload history to check.");
+      stop.abort();
+    },10000);
     try {
       await api("assistant/history","DELETE",undefined,stop.signal);
-      setRows([]); setClearConfirm(false); setHistoryError(false);
+      if (!stop.signal.aborted) {setRows([]); setClearConfirm(false); setHistoryError(false);}
     } catch (failure) {
       if (!stop.signal.aborted) setError(failure instanceof Error ? failure.message : "Could not clear your conversation.");
     } finally {
-      running.current = null;
+      window.clearTimeout(timeout);
+      if (running.current === stop) running.current = null;
       if (!stop.signal.aborted) setClearing(false);
     }
   }
@@ -264,7 +288,8 @@ function DadiChat({view,draft,setDraft,onClose,onMeal,onExpense}: {view:string;d
               href={{pathname:action.path,query:action.query}} onClick={onClose}>{action.label} <ArrowRight size={15} /></Link>)}
         </div>
       </div>)}
-      {pending && <div className="dadi-turn"><p className="dadi-user-message">{pending}</p><p className="dadi-reply muted">Dadi is checking…</p></div>}
+      {pending && <div className="dadi-turn"><p className="dadi-user-message">{pending}</p>
+        <p className={`dadi-reply ${styles.waiting}`} role="status"><LoaderCircle size={16} aria-hidden /> Dadi is checking…</p></div>}
       <div ref={end} />
     </div>
     </div>
@@ -272,7 +297,9 @@ function DadiChat({view,draft,setDraft,onClose,onMeal,onExpense}: {view:string;d
       {starters.map(prompt => <button type="button" key={prompt} disabled={!rows || !!pending || clearing} onClick={() => void send(prompt)}>{prompt} <ArrowRight size={14} aria-hidden /></button>)}
     </div>
     <form className="dadi-composer" onSubmit={event => {event.preventDefault();void send(draft);}}>
-      {error && <Alert>{error}</Alert>}
+      {error && <div className={styles.error}><Alert>{error}</Alert>
+        {retryable && draft.trim() && <button type="button" className={styles.retry} onClick={()=>void send(draft)} disabled={!!pending || clearing}>Retry question <ArrowRight size={14} /></button>}
+      </div>}
       <label><span className="sr-only">Message Dadi</span><textarea ref={composer} rows={2} maxLength={500} value={draft}
         placeholder="Ask Dadi…" disabled={clearing || !!pending}
         onChange={event=>{voice.stop();setDraft(event.target.value);}} onKeyDown={event => {
