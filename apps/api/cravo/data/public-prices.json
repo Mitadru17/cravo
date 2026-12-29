@@ -10,6 +10,11 @@
   ],
   "menus": [
     {
+      "vendor":"Restaurant websites","city":"Bengaluru","area":"Kalyan Nagar / Sahakarnagar","restaurant":"Sikori",
+      "url":"https://sikorifoods.com/menu.html","checked_at":"2026-12-28","expires":"2027-01-04",
+      "items":[{"title":"Punjabi Thali","price":34900},{"title":"Rajasthani Thali","price":39900}]
+    },
+    {
       "vendor":"Swiggy","city":"Bengaluru","area":"Sanjay Nagar, New BEL Road","restaurant":"Shetty's Kitchen",
       "url":"https://www.swiggy.com/city/bangalore/shettys-kitchen-sanjay-nagar-new-bel-road-rest1463187?query=Bhurji&source=collection&subSource=seo_dish_city","expires":"2026-12-10",
       "items":[{"title":"Chicken dum biryani","price":17000},{"title":"Chicken nati biryani","price":18000},{"title":"Egg biryani","price":13000},{"title":"Paneer biryani","price":14000},{"title":"Veg biryani","price":12000},{"title":"Dal khichdi","price":12000}]

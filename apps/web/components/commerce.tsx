@@ -45,29 +45,30 @@ type Prepared = {
   image?:string|null; pincode?:string;
   evidence?:{kind?:string; restaurant?:string; approximate?:boolean};
 };
-type PublicPrice = {title:string; vendor:string; price:number; url:string; source:"web"|"indexed"; checked_at:string};
+type PublicPrice = {title:string; vendor:string; price:number; url:string; source:"web"|"indexed"|"historical"; checked_at:string; expires?:string|null};
 type PublicPack = PublicPrice & {id:string; pack:string; pack_quantity:number|null; pack_unit:string|null; near_pin:string; image:string|null};
 type PublicMeal = PublicPrice & {restaurant:string; area:string; image?:string|null};
-const foodPlatforms = ["Swiggy", "Zomato", "Toing", "Ownly", "Magicpin"] as const;
+const foodPlatforms = ["Swiggy", "Zomato", "Toing", "Ownly", "Magicpin", "Restaurant websites"] as const;
 
 function useWebPrices<T>(route:string, query:string, scope:string, cap?:number|null, retry=0) {
   const params = new URLSearchParams({q:query});
   if (cap) params.set("cap",String(cap));
   const path = "food/commerce/" + route + "?" + params;
   const key = [path,scope,retry].join("|");
-  const [response,setResponse] = useState<{key:string;items:T[]}>();
+  const [response,setResponse] = useState<{key:string;items:T[];error?:string}>();
   useEffect(() => {
     if (query.length < 2) return;
     const stop = new AbortController();
     api<{items:T[]}>(path,"GET",undefined,stop.signal).then(value => setResponse({key,items:value.items}))
-      .catch(() => {if (!stop.signal.aborted) setResponse({key,items:[]});});
+      .catch(() => {if (!stop.signal.aborted) setResponse({key,items:[],error:"Public price lookup could not finish. Open the provider or record a reviewed quote."});});
     return () => stop.abort();
   }, [path,key,query]);
-  return response?.key === key ? response.items : undefined;
+  return response?.key === key ? response : undefined;
 }
 
 function webScope(row: PublicPrice, pin?:string) {
-  if (row.source === "indexed") return "Indexed web price · Delivery unverified";
+  if (row.source === "historical") return "Historical reference"+(row.expires ? " · expired "+dateLabel(row.expires,{day:"numeric",month:"short",year:"numeric"}) : "")+" · Not a live price";
+  if (row.source === "indexed") return "Indexed web price"+(row.checked_at ? " · "+dateLabel(row.checked_at) : "")+" · Delivery unverified";
   return (pin ? "Web check near " + pin : "Public web price · Delivery unverified") +
     (row.checked_at ? " · " + dateLabel(row.checked_at) : "");
 }
@@ -95,7 +96,8 @@ function GrocerySearch({ query, amount, account }: {query: string;amount:number;
   const result = response?.query === query ? response.data : undefined;
   const error = failure?.query === query ? failure.message : "";
   const [retry, setRetry] = useState(0);
-  const web = useWebPrices<PublicPack>("grocery-web",loading ? "" : query,location.pincode,null,retry);
+  const webResponse = useWebPrices<PublicPack>("grocery-web",loading ? "" : query,location.pincode,null,retry);
+  const web = webResponse?.items;
   const [sort, setSort] = useState("match");
   const [store, setStore] = useState("");
   const [checks, setChecks] = useState<Record<string,{query:string; exactOnly?:boolean; result?:GroceryResults; error?:boolean}>>({});
@@ -188,7 +190,7 @@ function GrocerySearch({ query, amount, account }: {query: string;amount:number;
       <div className="section-heading"><div><h2>Prices by retailer</h2><p className="muted">Pack sizes and source pincodes can vary.</p></div>
         <Link className="text-button" href="/markets"><MapIcon size={17} /> Find local shops</Link></div>
       <ul>{groceryStores.map(([key,vendor]) => {
-        const published = web?.find(row => row.vendor === vendor);
+        const published = web?.find(row => row.vendor === vendor && row.source !== "historical");
         const local = exact.filter(row => row.vendor === vendor && row.price != null && row.available !== false);
         const observed = near.filter(row => row.vendor === vendor && row.price != null);
         const cheapest = (local.length ? local : published ? [] : observed)
@@ -215,9 +217,10 @@ function GrocerySearch({ query, amount, account }: {query: string;amount:number;
         </li>;
       })}</ul>
     </section>}
+    {webResponse?.error && <p role="status" className="provider-note">{webResponse.error}</p>}
     {!!web?.length && <section className="surface phase7-flow" aria-labelledby="public-grocery-prices">
       <div><h2 id="public-grocery-prices">Public retailer prices</h2>
-        <p className="muted">Compare like-sized packs. Confirm stock, fees and delivery at your address on each retailer’s site.</p></div>
+        <p className="muted">Compare like-sized packs. Historical references are not current prices. Confirm stock, fees and delivery at your address on the retailer’s site.</p></div>
       <ul className="work-rows">{web.map(row => <li key={row.id} className="public-price-row">
         <OfferPicture title={row.title} image={row.image} />
         <span><strong>{row.title}</strong><small>{row.vendor} · {row.pack} · {webScope(row,row.near_pin)}</small></span>
@@ -303,11 +306,11 @@ function GrocerySearch({ query, amount, account }: {query: string;amount:number;
 
 type DeliveryOffer = {
   id:string; title:string; amount:number; provider:string; restaurant?:string; area?:string;
-  image?:string|null; url?:string|null; label:string; menuPrice?:number; minutes?:number|null;
+  image?:string|null; url?:string|null; label:string; menuPrice?:number; minutes?:number|null; historical?:boolean;
 };
 
 function ProviderMark({provider}: {provider:typeof foodPlatforms[number]}) {
-  const marks = {Swiggy:"S", Zomato:"z", Toing:"T", Ownly:"O", Magicpin:"m"};
+  const marks = {Swiggy:"S", Zomato:"z", Toing:"T", Ownly:"O", Magicpin:"m","Restaurant websites":"R"};
   return <span className="provider-mark" data-app={provider.toLowerCase()} aria-hidden>{marks[provider]}</span>;
 }
 
@@ -317,7 +320,7 @@ function DeliveryCard({item}: {item:DeliveryOffer}) {
     <div className="delivery-menu-copy"><h4>{item.title}</h4>
       <p>{[item.restaurant,item.area].filter(Boolean).join(" · ") || item.provider}</p>
       <div className="delivery-menu-price"><strong>{cash(item.amount)}</strong>
-        <span>{item.menuPrice == null ? "Menu price" : "Observed checkout"}{item.minutes ? " · " + item.minutes + " min" : ""}</span>
+        <span>{item.historical ? "Historical reference" : item.menuPrice == null ? "Menu price" : "Observed checkout"}{item.minutes ? " · " + item.minutes + " min" : ""}</span>
       </div>
       {item.menuPrice != null && <p>Menu subtotal {cash(item.menuPrice)}</p>}
       <p className="muted">{item.label}</p>
@@ -342,7 +345,8 @@ function PreparedSearch({ query, cap }: {query: string; cap: string}) {
   const close = () => {setEntry(undefined);setRevision(value => value+1);};
   const [error, setError] = useState("");
   const label = [location.area,location.city,location.pincode].filter(Boolean).join(" ");
-  const web = useWebPrices<PublicMeal>("food-web",loading ? "" : query,label,null,revision);
+  const webResponse = useWebPrices<PublicMeal>("food-web",loading ? "" : query,label,null,revision);
+  const web = webResponse?.items;
   const limit = paise(cap);
   useEffect(() => {
     if (loading) return;
@@ -381,6 +385,7 @@ function PreparedSearch({ query, cap }: {query: string; cap: string}) {
     Toing: "https://www.toingit.com/",
     Ownly: "https://ownly.food/",
     Magicpin: "https://magicpin.in/india/" + encodeURIComponent(location.city === "Bengaluru" ? "Bangalore" : location.city) + "/All/",
+    "Restaurant websites": "https://www.google.com/maps/search/?" + new URLSearchParams({api:"1",query:(query || "ready meals") + " near " + label}),
   };
 
   const groups = foodPlatforms.map(provider => {
@@ -389,7 +394,7 @@ function PreparedSearch({ query, cap }: {query: string; cap: string}) {
       ...saved.map(row => ({
         id:String(row.id), title:row.title, amount:row.checkout ?? row.price, provider,
         restaurant:row.evidence?.restaurant, image:row.image, url:row.url, minutes:row.minutes,
-        menuPrice:row.checkout != null ? row.price : undefined,
+        menuPrice:row.checkout != null ? row.price : undefined, historical:!row.fresh && row.evidence?.kind !== "live_menu",
         label:(row.evidence?.kind === "live_menu" ? "Connected menu" : row.checkout != null ? "Reviewed checkout" : "Saved observation") + " · " + dateLabel(row.observed_at),
       })),
       ...(web ?? []).filter(row => row.vendor === provider && !saved.some(item =>
@@ -397,11 +402,12 @@ function PreparedSearch({ query, cap }: {query: string; cap: string}) {
       )).map(row => ({
         id:[row.vendor,row.restaurant,row.title].join(":"), title:row.title, amount:row.price, provider,
         restaurant:row.restaurant, area:row.area, image:row.image, url:row.url,
-        label:row.source === "indexed" ? "Indexed public menu" : "Public menu · " + dateLabel(row.checked_at),
+        historical:row.source === "historical",
+        label:row.source === "historical" ? webScope(row) : row.source === "indexed" ? "Indexed public menu"+(row.checked_at ? " · "+dateLabel(row.checked_at) : "")+" · Delivery unverified" : "Public menu · " + dateLabel(row.checked_at),
       })),
     ].sort((a,b) => a.amount-b.amount);
     return {provider,offers};
-  });
+  }).filter(group => group.provider !== "Restaurant websites" || group.offers.length > 0);
   function search(term:string) {
     if (term.trim().length < 2) return;
     router.push("/compare?" + new URLSearchParams({mode:"prepared", q:term.trim().slice(0,80), cap:budget}), {scroll:false});
@@ -426,27 +432,32 @@ function PreparedSearch({ query, cap }: {query: string; cap: string}) {
       </div>
       <div className="delivery-filter" role="group" aria-label="Filter by delivery app">
         <button type="button" aria-pressed={!active} onClick={() => setActive("")}>All apps</button>
-        {foodPlatforms.map(provider => <button type="button" key={provider} aria-pressed={active === provider}
+        {groups.map(({provider}) => <button type="button" key={provider} aria-pressed={active === provider}
           onClick={() => setActive(provider)}><ProviderMark provider={provider} />{provider}</button>)}
       </div>
       {!!query && (!web || !result) && !error && <p role="status" className="provider-note">Checking public menus and your saved prices…</p>}
+      {webResponse?.error && <p role="status" className="provider-note">{webResponse.error}</p>}
       {groups.filter(group => !active || active === group.provider).map(({provider, offers}) => {
-        const priced = offers.filter(item => !limit || item.amount <= limit);
-        const above = offers.filter(item => limit && item.amount > limit);
+        const historical = offers.filter(item => item.historical);
+        const priced = offers.filter(item => !item.historical && (!limit || item.amount <= limit));
+        const above = offers.filter(item => !item.historical && limit && item.amount > limit);
         const matched = priced.length > 0 || above.length > 0;
-        const appUrl = (priced[0] ?? above[0])?.url ?? deliverySearch[provider];
+        const appUrl = (priced[0] ?? above[0] ?? historical[0])?.url ?? deliverySearch[provider];
         return <section key={provider} className="surface delivery-app" data-app={provider.toLowerCase()} aria-label={provider + " prices"}>
           <div className="delivery-app-heading">
             <ProviderMark provider={provider} />
             <div><h3>{provider}</h3><p>{!query ? "Search a dish to find prices" : priced.length
               ? (priced.length === 1 ? "1 price" : priced.length + " prices") + (limit ? " within budget" : "")
-              : above.length ? "Matching dishes above your budget" : !web || !result ? "Checking prices…" :
+              : above.length ? "Matching dishes above your budget" : (!web || !result) && !error ? "Checking prices…" : historical.length ? "Historical reference prices only" : provider === "Zomato" ? "Live feed unavailable; verify in Zomato" :
               provider === "Toing" || provider === "Ownly" ? "Check prices in the app" : "No matching price found"}</p></div>
             <a className="text-button" href={appUrl} target="_blank" rel="noreferrer">Open {provider} <ArrowUpRight size={15} /></a>
           </div>
           {!!priced.length && <div className="delivery-offers">{priced.map(item => <DeliveryCard key={item.id} item={item} />)}</div>}
           {!!above.length && <details className="delivery-over-budget"><summary>{above.length} {above.length === 1 ? "price" : "prices"} above {cash(limit!)}</summary>
             <div className="delivery-offers">{above.map(item => <DeliveryCard key={item.id} item={item} />)}</div></details>}
+          {!!historical.length && <details className="delivery-over-budget" open={!(priced.length || above.length)}><summary>{historical.length} historical {historical.length === 1 ? "reference" : "references"} · Verify current prices</summary>
+            <p className="muted">These older prices are not included in the current budget comparison. Stock, fees and delivery are unverified.</p>
+            <div className="delivery-offers">{historical.map(item => <DeliveryCard key={item.id} item={item} />)}</div></details>}
           <div className="delivery-app-actions">
             {provider === "Swiggy" && swiggy === "connect" && <button type="button" className="button secondary"
               disabled={connecting} onClick={() => void connect()}>{connecting ? "Connecting…" : "Connect Swiggy"}</button>}
@@ -461,7 +472,7 @@ function PreparedSearch({ query, cap }: {query: string; cap: string}) {
     {error && <Alert>{error}</Alert>}
     <section className="surface prepared-actions"><h2>Continue your search</h2>
       {revision > 0 && <p role="status">Private observation saved.</p>}
-      <p className="muted">Import a checkout screenshot to compare total costs, including fees.</p>
+      <p className="muted">Import a checkout screenshot to compare total costs, including fees. Zomato currently requires approval for third-party integrations; use the provider link or record a private reviewed price.</p>
       <div className="offer-actions">
         <a className="button secondary" target="_blank" rel="noreferrer" href={"https://www.google.com/maps/search/?" + new URLSearchParams({api:"1",query:(query || "ready meals") + " near " + label})}>Nearby restaurants <ArrowUpRight size={15} /></a>
         <button type="button" className="text-button" onClick={() => {setVendor("");setEntry("menu");}}>Record a menu price <ArrowUpRight size={15} /></button>
@@ -488,7 +499,7 @@ export function CommercePage({ city, usualMinutes, account }: {city: Profile["ci
       <Link href="/markets"><MapIcon size={17} /> Local markets</Link>
     </nav>
     {mode === "groceries" && <GrocerySearch key={location.pincode} query={query} amount={amount} account={account} />}
-    {mode === "prepared" && <PreparedSearch key={location.pincode + query + cap} query={query} cap={cap} />}
+    {mode === "prepared" && <PreparedSearch key={[location.city,location.area,location.pincode,query,cap].join("|")} query={query} cap={cap} />}
     {mode === "meal" && <ComparisonPage city={city} usualMinutes={usualMinutes} />}
     <Link className="text-button" href="/photo-credits" target="_blank">Photo credits <ArrowUpRight size={14} /></Link>
   </div>;

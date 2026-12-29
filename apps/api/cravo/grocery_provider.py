@@ -182,7 +182,12 @@ def postal_directory(city):
 def search_packs(query, pincode, *, retailer=None):
     key = provider_key()
     if not key:
-        raise HTTPException(503, "Online pack lookup is unavailable for this deployment.")
+        message = (
+            "Live shelf observations are not enabled for public use. Check dated price references or retailer links."
+            if PRODUCTION and os.getenv("REWALTO_PUBLIC_USE_CONFIRMED") != "1"
+            else "Online pack lookup is unavailable for this deployment."
+        )
+        raise HTTPException(503, message)
     if not re.fullmatch(r"[1-9][0-9]{5}", pincode):
         raise HTTPException(422, "Set a six-digit pincode in Settings first.")
 

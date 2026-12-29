@@ -98,7 +98,7 @@ def priced_groceries(term, rows):
 
 
 def saved_groceries(db, term, pins):
-    if not pins:
+    if not pins or (grocery_provider.PRODUCTION and not grocery_provider.provider_key()):
         return {}
     records = db.scalars(
         select(RetailObservation)
@@ -307,7 +307,7 @@ def baskets(body: BasketRequest, db: DB, user: Account):
             )
             .order_by(RetailObservation.observed_at.desc())
         ).all()
-        if pin
+        if pin and (not grocery_provider.PRODUCTION or grocery_provider.provider_key())
         else []
     )
     offers = {}

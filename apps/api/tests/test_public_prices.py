@@ -166,3 +166,46 @@ def test_north_bengaluru_biryani_includes_approved_local_apps(client, monkeypatc
         .json()["items"]
     )
     assert len(within) == 5 and max(row["price"] for row in within) <= 20000
+
+
+def test_expired_menu_and_grocery_snapshots_remain_distinct_historical_references(client, monkeypatch):
+    account(client)
+    client.put("/food/location", json={"city": "Bengaluru", "pincode": "560060"}).raise_for_status()
+    monkeypatch.setattr(public_prices, "today", lambda: date(2026, 12, 29))
+    monkeypatch.setattr(location, "map_centre", lambda _: (12.916, 77.482, "city centre"))
+    monkeypatch.setattr(public_prices, "web_page", lambda _: None)
+    monkeypatch.setattr(public_prices, "catalog_sources", lambda *_: [])
+    meals = (
+        client.get("/food/commerce/food-web", params={"q": "Paneer biryani"})
+        .raise_for_status()
+        .json()["items"]
+    )
+    assert meals and {row["source"] for row in meals} == {"historical"}
+    assert any(row["vendor"] == "Zomato" for row in meals)
+    assert all(row["expires"] == "2026-12-10" and row["checked_at"] == "" for row in meals)
+    packs = (
+        client.get("/food/commerce/grocery-web", params={"q": "Paneer 200 g"})
+        .raise_for_status()
+        .json()["items"]
+    )
+    assert packs and all(row["source"] == "historical" and not row["near_pin"] for row in packs)
+    assert all(row["expires"] == "2026-12-10" for row in packs)
+    assert client.get("/expenses").json() == []
+
+
+def test_restaurant_website_is_not_mislabeled_as_delivery_app(client, monkeypatch):
+    account(client)
+    client.put("/food/location", json={"city": "Bengaluru", "pincode": "560060"}).raise_for_status()
+    monkeypatch.setattr(public_prices, "today", lambda: date(2026, 12, 29))
+    monkeypatch.setattr(location, "map_centre", lambda _: (12.916, 77.482, "city centre"))
+    monkeypatch.setattr(public_prices, "web_page", lambda _: None)
+    rows = (
+        client.get("/food/commerce/food-web", params={"q": "Punjabi Thali"})
+        .raise_for_status()
+        .json()["items"]
+    )
+    assert [(row["vendor"], row["price"], row["checked_at"]) for row in rows] == [
+        ("Restaurant websites", 34900, "2026-12-28")
+    ]
+    assert rows[0]["url"] == "https://sikorifoods.com/menu.html"
+    assert rows[0]["source"] == "indexed"

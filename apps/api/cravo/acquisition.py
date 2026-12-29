@@ -7,7 +7,7 @@ from itertools import combinations
 from fastapi import HTTPException
 from sqlalchemy import select
 
-from . import market_prices
+from . import grocery_provider, market_prices
 from .config import IST, today
 from .inventory import totals as available_pantry
 from .models import (
@@ -128,7 +128,7 @@ class ShelfOffer:
 
 
 def shelf_offers(db, needs, pin, instant):
-    if not pin or not needs:
+    if not pin or not needs or (grocery_provider.PRODUCTION and not grocery_provider.provider_key()):
         return []
     records = db.scalars(
         select(RetailObservation)

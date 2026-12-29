@@ -35,7 +35,9 @@ def web_page(url):
         try:
             response = httpx.get(f"https://{host}/robots.txt", headers=AGENT, timeout=3)
             # RFC 9309 permits public page reads when robots.txt itself is unavailable.
-            if response.status_code in (403, 404, 410):
+            if response.status_code in (401, 403):
+                return False
+            if response.status_code in (404, 410):
                 parser.parse([])
             else:
                 response.raise_for_status()
@@ -193,6 +195,14 @@ def catalog_sources(term, size, unit, acceptable):
         return []
 
 
+def snapshot_source(source):
+    """Keep a dated public reference when live data disappears; never refresh its expiry."""
+    expiry = source.get("expires")
+    if not expiry:
+        return None
+    return "indexed" if today().isoformat() <= expiry else "historical"
+
+
 def grocery_rows(query, selected, acceptable):
     term = food_graph.words(food_graph.UNIT.sub(" ", query))
     size, unit = food_graph.weight(query)
@@ -238,8 +248,12 @@ def grocery_rows(query, selected, acceptable):
                 pass
         if price:
             checked, evidence = page[1], "web"
-        elif source.get("price") and not page and today().isoformat() <= source["expires"]:
-            price, checked, evidence = source["price"], "", "indexed"
+        elif source.get("price") and snapshot_source(source):
+            price, checked, evidence = (
+                source["price"],
+                source.get("checked_at", ""),
+                snapshot_source(source),
+            )
             url, near_pin = source["url"], ""
         else:
             continue
@@ -257,6 +271,7 @@ def grocery_rows(query, selected, acceptable):
                 "source": evidence,
                 "near_pin": near_pin,
                 "checked_at": checked,
+                "expires": source.get("expires") if evidence != "web" else None,
             }
         )
     return rows
@@ -340,16 +355,17 @@ def food_rows(query, selected, cap=None):
                     continue
                 except (ValueError, KeyError, AttributeError, TypeError):
                     pass
-        if menu.get("expires") and today().isoformat() <= menu["expires"]:
+        if source := snapshot_source(menu):
             rows.extend(
                 {
                     **item,
                     "restaurant": menu["restaurant"],
                     "area": menu["area"],
-                    "source": "indexed",
+                    "source": source,
                     "vendor": menu["vendor"],
                     "url": menu["url"],
-                    "checked_at": "",
+                    "checked_at": menu.get("checked_at", ""),
+                    "expires": menu["expires"],
                 }
                 for item in menu["items"]
             )
@@ -366,8 +382,15 @@ def food_rows(query, selected, cap=None):
             results.append(row)
     limited = []
     counts = Counter()
-    for row in sorted(results, key=lambda row: (area not in row["area"].casefold(), row["price"])):
+    for row in sorted(
+        results,
+        key=lambda row: (
+            row["source"] == "historical",
+            area not in row["area"].casefold(),
+            row["price"],
+        ),
+    ):
         if counts[row["vendor"]] < 8:
             limited.append(row)
             counts[row["vendor"]] += 1
-    return sorted(limited, key=lambda row: row["price"])
+    return sorted(limited, key=lambda row: (row["source"] == "historical", row["price"]))

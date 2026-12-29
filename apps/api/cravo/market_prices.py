@@ -255,14 +255,16 @@ def grocery_references(db, city, ingredient):
             if row["ingredient"] != key:
                 continue
             observed = date.fromisoformat(row["date"])
-            if today() - timedelta(days=14) <= observed <= today():
+            if today() - timedelta(days=60) <= observed <= today():
                 result.append(
                     {
                         "name": row["name"],
                         "date": row["date"],
                         "unit": row["unit"],
                         "price": minor(row["price"]),
-                        "scope": "India retail average",
+                        "scope": "India retail average (historical)"
+                        if today() - observed > timedelta(days=14)
+                        else "India retail average",
                         "source": "Department of Consumer Affairs",
                         "url": CONSUMER_RETAIL,
                     }
