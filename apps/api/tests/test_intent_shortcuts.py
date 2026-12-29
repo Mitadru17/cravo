@@ -1,0 +1,65 @@
+from test_cravo import account, budget
+from test_phase3 import pantry
+
+
+def decide(client, message, **extra):
+    return client.post("/food/decide", json={"message": message, **extra}).raise_for_status().json()
+
+
+def assert_varied_quick_options(result):
+    assert result["minutes"] == 10
+    choices = result["choices"]
+    assert len(choices) >= 2, result
+    assert len({choice["meal"]["id"] for choice in choices}) == len(choices)
+    for choice in choices:
+        picked = choice["recommended"]
+        if picked is not None:
+            assert picked["feasible"] and picked["minutes"] <= result["minutes"]
+            assert picked["checkout"] <= result["cap"]
+        else:
+            assert choice["conditional"]
+            home = choice["comparison"]["options"][0]
+            assert home["checkout"] is not None and home["checkout"] <= result["cap"]
+            assert home["prep"] <= result["minutes"] and home["minutes"] is None
+            assert not home["feasible"] and len(home["reasons"]) == 1
+            assert "shopping time" in home["reasons"][0]
+
+
+def test_fresh_account_quick_shortcut_shows_estimated_not_fake_verified_options(client):
+    account(client, equipment=["stove", "kettle"], minutes=20, exclusions=["peanut"])
+    question = decide(client, "Something quick and easy")
+    assert question["question"] and question["cap"] is None
+    result = decide(client, "Something quick and easy", cap=12000)
+    assert_varied_quick_options(result)
+    for choice in result["choices"]:
+        assert "peanut" not in choice["meal"]["allergens"]
+        assert set(choice["meal"]["equipment"]) <= {"stove", "kettle"}
+    assert client.get("/expenses").json() == []
+
+
+def test_empty_and_insufficient_pantry_are_explicit_not_fake_free_meals(client):
+    account(client, equipment=["stove", "kettle"], minutes=20, exclusions=[])
+    budget(client)
+    empty = decide(client, "What can I cook without spending anything?", cap=10000)
+    assert empty["pantry_only"] and empty["cap"] == 0 and empty["choices"] == []
+    assert "empty" in empty["notice"]
+    pantry(client, oats=5)
+    partial = decide(client, "Use my pantry")
+    assert partial["pantry_only"] and partial["cap"] == 0 and partial["choices"] == []
+    assert "does not cover" in partial["notice"]
+    pantry(client, oats=250, banana=250, salt=20)
+    full = decide(client, "What can I cook without spending anything?")
+    assert full["choices"]
+    for choice in full["choices"]:
+        picked = choice["recommended"]
+        assert picked and picked["confidence"] == "pantry" and picked["channel"] == "home"
+        assert picked["checkout"] == 0 and picked["feasible"]
+
+
+def test_demo_quick_shortcut_keeps_oats_when_feasible_but_returns_variety(client):
+    client.post("/auth/demo").raise_for_status()
+    result = decide(client, "Something quick and easy", cap=12000)
+    assert_varied_quick_options(result)
+    pantry_only = decide(client, "What can I cook without spending anything?")
+    assert pantry_only["choices"]
+    assert all(choice["recommended"]["checkout"] == 0 for choice in pantry_only["choices"])

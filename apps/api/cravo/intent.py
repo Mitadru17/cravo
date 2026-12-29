@@ -12,7 +12,7 @@ from .config import today
 from .models import Recipe, RecipeIngredient, ShopQuote
 from .phase3_schema import CompareInput
 from .profile import require_profile
-from .recommend import parse_request, recommend
+from .recommend import diet_matches, matches, parse_request, recipe_view, recommend
 from .schemas import CheckInInput
 from .taste import affinity, preferences
 
@@ -37,8 +37,35 @@ def decide(body: IntentInput, db: DB, user: Account):
         exclude_unset=True, exclude_none=True, exclude={"message", "preference", "mode"}
     )
     context = inferred.model_copy(update=overrides)
+    text = body.message.casefold()
+    pantry_only = bool(
+        re.search(
+            r"\b(?:without spending(?: anything)?|no extra spend(?:ing)?|zero checkout|cook for free|pantry[ -]only|use my pantry)\b",
+            text,
+        )
+    )
+    quick = bool(re.search(r"\b(?:quick|easy|fast|simple)\b", text))
+    if pantry_only:
+        context = context.model_copy(update={"cap": 0})
+    # The pantry request is about actual recorded stock, never an assumed
+    # quantity from a typed ingredient name or the total consumed value.
+    day, _, prices, pantry = profile_context(db, user.id)
+    if pantry_only and (not any(pantry.values()) or body.mode == "order"):
+        return dict(
+            choices=[],
+            cap=0,
+            minutes=context.minutes or profile["minutes"],
+            question=None,
+            pantry_only=True,
+            explanation_source="template",
+            notice=(
+                "Your usable pantry is empty. Add ingredients with quantities, or try quick meals with a spending limit."
+                if not any(pantry.values())
+                else "Pantry-only meals are for cooking your own stock. Choose Cook or try meals with a spending limit."
+            ),
+        )
     result = recommend(db, user.id, profile, context, balance, use_model=False)
-    mode = body.mode
+    mode = "cook" if pantry_only else body.mode
     if mode == "either":
         mentions_order = re.search(r"\b(?:order|delivery|pickup|pick up)\b", body.message, re.I)
         mentions_cook = re.search(r"\b(?:cook|make with)\b", body.message, re.I)
@@ -55,8 +82,8 @@ def decide(body: IntentInput, db: DB, user: Account):
             question="How much can you spend on this meal?",
             notice=None,
             explanation_source="template",
+            pantry_only=pantry_only,
         )
-    day, _, prices, pantry = profile_context(db, user.id)
     saved = saved_keys(db, user.id)
     words = search_terms(body.message)
     generic = {
@@ -102,6 +129,27 @@ def decide(body: IntentInput, db: DB, user: Account):
         "expiring",
         "ingredients",
         "pantry",
+        "quick",
+        "quickly",
+        "easy",
+        "fast",
+        "simple",
+        "something",
+        "anything",
+        "tonight",
+        "healthy",
+        "meal",
+        "meals",
+        "dish",
+        "dishes",
+        "snack",
+        "snacks",
+        "breakfast",
+        "spend",
+        "extra",
+        "cheap",
+        "cheaper",
+        "affordable",
     }
     words = [word for word in words if word not in generic]
     rows = []
@@ -144,16 +192,45 @@ def decide(body: IntentInput, db: DB, user: Account):
             )
             picks = list(dict.fromkeys([*quoted, *picks]))
         if pantry and mode != "order":
-            stocked = (
+            stocked = db.scalars(
                 select(Recipe)
                 .where(
                     Recipe.minutes <= result["context"]["minutes"],
                     ~Recipe.ingredients.any(RecipeIngredient.ingredient_id.not_in(pantry)),
                 )
                 .order_by(Recipe.minutes, Recipe.id)
-                .limit(8)
-            )
-            picks = list(dict.fromkeys([*(row.id for row in db.scalars(stocked)), *picks]))
+            ).all()
+            # Quantities and profile constraints matter; an ingredient ID
+            # existing in the pantry isn't evidence of a complete serving.
+            checks = result["context"]
+            stocked_ids = []
+            for row in stocked:
+                meal = recipe_view(row, prices, day)
+                if not row.ingredients or any(
+                    pantry.get(part.ingredient_id, 0) < (part.grams + row.servings - 1) // row.servings
+                    for part in row.ingredients
+                ):
+                    continue
+                if not set(meal["equipment"]).issubset(checks["equipment"]) or not diet_matches(
+                    meal, checks["diet"], checks["profile_diet"], checks["request_diet"]
+                ):
+                    continue
+                if checks["exclusions"] and (
+                    checks["unknown_exclusions"]
+                    or any(
+                        not part["known"] or any(matches(part, value) for value in checks["exclusions"])
+                        for part in meal["ingredients"]
+                    )
+                ):
+                    continue
+                stocked_ids.append(row.id)
+
+            if pantry_only:
+                picks = stocked_ids[:8]
+            else:
+                # Keep room for genuinely different conditional or confirmed
+                # alternatives instead of filling every slot with pantry/quote repeats.
+                picks = list(dict.fromkeys([*stocked_ids[:3], *picks]))[:8]
         rows = [db.get(Recipe, key) for key in picks]
     safe_profile = {**profile, "exclusions": profile["exclusions"] + context.avoid}
     choices = []
@@ -189,8 +266,21 @@ def decide(body: IntentInput, db: DB, user: Account):
             and home["checkout"] is not None
             and home["checkout"] <= result["cap"]
             and home["prep"] <= comparison["minutes"]
-            and home["reasons"] == ["Total time unavailable"]
+            and home["minutes"] is None
+            and home["reasons"]
+            in (
+                ["Total time unavailable"],
+                [f"Cooking takes {home['prep']} min; enter shopping time to compare the full trip"],
+            )
+            and not pantry_only
         )
+        if pantry_only and not (
+            verified
+            and verified["channel"] == "home"
+            and verified["checkout"] == 0
+            and verified["confidence"] == "pantry"
+        ):
+            continue
         if not (verified or conditional or named):
             continue
         choices.append(
@@ -206,6 +296,12 @@ def decide(body: IntentInput, db: DB, user: Account):
     choices.sort(
         key=lambda option: (
             option["sort"],
+            (
+                (option["recommended"] or option["comparison"]["options"][0]).get("minutes")
+                or option["comparison"]["options"][0]["prep"]
+            )
+            if quick
+            else 0,
             -affinity(tastes, option["meal"]),
             -sum(
                 part["id"] in soon and part.get("pantry", 0) >= part["grams"]
@@ -218,10 +314,16 @@ def decide(body: IntentInput, db: DB, user: Account):
     notice = None
     if not choices:
         notice = (
-            "No prepared option has a verified price, timing and dietary match for this request."
+            "Your recorded pantry does not cover a full meal within your diet, equipment and time limits. Add quantities or try quick meals with a spending limit."
+            if pantry_only
+            else "No prepared option has a verified price, timing and dietary match for this request."
             if mode == "order"
             else result["notice"] or "No verified match. Try a different dish or adjust your limits."
         )
+    elif pantry_only and len(choices) < 3:
+        notice = f"Only {len(choices)} complete meal{'s' if len(choices) != 1 else ''} match your recorded pantry and limits."
+    elif any(choice["conditional"] for choice in choices):
+        notice = "Some options are ingredient-cost estimates only. Shopping time, price and availability still need confirmation."
     return dict(
         choices=choices,
         cap=result["cap"],
@@ -229,6 +331,7 @@ def decide(body: IntentInput, db: DB, user: Account):
         question=None,
         notice=notice,
         explanation_source=explanation_source,
+        pantry_only=pantry_only,
     )
 
 
@@ -250,16 +353,17 @@ def explain_verified_choices(choices, *, use_model):
             "checkout": "This option fits the meal's checkout allowance.",
             "time": "This option fits the available time.",
         }
-        if option.get("channel") == "home" and option.get("checkout") == 0 and option.get("confidence") == "pantry":
+        if (
+            option.get("channel") == "home"
+            and option.get("checkout") == 0
+            and option.get("confidence") == "pantry"
+        ):
             labels["pantry"] = "Your pantry covers the ingredients without an extra checkout cost."
         reasons[meal_id] = labels
         defaults[meal_id] = "pantry" if "pantry" in labels else "checkout"
     labels, source = {}, "template"
     if reasons and use_model:
-        public_rows = "\n".join(
-            f"{meal}: " + ", ".join(options)
-            for meal, options in reasons.items()
-        )
+        public_rows = "\n".join(f"{meal}: " + ", ".join(options) for meal, options in reasons.items())
         prompt = (
             "Pick one available reason label for each public recipe ID. "
             "Prefer pantry if present, otherwise checkout or time. "

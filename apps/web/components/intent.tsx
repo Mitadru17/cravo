@@ -4,7 +4,8 @@ import { ArrowRight, CircleCheck, Clock, Beef, Egg, GitCompareArrows, Leaf, Mic,
 import Image from "next/image";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { useState } from "react";
+import { useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { Alert, AsyncForm, MealList } from "./common";
 import { CompareResult, type Comparison } from "./comparison";
 import { api, cash, diets, paise, type Meal } from "./data";
@@ -21,6 +22,7 @@ type Decision = {
   choices: { meal: Meal; comparison: Comparison; recommended: Comparison["options"][number] | null; conditional: boolean; reason?: string }[];
   cap: number | null; minutes: number; question: string | null; notice: string | null;
   explanation_source?: "template" | "gemini" | "ollama" | "openrouter";
+  pantry_only?: boolean;
 };
 
 export function MealIntent({ onMeal, onExpense }: { onMeal: (meal: Meal) => void; onExpense: (amount:number|null) => void }) {
@@ -35,8 +37,15 @@ function MealIntentForm({ onMeal, onExpense, initial }: { onMeal: (meal: Meal) =
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
   const [task, setTask] = useState<TaskResult | null>(null);
   const preferences = useDadiPreferences();
+  const section = useRef<HTMLElement>(null);
   const { listening, message, listen, stop } = useDictation(value => setQuery(value.slice(0,500)), speechLocale(preferences.language));
-  return <section className="meal-intent" aria-labelledby="intent-title">
+  function choosePrompt(prompt:string) {
+    // Update the controlled input before requesting its native form submit.
+    // This keeps the normal validation, request limits and pending/error handling.
+    flushSync(()=>{stop();setQuery(prompt);setResult(null);setTask(null);});
+    section.current?.querySelector<HTMLFormElement>("form.intent-form")?.requestSubmit();
+  }
+  return <section ref={section} className="meal-intent" aria-labelledby="intent-title">
     <div className="intent-hero">
       <div className="intent-content">
         <h2 id="intent-title">What are you craving today?</h2>
@@ -79,8 +88,8 @@ function MealIntentForm({ onMeal, onExpense, initial }: { onMeal: (meal: Meal) =
           </div>
           {message && <p role="status" className="intent-voice">{message}</p>}
           <div className="intent-suggestions">
-            {[["Quick and easy", "Something quick and easy"], ["Use my pantry", "What can I cook without spending anything?"], ["Banana kettle oats", "Banana kettle oats"]].map(([label, prompt]) =>
-              <button type="button" key={label} onClick={() => {stop();setQuery(prompt);}}>{label}</button>)}
+            {[["Quick and easy", "Something quick and easy"], ["Use my pantry", "What can I cook without spending anything?"], ["High-protein meals", "Suggest a high protein meal"]].map(([label, prompt]) =>
+              <button type="button" key={label} disabled={busy} onClick={() => choosePrompt(prompt)}>{label}</button>)}
           </div>
           {result?.question && <label className="intent-ask">{result.question}<input name="cap" inputMode="decimal" type="number"
             min={0} max={100000} step=".01" placeholder="₹" required /></label>}
@@ -124,6 +133,10 @@ function MealIntentForm({ onMeal, onExpense, initial }: { onMeal: (meal: Meal) =
       {!pending && result && !result.question && <section className="intent-matches">
         <div className="section-heading"><h2>Meals for this request</h2><span className="chip">{result.cap != null && `Up to ${cash(result.cap)} · `}{result.minutes} min</span></div>
         {result.notice && <p className="result-notice">{result.notice}</p>}
+        {result.pantry_only && result.choices.length<3 && <div className="form-actions">
+          <Link className="button secondary" href="/pantry">Update pantry <ArrowRight size={16} /></Link>
+          <button className="button secondary" type="button" onClick={()=>choosePrompt("Something quick and easy")}>Try quick meals instead <ArrowRight size={16} /></button>
+        </div>}
         {result.choices.some(choice => choice.reason) && <p className="muted">
           {result.explanation_source && result.explanation_source !== "template"
             ? "AI-assisted explanations · meal choices and prices checked against available data"
