@@ -5,7 +5,7 @@ test("daily calories stay private, update with confirmed servings and show optio
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/register");
   await page.getByLabel("Email address").fill(`nutrition-${randomUUID()}@example.com`);
-  await page.getByLabel("Password").fill("cravo test password");
+  await page.getByLabel("Password", { exact: true }).fill("cravo test password");
   await page.getByRole("button", { name: "Create account" }).click();
   await page.getByLabel("Your name").fill("Student");
   await page.getByRole("button", { name: "Continue" }).click();

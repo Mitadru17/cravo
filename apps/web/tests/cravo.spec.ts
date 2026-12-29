@@ -5,7 +5,7 @@ test("register, set constraints, log and update meal preferences", async ({ page
   await page.goto("/");
   await page.getByRole("link", { name: "Plan my next meal" }).click();
   await page.getByLabel("Email address").fill(`student-${randomUUID()}@example.com`);
-  await page.getByLabel("Password").fill("cravo test password");
+  await page.getByLabel("Password", { exact: true }).fill("cravo test password");
   await page.getByRole("button", { name: "Create account" }).click();
   await page.getByLabel("Your name").fill("Meera");
   await page.getByRole("button", { name: "Continue" }).click();
@@ -113,7 +113,7 @@ test("mobile navigation, recipe search and demo transactions", async ({ page }) 
 test("form errors, unavailable requests and natural-language fallback", async ({ page }) => {
   await page.goto("/login");
   await page.getByLabel("Email address").fill("missing.student@example.com");
-  await page.getByLabel("Password").fill("cravo test password");
+  await page.getByLabel("Password", { exact: true }).fill("cravo test password");
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
   await expect(page.getByRole("alert").filter({ hasText: "Check your email" })).toHaveText("Check your email and password.");
   await page.goto("/demo");
