@@ -50,6 +50,7 @@ const navigation = [
   { path: "/pantry", label: "Pantry", icon: PackageOpen },
   { path: "/budget", label: "Food budget", icon: Wallet },
   { path: "/history", label: "Activity", icon: BookOpen },
+  { path: "/reminders", label: "Reminders", icon: Bell },
 ];
 function NavigationDrawer({view,profile, demo}: {view:string;profile:Profile;demo:boolean}) {
   const drawer = useRef<HTMLDialogElement>(null);

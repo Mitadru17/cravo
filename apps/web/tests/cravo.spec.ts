@@ -19,7 +19,7 @@ test("register, set constraints, log and update meal preferences", async ({ page
 
   await expect(page.getByRole("heading", { name: "Hi, Meera." })).toBeVisible();
   await expect(page.locator(".today-balance")).toHaveText("₹3,000");
-  await page.getByRole("link", { name: "Detailed check-in" }).click();
+  await page.getByRole("link", { name: "Meal check-in" }).click();
   await page.getByLabel("Meal cap").fill("50");
   const answer = page.waitForResponse(response => response.url().endsWith("/api/checkins") && response.ok());
   await page.getByRole("button", { name: "Find my meals" }).click();
