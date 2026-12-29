@@ -110,7 +110,9 @@ test("dish comparison unifies restaurant prices and retains the illustrated sear
   await expect(historic).toContainText("₹160");
   await expect(historic).toContainText("Dated price · not live");
   await expect(historic).toContainText("Sanjay Nagar");
-  await expect(historic).toContainText("Magicpin");
+  await expect(historic.getByText(/Magicpin · Historical reference/)).not.toBeVisible();
+  await historic.getByText("Price source details",{exact:true}).click();
+  await expect(historic.getByText(/Magicpin · Historical reference/)).toBeVisible();
   await expect(shetty).toContainText("₹170");
   await expect(kerala).toContainText("₹190");
   await expect(shetty.getByRole("link",{name:"View source menu"})).toHaveCount(0);

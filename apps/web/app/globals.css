@@ -1610,7 +1610,6 @@ input[type="checkbox"],input[type="radio"] {accent-color:var(--cravo-pink);}
 .restaurant-price-card {display:flex;flex-direction:column;background:var(--surface);border:1.4px solid var(--cravo-outline);border-radius:16px;box-shadow:2px 3px 0 var(--cravo-outline);overflow:hidden;min-width:0;}
 .restaurant-card-photo {position:relative;overflow:hidden;border-bottom:1px solid var(--cravo-outline);background:var(--cravo-rose);}
 .restaurant-price-card .restaurant-card-photo .food-visual {width:100%;height:auto;aspect-ratio:1.85;min-height:0;display:block;border-radius:0;}
-.restaurant-card-provider {position:absolute;top:9px;left:9px;z-index:1;background:var(--surface);color:var(--ink);border:1px solid var(--cravo-outline);border-radius:999px;padding:5px 10px;font-weight:800;font-size:.73rem;line-height:1.2;max-width:calc(100% - 18px);overflow-wrap:anywhere;}
 .restaurant-card-copy {display:flex;flex-direction:column;gap:8px;flex:1;min-width:0;padding:12px 13px;}
 .restaurant-card-heading {display:grid;gap:4px;min-width:0;}
 .restaurant-card-heading h4 {font-size:1.14rem;line-height:1.22;font-weight:850;letter-spacing:-.025em;overflow-wrap:anywhere;}
@@ -1628,7 +1627,6 @@ input[type="checkbox"],input[type="radio"] {accent-color:var(--cravo-pink);}
 .acquisition-restaurant {border-color:var(--cravo-outline)!important;box-shadow:1px 2px 0 var(--cravo-outline);}
 .acquisition-restaurant .acquisition-title {align-items:start;}
 .acquisition-restaurant .acquisition-title h3 {font-size:1.2rem;font-weight:850;line-height:1.2;}
-.restaurant-compare-provider {display:inline-flex;max-width:100%;font-size:.72rem;font-weight:750;background:var(--cravo-rose);color:var(--teal);border:1px solid var(--line);border-radius:999px;padding:3px 8px;margin-bottom:5px;overflow-wrap:anywhere;}
 .acquisition-restaurant .restaurant-compare-dish {font-weight:700;color:var(--ink);}
 .acquisition-restaurant .acquisition-facts > div:first-child dd {font-size:1.4rem;font-weight:850;letter-spacing:-.035em;color:var(--teal);}
 @media(max-width:520px) {

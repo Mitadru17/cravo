@@ -345,7 +345,6 @@ function DeliveryCard({item}: {item:DeliveryOffer}) {
   return <article className="delivery-menu-card restaurant-price-card">
     <div className="restaurant-card-photo">
       <FoodImage food={{name:item.title,image:item.image}} />
-      <span className="restaurant-card-provider">{item.provider}</span>
     </div>
     <div className="delivery-menu-copy restaurant-card-copy">
       <div className="restaurant-card-heading">
