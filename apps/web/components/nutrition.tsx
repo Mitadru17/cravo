@@ -2,7 +2,8 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { Flame, Dumbbell, Wheat, Droplets, Leaf } from "lucide-react";
+import { motion, useReducedMotion } from "motion/react";
+import { Flame, Dumbbell, Wheat, Droplets, Leaf, Plus, Target } from "lucide-react";
 import { InsightRing, insightColors } from "./insight-chart";
 import { type History, type Nutrients } from "./data";
 import styles from "./nutrition.module.css";
@@ -27,9 +28,10 @@ export function nutritionForDate(history: History, day: string): Summary {
   return { ...totals, day, count: logs.length, incomplete_count: incomplete };
 }
 
-export function NutritionSummary({ summary, target, showTarget = true }: {
-  summary: Summary; target?: number | null; showTarget?: boolean;
+export function NutritionSummary({ summary, target, showTarget = true, onTarget, showLog = false }: {
+  summary: Summary; target?: number | null; showTarget?: boolean; onTarget?: () => void; showLog?: boolean;
 }) {
+  const reduced = useReducedMotion();
   const hasTarget = showTarget && target != null && target > 0;
   const uncertain = summary.incomplete_count > 0;
   const percent = hasTarget ? Math.round(summary.calories / target * 100) : null;
@@ -61,15 +63,18 @@ export function NutritionSummary({ summary, target, showTarget = true }: {
       </div>
       <div className={styles.macros}>{macroData.map(({key,label,value,color},index) => {
         const Icon = icons[index];
-        return <button key={key} type="button" aria-pressed={selected === key} onClick={() => setSelected(key)} style={{"--macro-color":color} as React.CSSProperties}>
+        return <motion.button whileTap={reduced ? undefined : {scale:.95}} key={key} type="button" aria-pressed={selected === key} onClick={() => setSelected(key)} style={{"--macro-color":color} as React.CSSProperties}>
           <Icon size={17} /><span>{label}</span><strong>{number.format(value)} <small>g</small></strong>
-        </button>;
+        </motion.button>;
       })}</div>
       <p className={styles.macroDetail} aria-live="polite"><span style={{background:selectedMacro.color}} />{selectedMacro.label}: {number.format(selectedMacro.value)} g in logged portions{selected === "fibre" ? " · shown separately" : macroTotal ? ` · ${Math.round(selectedMacro.value / macroTotal * 100)}% of protein, carb and fat grams` : ""}</p>
     </div>
     <div className={styles.footer}>
       <p className="muted">{summary.count === 0 ? "No meals logged for this date." : `${summary.count} ${summary.count === 1 ? "meal" : "meals"} logged · estimated nutrition.`}</p>
-      {showTarget && <Link href="/settings" className="text-button">{hasTarget ? "Edit calorie target" : "Set calorie target"}</Link>}
+      <div className={styles.actions}>
+        {showTarget && onTarget && <button type="button" onClick={onTarget} className="text-button"><Target size={16} />{hasTarget ? "Edit calorie target" : "Set calorie target"}</button>}
+        {showLog && <Link href="/recipes" className="button secondary"><Plus size={16} /> Log a meal</Link>}
+      </div>
     </div>
     <p className="muted">Only confirmed meal logs count. Values are estimates, not dietary advice.</p>
   </div>;

@@ -2,6 +2,7 @@
 
 import { ArrowDownLeft, CalendarDays, ChartNoAxesCombined, CircleAlert, Pencil, Plus, Trash2, Wallet, ChevronDown, Flame, Utensils, ArrowUpRight, ShoppingBasket, Store, CookingPot, Truck, Coffee, CircleDollarSign } from "lucide-react";
 import { useState } from "react";
+import { motion, useReducedMotion } from "motion/react";
 import Link from "next/link";
 import Image from "next/image";
 import { InsightRing, insightColors } from "./insight-chart";
@@ -11,16 +12,17 @@ import { Blank } from "./common";
 import { cash, categories, dateLabel, type Budget, type Budgets, type Expense, type History } from "./data";
 import { NutritionSummary, nutritionForDate } from "./nutrition";
 
-export function BudgetMeter({ budget }: { budget: Budget }) {
+export function BudgetMeter({ budget, period }: { budget: Budget; period?:string }) {
   const percent = Math.round(budget.spent / budget.allocated * 100);
-  return <div className={chartStyles.budgetMeter}>
+  return <div className={`${chartStyles.budgetMeter} ${period ? chartStyles.dashboardMeter : ""}`}>
     <InsightRing segments={[{value:budget.spent,color:"var(--ring-accent, #286a58)"}]} total={budget.allocated}
       label="Food budget used" progress={{value:percent,text:percent + "% used"}}>
       <strong>{percent}%</strong><small>used</small>
     </InsightRing>
     <div className={chartStyles.budgetKey}>
+      {period && <div className={chartStyles.balanceGroup}><small>Remaining · {period}</small><strong className="today-balance">{cash(budget.remaining)}</strong></div>}
       <span><i style={{background:"var(--ring-accent, #286a58)"}} />Spent <strong>{cash(budget.spent)}</strong></span>
-      <span><i />{budget.remaining >= 0 ? "Remaining" : "Overspent"} <strong>{cash(Math.abs(budget.remaining))}</strong></span>
+      <span><i />{period ? "Allocated" : budget.remaining >= 0 ? "Remaining" : "Overspent"} <strong>{cash(period ? budget.allocated : Math.abs(budget.remaining))}</strong></span>
     </div>
   </div>;
 }
@@ -136,7 +138,9 @@ export function BudgetPage({ budgets, expenses, onBudget, onExpense, onEdit, onD
   </>;
 }
 
-export function HistoryPage({ history, expenses, today, target }: { history: History; expenses: Expense[]; today: string; target: number | null }) {
+export function HistoryPage({ history, expenses, today, target, onTarget, onExpense, onEdit, onDelete }: { history: History; expenses: Expense[]; today: string; target: number | null; onTarget:()=>void; onExpense:()=>void; onEdit:(expense:Expense)=>void; onDelete:(expense:Expense)=>void }) {
+  const [tab,setTab] = useState<"nutrition"|"spending">("nutrition");
+  const reduced = useReducedMotion();
   const [selectedDay, setDay] = useState<string | null>(null);
   const day = selectedDay ?? today;
   const daily = nutritionForDate(history, day);
@@ -144,11 +148,16 @@ export function HistoryPage({ history, expenses, today, target }: { history: His
   const maxCalories = Math.max(1, ...history.daily.map(row => row.calories));
   const [expanded, setExpanded] = useState<number | null>(null);
   return <>
+    <div className={chartStyles.activityTabs} aria-label="Activity sections">
+      <motion.button whileTap={reduced ? undefined : {scale:.96}} type="button" aria-pressed={tab === "nutrition"} onClick={()=>setTab("nutrition")}><Flame size={19} /> Nutrition</motion.button>
+      <motion.button whileTap={reduced ? undefined : {scale:.96}} type="button" aria-pressed={tab === "spending"} onClick={()=>setTab("spending")}><Wallet size={19} /> Spending</motion.button>
+    </div>
+    {tab === "nutrition" ? <motion.div className={chartStyles.activityPane} key="nutrition" initial={reduced ? false : {opacity:0,y:6}} animate={{opacity:1,y:0}} transition={{duration:reduced ? 0 : .22}}>
     <section className="surface nutrition-panel">
       <div className="section-heading"><div><h2>Nutrition from logged meals</h2><p className="muted">Estimated from the portions you recorded.</p></div>
         <label className="day-filter"><span className="sr-only">Nutrition date</span>
           <input type="date" max={today} value={day} onChange={event => {setDay(event.target.value || today);setExpanded(null);}} /></label></div>
-      <NutritionSummary summary={daily} target={day === today ? target : null} showTarget={day === today} />
+      <NutritionSummary summary={daily} target={day === today ? target : null} showTarget={day === today} onTarget={onTarget} />
       <div className={chartStyles.historyHeader}><h3>Last 7 days · energy</h3><small>Tap a day</small></div>
       <div className={chartStyles.historyChart} aria-label="Calories logged in the last seven days">{history.daily.map(row =>
         <button key={row.day} onClick={() => {setDay(row.day);setExpanded(null);}} aria-label={`${dateLabel(row.day)} · ${row.calories} kcal · ${row.count} meals`} aria-pressed={day === row.day}>
@@ -176,6 +185,12 @@ export function HistoryPage({ history, expenses, today, target }: { history: His
           </article>;
         })}</div>}
     </section>
-    <section className="surface"><h2>Spending that day</h2><ExpenseRows expenses={expenses.filter(expense => expense.day === day)} /></section>
+    </motion.div> : <motion.div className={chartStyles.activityPane} key="spending" initial={reduced ? false : {opacity:0,y:6}} animate={{opacity:1,y:0}} transition={{duration:reduced ? 0 : .22}}>
+      <section className="surface"><div className="section-heading"><div><h2>Spending that day</h2><p className="muted">{cash(expenses.filter(expense=>expense.day===day).reduce((sum,expense)=>sum+expense.amount,0))} recorded</p></div>
+        <label className="day-filter"><span className="sr-only">Expense date</span><input type="date" max={today} value={day} onChange={event=>setDay(event.target.value || today)} /></label></div>
+        <div className="activity-actions"><button type="button" className="button primary" onClick={onExpense}><Plus size={16} /> Log expense</button>
+          <Link className="button secondary" href="/budget"><Wallet size={16} /> Food budget</Link></div>
+        <ExpenseRows expenses={expenses.filter(expense => expense.day === day)} onEdit={onEdit} onDelete={onDelete}/></section>
+    </motion.div>}
   </>;
 }

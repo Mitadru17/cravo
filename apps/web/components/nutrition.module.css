@@ -38,3 +38,15 @@
   :global(.after-intent) .warning,:global(.after-intent) .footer,:global(.after-intent) .summary > p {grid-column:1/-1;}
   :global(.after-intent) .footer :global(.text-button) {min-height:28px;}
 }
+/* Give energy, nutrients and actions their own breathing room. */
+.actions {display:flex;flex-wrap:wrap;align-items:center;gap:8px;}
+.actions :global(.button) {min-height:38px;}
+@media(min-width:1100px) {
+  .overview.overview {grid-template-columns:minmax(0,.86fr) minmax(0,1.14fr);gap:17px;}
+  :global(.after-intent) .summary {grid-template-columns:minmax(0,.87fr) minmax(0,1.13fr);gap:12px 17px;align-items:start;}
+  :global(.after-intent) .energyRow {grid-template-columns:112px minmax(0,1fr);gap:10px;}
+  :global(.after-intent) .macros {grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;}
+  :global(.after-intent) .macros button {padding:9px;gap:4px;}
+  :global(.after-intent) .macros button svg {width:17px;height:17px;}
+  :global(.after-intent) .macros button span {font-size:.77rem;}
+}

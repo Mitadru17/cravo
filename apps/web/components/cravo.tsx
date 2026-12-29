@@ -5,6 +5,7 @@ import {
   House, Leaf, MapPin, PackageOpen, Plus, Settings2, Wallet, ScanLine, Utensils, Heart, ShieldCheck, UserRound, Menu, X,
 } from "lucide-react";
 import dynamic from "next/dynamic";
+import { motion, useReducedMotion } from "motion/react";
 import Link from "next/link";
 import Image from "next/image";
 import { usePathname, useRouter } from "next/navigation";
@@ -96,7 +97,7 @@ const headings: Record<string, [string, string]> = {
 
 const picks = ["banana-kettle-oats", "lemon-chana-chaat", "masoor-dal-and-rice"];
 
-type Dialog = { kind: "budget" | "erase" } | { kind: "expense"; amount?:number|null } | { kind: "edit" | "delete"; expense: Expense };
+type Dialog = { kind: "budget" | "erase" | "calorie" } | { kind: "expense"; amount?:number|null } | { kind: "edit" | "delete"; expense: Expense };
 
 const settingsSections = [
   {id:"profile", label:"Meal profile", icon:UserRound},
@@ -107,12 +108,13 @@ const settingsSections = [
 
 function Settings({ viewer, onSaved, onLogout, onDelete }: {viewer: Viewer & {profile: Profile}; onSaved:(profile: Profile)=>void; onLogout:()=>void; onDelete:()=>void}) {
   const [section, setSection] = useState<typeof settingsSections[number]["id"]>("profile");
+  const reduced = useReducedMotion();
   return <div className="visual-settings">
     <nav aria-label="Settings categories" className="settings-category-grid">
-      {settingsSections.map(({ id, label, icon: Icon }) => <button type="button" aria-pressed={section === id}
+      {settingsSections.map(({ id, label, icon: Icon }) => <motion.button whileTap={reduced ? undefined : {scale:.96}} type="button" aria-pressed={section === id}
         aria-controls={"settings-" + id} key={id} onClick={() => setSection(id)}>
         <Icon size={23} strokeWidth={1.75} /><span>{label}</span>
-      </button>)}
+      </motion.button>)}
     </nav>
     <section id="settings-profile" hidden={section !== "profile"} className="settings-pane"><ProfileForm viewer={viewer} onSaved={onSaved} onLogout={onLogout} onDelete={onDelete}/></section>
     <section id="settings-taste" hidden={section !== "taste"} className="settings-pane"><TastePanel /></section>
@@ -124,9 +126,9 @@ function Settings({ viewer, onSaved, onLogout, onDelete }: {viewer: Viewer & {pr
   </div>;
 }
 
-function Today({ profile, data, result, featured, onMeal, onBudget, onExpense, alerts }: {
+function Today({ profile, data, result, featured, onMeal, onBudget, onExpense, onTarget, alerts }: {
   profile: Profile; data: DashboardData; result: Result | null; featured: Meal[];
-  onMeal: (meal: Meal) => void; onBudget: () => void; onExpense: (amount?:number|null) => void; alerts:Notice[];
+  onMeal: (meal: Meal) => void; onBudget: () => void; onExpense: (amount?:number|null) => void; onTarget:()=>void; alerts:Notice[];
 }) {
   const { active: budget, today } = data.budgets;
   const [monthStart, monthEnd] = monthDates(today);
@@ -158,16 +160,14 @@ function Today({ profile, data, result, featured, onMeal, onBudget, onExpense, a
       <section className="today-budget">
         <div className="section-heading"><h2><Wallet size={20} /> Food budget</h2><Link href="/budget" className="icon-button" aria-label="Open food budget"><ArrowUpRight size={21} /></Link></div>
         {budget ? <>
-          <strong className="today-balance">{cash(budget.remaining)}</strong>
-          <p className="muted">Remaining · {period}</p>
-          <BudgetMeter budget={budget} />
-          <div className="today-allowance"><span><CalendarDays size={16} /> Available today</span><strong>{cash(budget.daily_left)}</strong></div>
+          <BudgetMeter budget={budget} period={period} />
+          <div className="today-budget-stats"><div><span><CalendarDays size={17} /> Available today</span><strong>{cash(budget.daily_left)}</strong></div><div><span><Clock3 size={17} /> Days remaining</span><strong>{budget.days}</strong></div></div>
         </> : <div className="budget-empty"><p>Set a budget to see what you can spend on food today.</p>
           <button className="button secondary" onClick={onBudget}>Set food budget <ArrowRight size={17} /></button></div>}
       </section>
       <section className="surface">
         <div className="section-heading"><h2>Nutrition today</h2><Link href="/history" className="icon-button" aria-label="Open nutrition history"><ArrowUpRight size={21} /></Link></div>
-        <NutritionSummary summary={todayNutrition} target={profile.daily_calorie_target} />
+        <NutritionSummary summary={todayNutrition} target={profile.daily_calorie_target} onTarget={onTarget} showLog />
         {profile.reminder && !checkedInToday && <Link className="check-reminder" href="/check-in"><Leaf size={17} /> Do a daily check-in <ArrowDownRight size={16} /></Link>}
       </section>
     </div>
@@ -349,14 +349,14 @@ export function Cravo() {
         }} onLogout={() => void logout()} onDelete={() => setDialog({kind:"erase"})} />}
         {(view === "/today" || view === "/budget" || view === "/history") && !data && !failure && <p role="status">Loading your account…</p>}
         {view === "/today" && data && <Today profile={profile} data={data} result={result} featured={featured} onMeal={openMeal}
-          onExpense={amount => setDialog({kind:"expense",amount})} onBudget={() => setDialog({kind:"budget"})} alerts={alerts} />}
+          onExpense={amount => setDialog({kind:"expense",amount})} onBudget={() => setDialog({kind:"budget"})} onTarget={()=>setDialog({kind:"calorie"})} alerts={alerts} />}
         {view === "/budget" && <Link className="text-button" href="/history">Meal history <ArrowUpRight size={16} /></Link>}
         {view === "/budget" && data && <BudgetPage budgets={data.budgets} expenses={data.expenses}
           onBudget={() => setDialog({kind:"budget"})} onExpense={() => setDialog({kind:"expense"})}
           onEdit={expense => setDialog({kind:"edit",expense})} onDelete={expense => setDialog({kind:"delete",expense})} />}
-        {view === "/history" && <div className="activity-actions"><Link className="button secondary" href="/budget"><Wallet size={16} /> Food budget</Link>
-          <button className="button secondary" onClick={() => setDialog({kind:"expense"})}><Plus size={16} /> Log expense</button></div>}
-        {view === "/history" && data && <HistoryPage history={data.history} expenses={data.expenses} today={today} target={profile.daily_calorie_target} />}
+        {view === "/history" && data && <HistoryPage history={data.history} expenses={data.expenses} today={today} target={profile.daily_calorie_target}
+          onTarget={()=>setDialog({kind:"calorie"})} onExpense={()=>setDialog({kind:"expense"})}
+          onEdit={expense=>setDialog({kind:"edit",expense})} onDelete={expense=>setDialog({kind:"delete",expense})} /> }
       </main>
     </div>
     <nav className="mobile-tabs" aria-label="Mobile navigation">{navigation.filter(item => ["/today","/recipes","/compare","/plan","/pantry"].includes(item.path)).map(({path,label,icon:Icon}) =>
@@ -369,6 +369,16 @@ export function Cravo() {
       onSaved={usedPantry => {changed("Meal recorded.");dadiCue(usedPantry ? "Meal recorded and the pantry is up to date." : "Your meal is recorded.", "celebrate");}} onOpen={async id => {
         openMeal(await api<Meal>("food/catalogue/" + id));
       }} />}
+    {dialog?.kind === "calorie" && <Modal title="Daily calorie target" onClose={()=>setDialog(null)}>
+      <AsyncForm action={async form=>{
+        const raw=String(form.get("daily_calorie_target") ?? "").trim();
+        const saved=await api<Profile>("profile","PUT",{...profile,daily_calorie_target:raw ? Number(raw) : null});
+        setViewer({...viewer,profile:saved});setDialog(null);setNotice("Calorie target saved.");
+      }}>{busy=><>
+        <p className="muted">Set your own daily tracking target. Leave it blank to track calories without a goal.</p>
+        <label>Daily calorie target (kcal)<input data-initial-focus name="daily_calorie_target" type="number" min={1} max={20000} step={1} inputMode="numeric" defaultValue={profile.daily_calorie_target ?? ""} placeholder="No target" /></label>
+        <div className="form-actions"><button className="button secondary" type="button" disabled={busy} onClick={()=>setDialog(null)}>Cancel</button><button className="button primary" disabled={busy}><CircleCheck size={17} />{busy?"Saving…":"Save target"}</button></div>
+      </>}</AsyncForm></Modal>}
     {dialog?.kind === "budget" && <Modal title="Set a food budget" onClose={() => setDialog(null)}>
       <BudgetForm today={today} active={data?.budgets.active ?? null} onSaved={() => changed("Food budget saved.")} /></Modal>}
     {(dialog?.kind === "expense" || dialog?.kind === "edit") && <Modal title={dialog.kind === "edit" ? "Edit expense" : "Record an expense"} onClose={() => setDialog(null)}>

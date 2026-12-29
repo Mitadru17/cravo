@@ -57,3 +57,14 @@
 @media(min-width:1001px){
   :global(.today-budget) .budgetMeter {grid-template-columns:110px minmax(0,1fr);gap:12px;margin:5px 0;}
 }
+.dashboardMeter {grid-template-columns:minmax(90px,.85fr) minmax(0,1.15fr);gap:17px;margin:14px 0;align-items:center;}
+.dashboardMeter > div:first-child {max-width:166px;}
+.balanceGroup {display:grid;gap:2px;margin:0 0 3px;}
+.balanceGroup small {color:var(--muted);font-size:.8rem;}
+.balanceGroup strong {font-size:clamp(1.8rem,3vw,2.55rem);letter-spacing:-.045em;font-variant-numeric:tabular-nums;line-height:1.1;overflow-wrap:anywhere;}
+.activityTabs {display:flex;gap:8px;align-items:center;}
+.activityTabs button {display:flex;align-items:center;justify-content:center;gap:8px;padding:11px 19px;min-height:48px;border-radius:10px;background:var(--surface);color:var(--muted);border:1px solid var(--line);font-weight:700;min-width:150px;}
+.activityTabs button[aria-pressed="true"] {background:var(--teal);color:#fff;border-color:var(--teal);}
+.activityPane {display:grid;gap:18px;}
+@media(min-width:1001px){:global(.today-budget) .dashboardMeter{grid-template-columns:minmax(106px,.8fr) minmax(0,1.2fr);gap:19px;margin:17px 0;}}
+@media(max-width:480px){.activityTabs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));}.activityTabs button{min-width:0;padding:10px;}.dashboardMeter{gap:10px;}}

@@ -20,5 +20,10 @@ test("visual nutrition and spending controls expose real values and filter trans
   await page.goto("/history");
   await expect(page.getByRole("heading",{name:"Nutrition from logged meals"})).toBeVisible();
   await expect(page.getByRole("link",{name:"Log a meal"})).toBeVisible();
+  await page.getByRole("button",{name:"Spending",exact:true}).click();
+  await expect(page.getByRole("heading",{name:"Spending that day"})).toBeVisible();
+  await expect(page.getByRole("heading",{name:"Nutrition from logged meals"})).toHaveCount(0);
+  await page.getByRole("button",{name:"Nutrition",exact:true}).click();
+  await expect(page.getByRole("heading",{name:"Nutrition from logged meals"})).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
 });

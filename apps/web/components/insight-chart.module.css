@@ -4,5 +4,5 @@
 .center { position:absolute; inset:14%; display:grid; place-content:center; justify-items:center; text-align:center; line-height:1.05; gap:4px; min-width:0; }
 .center strong { font-size:clamp(1.15rem,2.5vw,1.65rem); letter-spacing:-.04em; font-variant-numeric:tabular-nums; overflow-wrap:anywhere; }
 .center small { font-size:.68rem; font-weight:650; opacity:.85; }
-.segment { transition:opacity 180ms, stroke-dasharray 450ms cubic-bezier(.23,1,.32,1), stroke-dashoffset 450ms cubic-bezier(.23,1,.32,1); }
+.segment { vector-effect:non-scaling-stroke; }
 @media(prefers-reduced-motion:reduce){ .segment {transition:none;} }

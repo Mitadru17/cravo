@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowLeft, ArrowRight, Bell, CalendarDays, Check, Clock3, PackageOpen, Plus, ScanLine, ShoppingBasket, Scale, Wallet, Zap } from "lucide-react";
+import { ArrowLeft, ArrowRight, Bell, CalendarDays, Check, Clock3, PackageOpen, Plus, ScanLine, ShoppingBasket, Scale, Wallet, Zap, Utensils, Droplets, Pencil, Trash2, AlarmClock, BellRing } from "lucide-react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
@@ -270,11 +270,14 @@ function ReminderEditor({ item, onSaved }: {item?:Reminder;onSaved:()=>void}) {
     <div className="fields kitchen-fields">
       <label>Reminder name<input name="label" maxLength={80} defaultValue={item?.label ?? ""} placeholder="Make dinner" required /></label>
       <label>Local time<input name="time" type="time" defaultValue={item?.time ?? query.get("time") ?? "19:00"} required /></label>
-      <label>Category<select name="category" value={category} onChange={event=>setCategory(event.target.value)}>
-        <option value="meal">Meal</option><option value="budget">Budget review</option><option value="hydration">Hydration</option><option value="planning">Plan meals</option><option value="weekly-budget">Weekly spending summary</option>
-      </select></label>
     </div>
-    <label className="toggle-row"><input name="enabled" type="checkbox" defaultChecked={item?.enabled ?? true} /> {category === "weekly-budget" ? "Repeat on Sundays" : "Repeat each day"}</label>
+    <VisualChoice legend="Reminder type" name="category" selected={category} onChange={value=>setCategory(value as Reminder["category"])} options={[
+      {value:"meal",label:"Meal",icon:Utensils},{value:"budget",label:"Budget review",icon:Wallet},
+      {value:"hydration",label:"Hydration",icon:Droplets},{value:"planning",label:"Plan meals",icon:CalendarDays},
+      {value:"weekly-budget",label:"Weekly summary",icon:Scale},
+    ]} />
+    <div className="reminder-schedule-preview"><Clock3 size={16} /> {category === "weekly-budget" ? "Repeats on Sundays" : "Repeats daily"}</div>
+    <label className="toggle-row"><input name="enabled" type="checkbox" defaultChecked={item?.enabled ?? true} /> Reminder enabled</label>
     <button className="button primary" disabled={busy}><Bell size={16} />{busy ? "Saving…" : item ? "Save reminder changes" : "Confirm reminder"}</button>
   </>}</AsyncForm>;
 }
@@ -303,26 +306,37 @@ export function ReminderPage() {
         "Browser notifications are off. You can still read reminders here.");
     } catch { setMessage("Your browser could not open its notification settings."); }
   }
-  return <div className="phase3-page"><KitchenNav />
+  return <div className="phase3-page reminder-page"><KitchenNav />
     {error && <><Alert>{error}</Alert><button className="button secondary" onClick={()=>setRevision(value=>value+1)}>Try again</button></>}
-    <section className="surface"><div className="section-heading"><h2>{edit ? "Edit reminder" : "Add a daily reminder"}</h2>
+    <div className="reminder-overview"><div><span className="reminder-glyph"><BellRing size={28} /></span><div><h2>Make space for your routine</h2><p>{items.filter(item=>item.enabled).length} active · {items.filter(item=>!item.enabled).length} paused</p></div></div>
+      <button className="button secondary" onClick={()=>void permission()}><Bell size={17} /> Enable browser alerts</button></div>
+    <div className="reminder-layout">
+    <section id="reminder-editor" className="surface"><div className="section-heading"><h2>{edit ? "Edit reminder" : "Add a daily reminder"}</h2>
       {edit && <button className="text-button" onClick={()=>setEdit(undefined)}>Cancel editing</button>}</div>
       <ReminderEditor key={(edit?.id ?? "new")+":"+revision} item={edit} onSaved={()=>{setEdit(undefined);setRevision(value=>value+1);setMessage("Reminder saved.");}} />
     </section>
     <section className="surface"><div className="section-heading"><h2>Scheduled reminders</h2>
-      <button className="button secondary" onClick={()=>void permission()}>Enable browser alerts</button></div>
+      <span className="chip">{items.length} reminders</span></div>
       {message && <p role="status" className="muted">{message}</p>}
-      <p className="muted">Browser alerts work while a signed-in Cravo tab is open.</p>
+      <p className="muted">Browser alerts work while Cravo is open.</p>
       {!items.length ? <Blank title="No daily reminders yet" />:
-        <ul className="work-rows">{items.map(item=><li key={item.id}><Clock3 size={17} /><span><strong>{item.label}</strong>
-          <small>{item.time} · {item.enabled ? item.category === "weekly-budget" ? "Sundays" : "Daily" : "Paused"}{item.snooze_until && new Date(item.snooze_until) > new Date() && " · Snoozed"}</small></span>
-          <button className="text-button" onClick={()=>setEdit(item)} aria-label={"Edit "+item.label}>Edit</button>
-          <AsyncForm action={async()=>{await api("food/reminders/"+item.id+"/snooze","POST");setRevision(value=>value+1);setMessage("Snoozed for 30 minutes.");}}>
-            {busy=><button className="text-button" disabled={busy || !item.enabled}>Snooze</button>}</AsyncForm>
-          <AsyncForm action={async()=>{await api("food/reminders/"+item.id,"DELETE");setRevision(value=>value+1);setMessage("Reminder removed.");}}>
-            {busy=><button className="text-button danger" disabled={busy} aria-label={"Remove "+item.label}>Remove</button>}</AsyncForm>
-        </li>)}</ul>}
-    </section>
+        <ul className="reminder-cards">{items.map(item=>{
+          const Icon=item.category==="meal"?Utensils:item.category==="hydration"?Droplets:item.category==="planning"?CalendarDays:Wallet;
+          const snoozed=!!item.snooze_until && new Date(item.snooze_until)>new Date();
+          return <li key={item.id} className="reminder-card">
+            <span className="reminder-card-icon"><Icon size={24} /></span><div className="reminder-card-copy"><strong>{item.label}</strong>
+              <span>{item.time} · {item.category==="weekly-budget"?"Sundays":"Daily"}</span>
+              <small className={item.enabled?"reminder-active":"reminder-paused"}>{snoozed?"Snoozed":item.enabled?"Active":"Paused"}</small></div>
+            <div className="reminder-card-actions">
+              <button className="icon-button" onClick={()=>{setEdit(item);document.getElementById("reminder-editor")?.scrollIntoView({block:"nearest"});}} aria-label={"Edit "+item.label} title="Edit reminder"><Pencil size={17}/></button>
+              <AsyncForm action={async()=>{await api("food/reminders/"+item.id+"/snooze","POST");setRevision(value=>value+1);setMessage("Snoozed for 30 minutes.");}}>
+                {busy=><button className="icon-button" disabled={busy || !item.enabled} title="Snooze 30 minutes" aria-label={"Snooze "+item.label}><AlarmClock size={17}/></button>}</AsyncForm>
+              <AsyncForm action={async()=>{await api("food/reminders/"+item.id,"DELETE");setRevision(value=>value+1);setMessage("Reminder removed.");}}>
+                {busy=><button className="icon-button danger" disabled={busy} aria-label={"Remove "+item.label} title="Remove reminder"><Trash2 size={17}/></button>}</AsyncForm>
+            </div>
+          </li>;
+        })}</ul>}
+    </section></div>
     <ContextSettings notices onSaved={()=>setRevision(value=>value+1)} />
     <section className="surface"><h2>Notification history</h2>
       {!notices.length ? <Blank title="You’re up to date" />:<ul className="work-rows">{notices.map(event=><li key={event.key}>

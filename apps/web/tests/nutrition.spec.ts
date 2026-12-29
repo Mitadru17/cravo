@@ -29,17 +29,18 @@ test("daily calories stay private, update with confirmed servings and show optio
   await expect(card.getByText("1 meal logged · estimated nutrition.")).toBeVisible();
   await expect(card.getByRole("progressbar", { name: "Daily calorie target progress" })).not.toHaveAttribute("aria-valuenow", "0");
 
-  await card.getByRole("link", { name: "Edit calorie target" }).click();
-  await expect(page.getByLabel("Daily calorie target (kcal)")).toHaveValue("2000");
-  await page.getByLabel("Daily calorie target (kcal)").fill("1800");
-  await page.getByRole("button", { name: "Save preferences" }).click();
-  await expect(page.getByRole("status").filter({ hasText: "Preferences updated." })).toBeVisible();
+  await card.getByRole("button", { name: "Edit calorie target" }).click();
+  const targetDialog = page.getByRole("dialog", {name:"Daily calorie target"});
+  await expect(targetDialog.getByLabel("Daily calorie target (kcal)")).toHaveValue("2000");
+  await targetDialog.getByLabel("Daily calorie target (kcal)").fill("1800");
+  await targetDialog.getByRole("button", { name: "Save target" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "Calorie target saved." })).toBeVisible();
   await page.reload();
-  await expect(page.getByLabel("Daily calorie target (kcal)")).toHaveValue("1800");
-  await page.getByLabel("Daily calorie target (kcal)").clear();
-  await page.getByRole("button", { name: "Save preferences" }).click();
-  await page.getByRole("navigation", { name: "Mobile navigation" }).getByRole("link", { name: "Today" }).click();
-  await expect(card.getByRole("link", { name: "Set calorie target" })).toBeVisible();
+  await card.getByRole("button", { name: "Edit calorie target" }).click();
+  await expect(targetDialog.getByLabel("Daily calorie target (kcal)")).toHaveValue("1800");
+  await targetDialog.getByLabel("Daily calorie target (kcal)").clear();
+  await targetDialog.getByRole("button", { name: "Save target" }).click();
+  await expect(card.getByRole("button", { name: "Set calorie target" })).toBeVisible();
   await expect(card.getByRole("progressbar")).toHaveCount(0);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
 });
