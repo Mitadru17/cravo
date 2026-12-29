@@ -194,6 +194,7 @@ function DadiChat({view,draft,setDraft,onClose,onMeal,onExpense}: {view:string;d
   async function send(message: string) {
     const question = message.trim();
     if (!question || running.current || !rows) return;
+    voice.stop();
     const stop = new AbortController();
     running.current = stop;
     setError(""); setDraft(""); setPending(question); setClearConfirm(false);
@@ -215,6 +216,7 @@ function DadiChat({view,draft,setDraft,onClose,onMeal,onExpense}: {view:string;d
 
   async function clearHistory() {
     if (running.current || !rows) return;
+    voice.stop();
     const stop = new AbortController();
     running.current = stop;
     setError(""); setClearing(true);
@@ -273,11 +275,11 @@ function DadiChat({view,draft,setDraft,onClose,onMeal,onExpense}: {view:string;d
       {error && <Alert>{error}</Alert>}
       <label><span className="sr-only">Message Dadi</span><textarea ref={composer} rows={2} maxLength={500} value={draft}
         placeholder="Ask Dadi…" disabled={clearing || !!pending}
-        onChange={event=>setDraft(event.target.value)} onKeyDown={event => {
+        onChange={event=>{voice.stop();setDraft(event.target.value);}} onKeyDown={event => {
           if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {event.preventDefault();void send(draft);}
         }} /></label>
       {prefs.voice && <button className="icon-button" type="button" onClick={voice.listen}
-        aria-label={voice.listening ? "Stop dictation" : "Dictate message"}><Mic size={18} /></button>}
+        disabled={clearing || !!pending} aria-pressed={voice.listening} aria-label={voice.listening ? "Stop dictation" : "Dictate message"}><Mic size={18} /></button>}
       <button className="button primary" type="submit" aria-label="Send message" disabled={!draft.trim() || !!pending || !rows || clearing}><Send size={17} /></button>
       {voice.message && <p role="status" className="muted">{voice.message}</p>}
     </form>

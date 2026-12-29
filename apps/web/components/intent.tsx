@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowRight, GitCompareArrows, Mic, SlidersHorizontal, Sparkles } from "lucide-react";
+import { ArrowRight, CircleCheck, Clock, Egg, GitCompareArrows, Leaf, Mic, Scale, SlidersHorizontal, Sparkles, Square, Utensils, Wallet, Zap, ChefHat, ShoppingBag, Coffee, BatteryLow, Smile, Flame, type LucideIcon } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
@@ -12,6 +12,7 @@ import { FoodSkeleton, RecipeCard } from "./discover";
 import { dadiCue, speechLocale, useDadiPreferences } from "./dadi-settings";
 import { navPaths, type Action } from "./phase3-data";
 import { useDictation } from "./voice";
+import styles from "./intent-controls.module.css";
 
 type TaskResult = {message:string; actions:Action[]; result?:{meals:Meal[]}};
 const taskRequest = /^(?:(?:please )?(?:log|record|add|open|show|scan|set|edit|update|clear|delete)\b|how much (?:did i spend|have i spent|is left)\b|how many (?:calories|kcal)\b)/i;
@@ -34,13 +35,14 @@ function MealIntentForm({ onMeal, onExpense, initial }: { onMeal: (meal: Meal) =
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
   const [task, setTask] = useState<TaskResult | null>(null);
   const preferences = useDadiPreferences();
-  const { listening, message, listen } = useDictation(setQuery, speechLocale(preferences.language));
+  const { listening, message, listen, stop } = useDictation(value => setQuery(value.slice(0,500)), speechLocale(preferences.language));
   return <section className="meal-intent" aria-labelledby="intent-title">
     <div className="intent-hero">
       <div className="intent-content">
         <h2 id="intent-title">What are you craving today?</h2>
-        <p>Tell Cravo what sounds good. We’ll check your pantry, time and food budget.</p>
+        <p>We’ll match your craving to your pantry, time and budget.</p>
         <AsyncForm className="intent-form" action={async form => {
+          stop();
           const request = {
             message: query, cap: paise(form.get("cap")), minutes: Number(form.get("minutes")) || undefined,
             mood: form.get("mood") || undefined, hunger: form.get("hunger") || undefined,
@@ -70,29 +72,40 @@ function MealIntentForm({ onMeal, onExpense, initial }: { onMeal: (meal: Meal) =
           } finally { setPending(false); }
         }}>{busy => <>
           <div className="intent-input">
-            <label><span className="sr-only">What are you craving today?</span><input name="craving" value={query} onChange={event => setQuery(event.target.value)}
+            <label><span className="sr-only">What are you craving today?</span><input name="craving" value={query} onChange={event => {stop();setQuery(event.target.value);}}
               placeholder="I have ₹120 and 20 minutes…" maxLength={500} required /></label>
-            {preferences.voice && <button type="button" className="button secondary intent-mic" onClick={() => {listen();dadiCue("", listening ? "idle" : "listening", false);}} aria-label={listening ? "Stop listening" : "Use microphone"}><Mic size={19} /></button>}
+            {preferences.voice && <button type="button" className={`button secondary intent-mic ${listening ? styles.recording : ""}`} disabled={busy} onClick={() => {listen();dadiCue("", listening ? "idle" : "listening", false);}} aria-pressed={listening} aria-label={listening ? "Stop listening" : "Use microphone"}>{listening ? <Square size={17} fill="currentColor" /> : <Mic size={19} />}</button>}
             <button className="button sunny" disabled={busy || !query.trim()}><Sparkles size={17} /> {busy ? "Checking…" : "Find meals"}</button>
           </div>
           {message && <p role="status" className="intent-voice">{message}</p>}
           <div className="intent-suggestions">
             {[["Quick and easy", "Something quick and easy"], ["Use my pantry", "What can I cook without spending anything?"], ["Banana kettle oats", "Banana kettle oats"]].map(([label, prompt]) =>
-              <button type="button" key={label} onClick={() => setQuery(prompt)}>{label}</button>)}
+              <button type="button" key={label} onClick={() => {stop();setQuery(prompt);}}>{label}</button>)}
           </div>
           {result?.question && <label className="intent-ask">{result.question}<input name="cap" inputMode="decimal" type="number"
             min={0} max={100000} step=".01" placeholder="₹" required /></label>}
           <details className="intent-tune">
             <summary><SlidersHorizontal size={15} /> Adjust preferences</summary>
-            <div className="fields">
-              {!result?.question && <label>Meal cap (₹)<input name="cap" type="number" min={0} max={100000} step=".01" inputMode="decimal" placeholder="Use today's allowance" /></label>}
-              <label>Minutes available<input name="minutes" type="number" min={1} max={180} placeholder="Use my usual time" /></label>
-              <label>Mood<select name="mood"><option value="">Use request</option><option value="steady">Okay</option><option value="tired">Tired</option><option value="stressed">Stressed</option><option value="energized">Energized</option></select></label>
-              <label>Hunger<select name="hunger"><option value="">Use request</option><option value="light">A little</option><option value="hungry">Hungry</option><option value="very hungry">Very hungry</option></select></label>
-              <label>Diet<select name="diet"><option value="">Use my profile</option>{Object.entries(diets).filter(([id]) => id !== "omnivore").map(([id, name]) =>
-                <option key={id} value={id}>{name}</option>)}</select></label>
-              <label>How to get it<select name="mode"><option value="either">Compare options</option><option value="cook">Prefer to cook</option><option value="order">Prefer to order or pick up</option></select></label>
-              <label>Prioritize<select name="preference"><option value="">Use my preference</option><option value="balanced">Cost and time</option><option value="low-cost">Lower checkout</option><option value="convenience">Convenience</option></select></label>
+            <div className={styles.settings}>
+              <div className={styles.limits}>
+                {!result?.question && <label><span><Wallet size={15} /> Meal cap (₹)</span><input name="cap" type="number" min={0} max={100000} step=".01" inputMode="decimal" placeholder="Today's allowance" /></label>}
+                <label><span><Clock size={15} /> Minutes available</span><input name="minutes" type="number" min={1} max={180} inputMode="numeric" placeholder="Usual time" /></label>
+              </div>
+              <ChoiceGroup name="mode" title="How to get it" initial="either" options={[
+                {value:"either",label:"Compare",icon:GitCompareArrows},{value:"cook",label:"Cook",icon:ChefHat},{value:"order",label:"Order / pick up",icon:ShoppingBag}
+              ]} />
+              <ChoiceGroup name="preference" title="Prioritize" options={[
+                {value:"",label:"My preference",icon:CircleCheck},{value:"balanced",label:"Balanced",icon:Scale},{value:"low-cost",label:"Low cost",icon:Wallet},{value:"convenience",label:"Convenience",icon:Zap}
+              ]} />
+              <ChoiceGroup name="diet" title="Diet" options={[
+                {value:"",label:"My profile",icon:CircleCheck}, ...Object.entries(diets).filter(([id]) => id !== "omnivore").map(([value,label])=>({value,label,icon:value==="eggetarian"? Egg: Leaf}))
+              ]} />
+              <ChoiceGroup name="hunger" title="Hunger" options={[
+                {value:"",label:"From request",icon:CircleCheck},{value:"light",label:"Light",icon:Coffee},{value:"hungry",label:"Hungry",icon:Utensils},{value:"very hungry",label:"Very hungry",icon:Flame}
+              ]} />
+              <ChoiceGroup name="mood" title="Mood" options={[
+                {value:"",label:"From request",icon:CircleCheck},{value:"steady",label:"Okay",icon:Smile},{value:"tired",label:"Tired",icon:BatteryLow},{value:"stressed",label:"Stressed",icon:Coffee},{value:"energized",label:"Energized",icon:Zap}
+              ]} />
             </div>
           </details>
         </>}</AsyncForm>
@@ -143,6 +156,16 @@ function MealIntentForm({ onMeal, onExpense, initial }: { onMeal: (meal: Meal) =
       </section>}
     </div>
   </section>;
+}
+
+function ChoiceGroup({name,title,initial="",options}:{name:string;title:string;initial?:string;options:{value:string;label:string;icon:LucideIcon}[]}) {
+  return <fieldset className={styles.choices}>
+    <legend>{title}</legend>
+    <div>{options.map(({value,label,icon:Icon})=><label className={styles.choice} key={value}>
+      <input type="radio" name={name} value={value} defaultChecked={value===initial} />
+      <span><Icon size={15} aria-hidden />{label}</span>
+    </label>)}</div>
+  </fieldset>;
 }
 
 export function EmbeddedComparison({ meal, servings, expanded = false, onLeave }: {

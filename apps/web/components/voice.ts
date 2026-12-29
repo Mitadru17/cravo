@@ -1,47 +1,112 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
+type RecognitionResult = ArrayLike<{ transcript: string }> & {isFinal?: boolean};
 type Recognition = {
-  lang: string; interimResults: boolean; start: () => void; stop: () => void;
-  onresult: (event: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void;
-  onerror: () => void; onend: () => void;
+  lang: string; continuous: boolean; interimResults: boolean; start: () => void; stop: () => void;
+  abort?: () => void;
+  onresult: (event: { results: ArrayLike<RecognitionResult> }) => void;
+  onerror: (event: {error?: string}) => void;
+  onend: () => void;
 };
 type SpeechWindow = Window & {
   SpeechRecognition?: new () => Recognition; webkitSpeechRecognition?: new () => Recognition;
 };
+type Dictation = {
+  engine: Recognition | null;
+  timer: number;
+  complete: string;
+  segment: string;
+  instantEnds: number;
+};
+const joinText = (...parts:string[]) => parts.map(part => part.trim()).filter(Boolean).join(" ");
+
+function detach(input: Recognition | null) {
+  if (!input) return;
+  input.onresult = input.onerror = input.onend = () => {};
+  try {input.stop();} catch { /* browser already stopped */ }
+}
 
 export function useDictation(onTranscript: (text: string) => void, language = "en-IN") {
   const [listening, setListening] = useState(false);
   const [message, setMessage] = useState("");
-  const voice = useRef<Recognition | null>(null);
+  const session = useRef<Dictation | null>(null);
+  const callback = useRef(onTranscript);
+  useEffect(() => {callback.current = onTranscript;}, [onTranscript]);
+
+  const stop = useCallback((notice?:string) => {
+    const current = session.current;
+    session.current = null;
+    if (current) {
+      window.clearTimeout(current.timer);
+      detach(current.engine);
+      setMessage(notice ?? (joinText(current.complete,current.segment)
+        ? "Review the transcript before submitting." : "Microphone stopped."));
+    }
+    setListening(false);
+  }, []);
+
   useEffect(() => () => {
-    const input = voice.current;
-    if (input) {
-      input.onresult = input.onerror = input.onend = () => {};
-      input.stop();
+    const current = session.current;
+    session.current = null;
+    if (current) {
+      window.clearTimeout(current.timer);
+      detach(current.engine);
     }
   }, []);
 
   function listen() {
-    if (listening) { voice.current?.stop(); return; }
+    if (session.current) {stop();return;}
     const browser = window as SpeechWindow;
     const Engine = browser.SpeechRecognition ?? browser.webkitSpeechRecognition;
-    if (!Engine) { setMessage("Voice input is unavailable here. You can type your request."); return; }
-    try {
-      const input = new Engine();
-      voice.current = input; input.lang = language; input.interimResults = false;
-      input.onresult = event => {
-        onTranscript(event.results[0][0].transcript);
-        setMessage("Review the transcript before submitting.");
-      };
-      input.onerror = () => {
-        setListening(false);
-        setMessage("No transcript received. Check microphone permission or type your request.");
-      };
-      input.onend = () => setListening(false);
-      input.start(); setListening(true); setMessage("Listening…");
-    } catch { setListening(false); setMessage("The microphone could not start. You can type your request."); }
+    if (!Engine) {setMessage("Voice input is unavailable here. You can type your request.");return;}
+    const current:Dictation = {engine:null,timer:0,complete:"",segment:"",instantEnds:0};
+    session.current = current;
+    setListening(true);
+    setMessage("Listening… tap Stop when you're finished.");
+
+    function start() {
+      if (session.current !== current || !Engine) return;
+      try {
+        const input = new Engine();
+        current.engine = input;
+        input.lang = language;
+        input.continuous = true;
+        input.interimResults = true;
+        const started = Date.now();
+        const isCurrent = () => session.current === current && current.engine === input;
+        input.onresult = event => {
+          if (!isCurrent()) return;
+          // Recognition events contain the complete result list for this engine,
+          // including any revised interim segment. Replace it, never append it twice.
+          current.segment = Array.from(event.results, result => result[0]?.transcript ?? "").map(text => text.trim()).filter(Boolean).join(" ");
+          const transcript = joinText(current.complete,current.segment);
+          if (transcript) callback.current(transcript);
+        };
+        input.onerror = event => {
+          if (!isCurrent() || event.error === "no-speech") return; // normal silence: onend can retry
+          const permission = event.error === "not-allowed" || event.error === "service-not-allowed";
+          stop(permission ? "Microphone permission is off. Allow access or type your request."
+            : "Voice input stopped. Try again or type your request.");
+        };
+        input.onend = () => {
+          if (!isCurrent()) return;
+          current.engine = null;
+          current.complete = joinText(current.complete,current.segment);
+          current.segment = "";
+          current.instantEnds = Date.now() - started < 750 ? current.instantEnds + 1 : 0;
+          // Some browsers end after an ordinary pause even in continuous mode.
+          // Restart only while this user-started session is active; guard rapid failures.
+          if (current.instantEnds >= 5) {stop("The microphone could not keep listening. Tap to try again.");return;}
+          current.timer = window.setTimeout(start, 300);
+        };
+        input.start();
+      } catch {
+        stop("The microphone could not start. You can type your request.");
+      }
+    }
+    start();
   }
-  return { listening, message, setMessage, listen };
+  return {listening,message,setMessage,listen,stop};
 }
