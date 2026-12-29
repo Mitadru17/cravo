@@ -466,3 +466,17 @@ def test_catalogue_count_and_page_boundaries_with_filters(client):
     assert page["items"] and all(
         row["cuisine"] == "Bengali" and row["diet"] == "vegan" for row in page["items"]
     )
+
+
+def test_catalogue_query_time_and_region_combination(client):
+    account(client)
+    groups = client.get("/food/catalogue/cuisines").raise_for_status().json()
+    assert {"North India", "South India", "East India", "Northeast India"} <= set(groups)
+    # URL query parameters arrive as strings, unlike strict JSON request fields.
+    for cuisine in ("Bengali", "East India", "South India", "Northeast India"):
+        result = client.get("/food/catalogue", params={"cuisine": cuisine, "minutes": 15}).raise_for_status().json()
+        assert all(row["minutes"] <= 15 for row in result["items"])
+    east = client.get("/food/catalogue", params={"cuisine": "East India"}).raise_for_status().json()
+    assert east["items"] and all(row["cuisine"] in {"Bengali", "Bengali-inspired", "Odisha", "Bihar", "Bihari"} for row in east["items"])
+    assert client.get("/food/catalogue", params={"minutes": "15 mins"}).status_code == 422
+    assert client.get("/food/catalogue", params={"minutes": 181}).status_code == 422

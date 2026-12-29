@@ -410,6 +410,13 @@ def preview(body: PreviewInput, db: DB, user: Account):
                 # silently change line amounts to match.
                 if order_layout:
                     val, candidates, _ = order_price(line)
+                    is_fee = key in {"delivery fee", "delivery charge", "rain fee", "handling fee", "packing fee", "tax", "gst", "round off", "discount"}
+                    # Only show fee amounts with a visible INR marker. A noisy
+                    # strike-through or misread currency must not create a fee.
+                    if is_fee:
+                        match = ORDER_MONEY.search(line.strip())
+                        if not match or (match["currency"] or "").casefold() not in {"₹", "rs", "rs.", "inr"}:
+                            val, candidates = None, []
                     if candidates:
                         total_candidates[key] = candidates
                 else:

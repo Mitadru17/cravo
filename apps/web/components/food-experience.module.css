@@ -68,3 +68,9 @@
   .planHeroImages { max-height:175px; overflow:hidden; }
   .planModes button { padding:9px; min-height:68px; font-size:.77rem; }
 }
+
+.stockAvailable { border:1px solid #16834e !important; }
+.stockMissing { border:1px solid #b5473d !important; }
+.stockBadge { display:inline-flex; align-items:center; gap:5px; width:fit-content; padding:4px 7px; border-radius:6px; font-size:.76rem; font-weight:750; }
+.stockAvailable .stockBadge { background:#dcfce7; color:#14532d; }
+.stockMissing .stockBadge { background:#fee2e2; color:#991b1b; }

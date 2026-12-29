@@ -346,16 +346,28 @@ def duplicate_signature(row):
     }
 
 
+REGIONAL_CUISINES = {
+    "North India": ("North Indian", "Punjabi", "Punjabi-inspired", "Kashmir", "Rajasthan", "Himachal Pradesh", "Uttarakhand"),
+    "South India": ("South Indian", "South Indian-inspired", "Andhra Pradesh", "Karnataka", "Karnataka-inspired", "Kerala", "Tamil Nadu", "Tamil-inspired", "Telangana"),
+    "East India": ("Bengali", "Bengali-inspired", "Odisha", "Bihar", "Bihari"),
+    "Northeast India": ("Assam", "Assamese-inspired", "Manipur", "Meghalaya", "Mizoram", "Nagaland", "Sikkim", "Arunachal Pradesh", "Tripura"),
+    "West India": ("Gujarati", "Gujarati-inspired", "Maharashtrian", "Maharashtrian-inspired", "Goa"),
+    "Central India": ("Madhya Pradesh", "Chhattisgarh"),
+}
+
+
 @router.get("/cuisines")
 def cuisines(db: DB, user: Account):
-    return sorted(
-        {
-            tag[8:]
-            for tags in db.scalars(select(Recipe.tags))
-            for tag in tags
-            if tag.startswith("cuisine:")
-        }
-    )
+    available = {
+        tag[8:]
+        for tags in db.scalars(select(Recipe.tags))
+        for tag in tags
+        if tag.startswith("cuisine:")
+    }
+    return sorted(available | {
+        group for group, members in REGIONAL_CUISINES.items()
+        if available.intersection(members)
+    })
 
 
 @router.get("")
@@ -366,7 +378,7 @@ def catalogue(
     scope: Literal["local", "external", "saved", "ingredients"] = "local",
     diet: Diet | None = None,
     equipment: Tool | None = None,
-    minutes: Minutes | None = None,
+    minutes: Annotated[int, Query(ge=1, le=180)] | None = None,
     cuisine: Annotated[str, Query(max_length=70)] = "",
     offset: Annotated[int, Query(ge=0, le=5000)] = 0,
     limit: Annotated[int, Query(ge=1, le=24)] = 12,
@@ -515,11 +527,11 @@ def catalogue(
 
     statement = select(Recipe)
     if cuisine:
-        statement = statement.where(
-            func.lower(cast(Recipe.tags, String)).contains(
-                f'"cuisine:{cuisine.casefold()}"', autoescape=True
-            )
-        )
+        members = next((members for group, members in REGIONAL_CUISINES.items() if group.casefold() == cuisine.casefold()), (cuisine,))
+        statement = statement.where(or_(*(
+            func.lower(cast(Recipe.tags, String)).contains(f'"cuisine:{name.casefold()}"', autoescape=True)
+            for name in members
+        )))
     if words:
         statement = statement.where(related_filter(words))
     if jain_filter:

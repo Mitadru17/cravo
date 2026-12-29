@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowLeft, ArrowRight, ArrowUpRight, Beef, Bookmark, Check, Clock3, Flame, Leaf, Plus, SlidersHorizontal, Utensils } from "lucide-react";
+import { ArrowLeft, ArrowRight, ArrowUpRight, Beef, Bookmark, Check, Clock3, Flame, Leaf, Plus, SlidersHorizontal, Utensils, XCircle } from "lucide-react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -95,8 +95,11 @@ export function RecipeIngredientCard({ part, servings, onLeave, price, observed 
   part: CataloguePart; servings: number; onLeave?: () => void; price?: number | null; observed?: string | null;
 }) {
   const amount = part.grams == null ? part.measure : Math.round(part.grams * servings * 10) / 10 + " g";
-  const enough = part.pantry !== undefined && part.grams != null && part.pantry >= part.grams * servings;
-  return <div className="ingredient-card">
+  const needed = part.grams == null ? null : Math.round(part.grams * servings * 10) / 10;
+  const stock = part.pantry;
+  const enough = stock !== undefined && needed != null && stock >= needed;
+  const shortage = needed == null || stock === undefined ? null : Math.max(0, Math.round((needed - stock) * 10) / 10);
+  return <div className={"ingredient-card " + (shortage == null ? "" : enough ? styles.stockAvailable : styles.stockMissing)}>
     <FoodImage food={part} ingredient />
     <div>
       {part.id ? <Link href={"/recipes?ingredient=" + part.id} onClick={onLeave} className="text-button">{part.name} <ArrowUpRight size={13} /></Link> :
@@ -104,7 +107,8 @@ export function RecipeIngredientCard({ part, servings, onLeave, price, observed 
       {amount && <small>{amount}</small>}
       {part.grams != null && part.pantry !== undefined && !enough && <Link className="text-button ingredient-buy" onClick={onLeave}
         href={{pathname:"/compare",query:{q:part.name.split(" (")[0],required_g:Math.ceil(part.grams * servings - part.pantry)}}}>Compare packs <ArrowUpRight size={13} /></Link>}
-      {part.pantry !== undefined && <small>{enough ? "In your pantry" : part.pantry > 0 ? `${part.pantry} g in pantry` : "Missing from pantry"}</small>}
+      {shortage !== null && <span className={styles.stockBadge}>{enough ? <Check size={14} /> : <XCircle size={14} />}{enough ? "Available" : "Missing " + shortage + " g"}</span>}
+      {stock !== undefined && <small>{stock} g in pantry{needed !== null ? ` · ${needed} g needed` : ""}</small>}
       {price != null && <small>{cash(price * servings)} est.{observed && " · " + dateLabel(observed)}</small>}
       {part.nutrients?.protein != null && <small>{part.nutrients.protein} g protein per 100 g</small>}
     </div>
@@ -218,7 +222,10 @@ function RecipeEditor({ onClose, onCreated }: { onClose: () => void; onCreated: 
 
 // Each category uses an actual local dish photograph; this remains usable offline.
 const cuisineShelves = [
-  ["","All cuisines","thali"], ["North Indian","North Indian","rajma-rice-bowl"],
+  ["","All cuisines","thali"], ["North India","North India","rajma-rice-bowl"],
+  ["South India","South India","ven-pongal"], ["East India","East India","shorshe-machh"],
+  ["Northeast India","Northeast India","eromba"], ["West India","West India","misal-pav"],
+  ["Central India","Central India","thali"],
   ["Bengali","Bengali","shorshe-machh"], ["Karnataka","Karnataka","bisi-bele-bath"],
   ["Tamil Nadu","Tamil Nadu","ven-pongal"], ["Kerala","Kerala","appam"],
   ["Gujarati","Gujarati","khaman-dhokla"], ["Maharashtrian","Maharashtrian","misal-pav"],
@@ -226,9 +233,9 @@ const cuisineShelves = [
 ] as const;
 
 function CuisineShelf({ value, cuisines, onSelect }: { value:string; cuisines:string[]; onSelect:(value:string)=>void }) {
-  const available = cuisineShelves.filter(([key]) => !key || !cuisines.length || cuisines.includes(key));
+  const available = cuisineShelves.filter(([key]) => !key || cuisines.includes(key));
   return <section className={styles.cuisineSection} aria-label="Explore regional food">
-    <div className={styles.shelfHeading}><h3>Explore by region</h3><span>Pick a cuisine</span></div>
+    <div className={styles.shelfHeading}><h3>Explore by region</h3><span>Choose a region or cuisine · all regional labels in Filters</span></div>
     <div className={styles.cuisineShelf}>
       {available.map(([key,label,photo]) => <button key={key} type="button" aria-pressed={value === key}
         aria-label={"Browse " + label} className={styles.cuisineTile} onClick={() => onSelect(key)}>
@@ -278,7 +285,8 @@ function DiscoverView({ direct, media, cook, onMeal, identity }: Props & {
   const panel: Panel = view === "ingredients" || view === "saved" || view === "products" ? view : "local";
   const diet = params.get("diet") ?? "";
   const equipment = params.get("equipment") ?? "";
-  const minutes = params.get("minutes") ?? "";
+  const rawMinutes = params.get("minutes") ?? "";
+  const minutes = /^\d+$/.test(rawMinutes) && Number(rawMinutes) >= 1 && Number(rawMinutes) <= 180 ? rawMinutes : "";
   const cuisine = params.get("cuisine") ?? "";
   const page = pageNumber(params.get("page"));
   const externalPage = pageNumber(params.get("source_page"));
@@ -401,7 +409,8 @@ function DiscoverView({ direct, media, cook, onMeal, identity }: Props & {
             <option value="">Any tool</option>{Object.entries(tools).map(([id, name]) => <option key={id} value={id}>{name}</option>)}</select></label>
           <label>Cuisine<select value={cuisine} onChange={event => filter("cuisine",event.target.value)}>
             <option value="">All cuisines</option>{cuisines.map(name => <option key={name}>{name}</option>)}</select></label>
-          <label>Time limit (min)<input type="number" min={1} max={180} value={minutes} onChange={event => filter("minutes",event.target.value)} /></label>
+          <label>Time limit (min)<select value={minutes} onChange={event => filter("minutes",event.target.value)}>
+            <option value="">Any time</option>{[5,10,15,20,30,45,60,90,120,180,...(minutes && ![5,10,15,20,30,45,60,90,120,180].includes(Number(minutes)) ? [Number(minutes)] : [])].sort((a,b)=>a-b).map(time => <option key={time} value={time}>{time} min or less</option>)}</select></label>
         </div>{activeFilters > 0 && <button className="text-button filter-clear" type="button" onClick={clearFilters}>Clear filters</button>}</details>}
     </section>
     {panel === "products" && <DiscoverProducts initial={current} />}

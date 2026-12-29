@@ -5,7 +5,7 @@ import { ArrowRight, Clock3, CookingPot, Flame, Leaf, Minus, Plus, Sparkles, Thu
 import { motion, useReducedMotion } from "motion/react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Alert, AsyncForm, Blank, MealImage, Modal, PhotoCredit } from "./common";
 import { CookingSteps, RecipeVideos, SaveRecipe } from "./recipe-tools";
 import { RecipeIngredientCard } from "./discover";
@@ -98,6 +98,20 @@ export function RecipeDetail({ meal, identity, onClose, onSaved, onOpen }: {
   const [cooking, setCooking] = useState(Boolean(meal.openCooking && meal.instructions.length));
   const portion = (value:number) => Math.round(value*servings*10)/10;
   const [spend, setSpend] = useState(false);
+  const [logServings, setLogServings] = useState(servings);
+  const [enteredExpense, setEnteredExpense] = useState<string | null>(null);
+  const [confirmedExpense, setConfirmedExpense] = useState(false);
+  const [stockParts, setStockParts] = useState<Meal["ingredients"] | null>(null);
+  const hasStock = meal.ingredients.every(part => part.pantry !== undefined);
+  useEffect(() => {
+    if (hasStock || step !== "ingredients") return;
+    const controller = new AbortController();
+    api<Meal>("food/catalogue/" + encodeURIComponent(meal.id), "GET", undefined, controller.signal)
+      .then(value => setStockParts(value.ingredients)).catch(() => {});
+    return () => controller.abort();
+  }, [meal.id, hasStock, step]);
+  const stockIngredients = hasStock ? meal.ingredients : stockParts ?? meal.ingredients;
+  const suggestedExpense = meal.cost != null && meal.pricing === "estimated" ? String(Math.round(meal.cost * logServings) / 100) : "";
   const [rating, setRating] = useState(0);
   const [feedbackError, setFeedbackError] = useState("");
   const [quote, setQuote] = useState<{ source: string; amount: number } | null>(null);
@@ -155,7 +169,8 @@ export function RecipeDetail({ meal, identity, onClose, onSaved, onOpen }: {
     {step === "ingredients" && <><h3>Ingredients and estimated cost</h3>
     <VisualSearch scope="ingredients" label="Find a recipe ingredient" choices={meal.ingredients}
       onPick={item => {onClose();router.push("/recipes?ingredient=" + encodeURIComponent(item.id));}} />
-    <div className="ingredient-tiles">{meal.ingredients.map(part => <RecipeIngredientCard
+    {!hasStock && !stockParts && <p className="muted">Checking pantry availability. An unknown amount is not marked as missing.</p>}
+    <div className="ingredient-tiles">{stockIngredients.map(part => <RecipeIngredientCard
       key={part.id} part={{ ...part, image: part.image ?? null, measure: null }} servings={servings}
       price={meal.pricing === "estimated" ? part.cost : null} observed={part.observed_on} onLeave={onClose} />)}</div>
     <p className="muted">{meal.allergens.length ? "Listed allergens: " + meal.allergens.join(", ") + ". " : ""}
@@ -201,21 +216,24 @@ export function RecipeDetail({ meal, identity, onClose, onSaved, onOpen }: {
         <button className="icon-button" aria-label="Show me fewer like this" aria-pressed={rating === 1} onClick={() => void rate(1)}><ThumbsDown size={18} /></button>
         {rating > 0 && <span role="status">Feedback saved</span>}
       </div>
-      {!logging && <button className="button primary" onClick={() => setLogging(true)}>Log this meal <ArrowRight size={17} /></button>}
+      {!logging && <button className="button primary" onClick={() => {setLogServings(servings); setLogging(true);}}>Log this meal <ArrowRight size={17} /></button>}
     </div>
     {feedbackError && <Alert>{feedbackError}</Alert>}
     {logging && <AsyncForm className="log-form" action={async form => {
+      if (spend && !confirmedExpense) throw new Error("Confirm the amount actually spent before saving.");
       requestKey.current ||= crypto.randomUUID();
       await api("logs", "POST", { recipe_id: meal.id, servings: Number(form.get("servings")),
         expense: spend ? paise(form.get("expense")) : null, request_key: requestKey.current, use_pantry:form.has("usePantry") });
       onSaved(form.has("usePantry"));
     }}>{busy => <>
-      <label>Servings eaten<input name="servings" type="number" min={1} max={10} defaultValue={servings} required /></label>
+      <label>Servings eaten<input name="servings" type="number" min={1} max={10} value={logServings} onChange={event => {setLogServings(Number(event.target.value));setConfirmedExpense(false);}} required /></label>
       <label className="toggle-row"><input type="checkbox" name="usePantry" /> Deduct ingredients used from my pantry</label>
-      <label className="toggle-row"><input type="checkbox" checked={spend} onChange={event => setSpend(event.target.checked)} /> Also record actual spending</label>
-      {spend && <label>Actual amount spent (₹)<input name="expense" type="number" inputMode="decimal" min=".01"
-        max="100000" step=".01" required /></label>}
-      <button className="button primary" disabled={busy}>{busy ? "Saving…" : spend ? "Confirm meal and expense" : "Confirm meal log"}</button>
+      <label className="toggle-row"><input type="checkbox" checked={spend} onChange={event => {setSpend(event.target.checked);setConfirmedExpense(false);}} /> Also record actual spending</label>
+      {spend && <><label>Actual amount spent (₹)<input name="expense" type="number" inputMode="decimal" min=".01"
+        max="100000" step=".01" value={enteredExpense ?? suggestedExpense} onChange={event => {setEnteredExpense(event.target.value);setConfirmedExpense(false);}} required /></label>
+        {suggestedExpense && <small>Starting estimate for these portions; edit it to match what you actually paid.</small>}
+        <label className="toggle-row"><input type="checkbox" checked={confirmedExpense} onChange={event => setConfirmedExpense(event.target.checked)} required /> I confirm this is what I spent.</label></>}
+      <button className="button primary" disabled={busy || (spend && !confirmedExpense)}>{busy ? "Saving…" : spend ? "Confirm meal and expense" : "Confirm meal log"}</button>
     </>}</AsyncForm>}
   </Modal>;
 }

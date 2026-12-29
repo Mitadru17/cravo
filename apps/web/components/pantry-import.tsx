@@ -363,7 +363,12 @@ export function PantryImportPage({ onSaved }: { onSaved: () => void }) {
         {!!sourceUrls.length && <details><summary>View receipt while reviewing</summary>
           <div className="form-actions">{sourceUrls.map((url,index) => <a key={url} href={url} target="_blank" rel="noreferrer" className="button secondary">Open original image {index+1}</a>)}</div>
         </details>}
-        {(draft?.warnings ?? []).filter(warning => !warning.includes("does not match the sum")).map(warning => <Alert key={warning}>{warning}</Alert>)}
+        {(draft?.warnings ?? []).filter(warning => {
+          if (warning.includes("does not match the sum")) return false;
+          if (warning.includes("currency symbols")) return items.some(item => item.included && item.amount_candidates?.length && item.costInput === undefined && item.amount == null) || Object.values(draft?.total_candidates ?? {}).some(values => values.length);
+          if (warning.includes("pack sizes")) return items.some(item => item.included && item.review_quantity);
+          return true;
+        }).map(warning => <Alert key={warning}>{warning}</Alert>)}
         {!!draft && Object.keys(draft.totals).length > 0 && <dl className="receipt-totals">
           {Object.entries(draft.totals).map(([name, value]) => <div key={name}><dt>{name}</dt><dd>{cash(value)}</dd></div>)}
         </dl>}
@@ -420,11 +425,11 @@ export function PantryImportPage({ onSaved }: { onSaved: () => void }) {
           <div><strong>{chosen.length} reviewed {chosen.length === 1 ? "food" : "foods"}</strong>
             <p>Food line totals · {cash(foodTotal)}</p></div></div>
         {purchase && mismatched && <Alert>Reviewed line amounts and scanned item total differ. Only your reviewed food lines are used for an expense.</Alert>}
-        {purchase && <><div className="fields">
+        {purchase && <><details><summary>Purchase details (optional)</summary><div className="fields">
           <label>Retailer or shop<input value={retailer} onChange={event => setRetailer(event.target.value)} maxLength={80} /></label>
           <label>Invoice or order ID<input value={order} onChange={event => setOrder(event.target.value)} maxLength={80} /></label>
           <label>Purchase date<input type="date" value={date} max={indiaToday()} onChange={event => setDate(event.target.value)} /></label>
-        </div><label className="toggle-row"><input type="checkbox" name="confirmed" required /> I purchased and kept the included items.</label>
+        </div></details><label className="toggle-row"><input type="checkbox" name="confirmed" required /> I purchased and kept the included items.</label>
           <label className="toggle-row"><input type="checkbox" name="pack_prices" /> Save reviewed gram-based line prices for my comparisons</label></>}
         <label>What should Cravo update?<select value={expense} onChange={event => setExpense(event.target.value)}>
           <option value="pantry">Pantry only</option><option value="both">Pantry and grocery expense</option>

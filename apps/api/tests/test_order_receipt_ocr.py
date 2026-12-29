@@ -52,6 +52,7 @@ def test_app_order_groups_pack_count_and_ignores_old_price(client):
     assert rows[0]["ingredient_id"] is None  # never substitute a different citrus fruit
     assert rows[1]["ingredient_id"] == "fdc-169134"
     assert draft["totals"]["item total"] == draft["totals"]["total bill"] == 41700
+    assert draft["totals"]["rain fee"] == draft["totals"]["delivery fee"] == 0
     assert any("does not match" in message for message in draft["warnings"])
     assert client.get("/food/inventory").json() == []
     assert client.get("/expenses").json() == []
@@ -68,6 +69,8 @@ def test_ambiguous_ocr_does_not_invent_price_or_write_stock(client):
     assert draft["items"][0]["amount_candidates"] == [12800, 212800]
     assert draft["items"][1]["amount_candidates"] == [24900, 224900]
     assert draft["total_candidates"]["total bill"] == [41700, 241700]
+    assert "rain fee" not in draft["total_candidates"] and "rain fee" not in draft["totals"]
+    assert "delivery fee" not in draft["total_candidates"] and "delivery fee" not in draft["totals"]
     assert client.get("/food/inventory").json() == []
 
 

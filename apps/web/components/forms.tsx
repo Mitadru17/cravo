@@ -77,7 +77,7 @@ const dietOptions = [
   {value: "eggetarian", label: diets.eggetarian, image: "/food/tomato-egg-bhurji.webp", icon: Egg},
   {value: "vegetarian", label: diets.vegetarian, image: "/food/palak-paneer.webp", icon: Leaf},
   {value: "vegan", label: diets.vegan, image: "/food/kadala-curry.webp", icon: Sprout},
-  {value: "jain", label: "Jain", detail:"No onion, garlic or root veg", icon: Leaf},
+  {value: "jain", label: "Jain", detail:"No onion, garlic or root veg", image: "/food/apple-curd-bowl.webp", icon: Leaf},
 ];
 const goalOptions = [
   {value: "balanced", label: "Balanced meals", icon: Scale},
