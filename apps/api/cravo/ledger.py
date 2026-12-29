@@ -60,6 +60,10 @@ def summarize(db, budget, day=None):
             func.coalesce(func.sum(case((Expense.day == day, Expense.amount), else_=0)), 0),
         ).where(Expense.budget_id == budget.id)
     ).one()
+    return summarize_values(budget, day, spent, spent_today)
+
+
+def summarize_values(budget, day, spent, spent_today):
     remaining = budget.allocated - spent
     days = (budget.ends - day).days + 1 if budget.starts <= day <= budget.ends else 0
     allowance = max(remaining, 0) // days if days else 0
@@ -79,6 +83,30 @@ def summarize(db, budget, day=None):
         allowance=allowance,
         daily_left=daily_left,
     )
+
+
+def budget_overview(db, user_id, day):
+    # One grouped query for any number of budget periods. Restrict by owner
+    # before aggregating; the left join retains budgets with no expenses.
+    rows = db.execute(
+        select(
+            Budget,
+            func.coalesce(func.sum(Expense.amount), 0),
+            func.coalesce(func.sum(case((Expense.day == day, Expense.amount), else_=0)), 0),
+        )
+        .outerjoin(Expense, Expense.budget_id == Budget.id)
+        .where(Budget.user_id == user_id)
+        .group_by(Budget.id)
+        .order_by(Budget.starts.desc())
+    )
+    periods = [summarize_values(budget, day, spent, spent_today) for budget, spent, spent_today in rows]
+    return {
+        "today": day,
+        "active": next(
+            (period for period in periods if period["starts"] <= day <= period["ends"]), None
+        ),
+        "periods": periods,
+    }
 
 
 def expense_view(expense):

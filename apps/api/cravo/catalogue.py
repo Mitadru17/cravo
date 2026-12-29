@@ -657,6 +657,16 @@ def ingredient(key: str, db: DB, user: Account):
     }
 
 
+@router.get("/featured")
+def featured(db: DB, user: Account):
+    """Batch the fixed Today cards through one account-scoped price/pantry lookup."""
+    keys = ("banana-kettle-oats", "lemon-chana-chaat", "masoor-dal-and-rice")
+    rows = {row.id: row for row in db.scalars(select(Recipe).where(Recipe.id.in_(keys)))}
+    saved = saved_keys(db, user.id)
+    day, prices, pantry = recipe_context(db, user.id, list(rows.values()))
+    return [local_view(rows[key], prices, pantry, saved, day) for key in keys if key in rows]
+
+
 @router.get("/{key}")
 def detail(key: str, db: DB, user: Account):
     saved = saved_keys(db, user.id)

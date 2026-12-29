@@ -30,7 +30,6 @@ from .auth import DB, Account
 from .config import ORIGINS, PRODUCTION, today
 from .models import (
     AssistantExchange,
-    Budget,
     CheckIn,
     Expense,
     Feedback,
@@ -228,14 +227,7 @@ def erase_account(db: DB, user: Account):
 
 @app.get("/budgets")
 def budgets(db: DB, user: Account):
-    periods = db.scalars(
-        select(Budget).where(Budget.user_id == user.id).order_by(Budget.starts.desc())
-    ).all()
-    return {
-        "today": today(),
-        "active": ledger.summarize(db, ledger.period_for(db, user.id, today())),
-        "periods": [ledger.summarize(db, period) for period in periods],
-    }
+    return ledger.budget_overview(db, user.id, today())
 
 
 @app.post("/budgets")
@@ -247,7 +239,11 @@ def set_budget(body: BudgetInput, db: DB, user: Account):
 
 @app.get("/expenses")
 def expenses(db: DB, user: Account, budget_id: int | None = None):
-    query = ledger.expense_query(user.id)
+    return expense_rows(db, user.id, budget_id)
+
+
+def expense_rows(db, user_id, budget_id=None):
+    query = ledger.expense_query(user_id)
     if budget_id:
         query = query.where(Expense.budget_id == budget_id)
     return [
@@ -448,28 +444,60 @@ def log_view(log):
 
 @app.get("/history")
 def history(db: DB, user: Account):
-    items = db.scalars(
-        select(MealLog).where(MealLog.user_id == user.id).order_by(MealLog.day.desc(), MealLog.id.desc())
-    ).all()
-    day = today()
-    daily = []
-    for offset in reversed(range(7)):
-        current = day - timedelta(days=offset)
-        logs = [item for item in items if item.day == current]
-        daily.append(
-            {
-                "day": current,
-                "count": len(logs),
-                "incomplete_count": sum(log.nutrition_complete is not True for log in logs),
-                **{key: round(sum(log.nutrition.get(key) or 0 for log in logs), 1) for key in KEYS},
-            }
-        )
+    return history_rows(db, user.id, today())
+
+
+def history_rows(db, user_id, day):
+    # Only the columns used by Activity/Nutrition. Loading Recipe ORM
+    # objects also fetched every historical recipe's ingredients & equipment.
+    items = [
+        dict(row)
+        for row in db.execute(
+            select(
+                MealLog.id,
+                MealLog.recipe_id,
+                Recipe.name.label("meal"),
+                MealLog.servings,
+                MealLog.day,
+                MealLog.nutrition,
+                MealLog.nutrition_complete,
+            )
+            .join(Recipe, Recipe.id == MealLog.recipe_id)
+            .where(MealLog.user_id == user_id)
+            .order_by(MealLog.day.desc(), MealLog.id.desc())
+        ).mappings()
+    ]
+    grouped = {day - timedelta(days=offset): [] for offset in reversed(range(7))}
+    for item in items:
+        if item["day"] in grouped:
+            grouped[item["day"]].append(item)
+    daily = [
+        {
+            "day": current,
+            "count": len(logs),
+            "incomplete_count": sum(log["nutrition_complete"] is not True for log in logs),
+            **{key: round(sum(log["nutrition"].get(key) or 0 for log in logs), 1) for key in KEYS},
+        }
+        for current, logs in grouped.items()
+    ]
     last = db.scalar(
-        select(CheckIn.created_at).where(CheckIn.user_id == user.id).order_by(CheckIn.id.desc()).limit(1)
+        select(CheckIn.created_at).where(CheckIn.user_id == user_id).order_by(CheckIn.id.desc()).limit(1)
     )
     if last and last.tzinfo is None:
         last = last.replace(tzinfo=UTC)
-    return {"logs": [log_view(item) for item in items], "daily": daily, "last_checkin": last}
+    return {"logs": items, "daily": daily, "last_checkin": last}
+
+
+@app.get("/dashboard")
+def dashboard(db: DB, user: Account):
+    # One authentication and one database connection per dashboard refresh.
+    # No shared/user-independent cache; middleware enforces no-store.
+    day = today()
+    return {
+        "budgets": ledger.budget_overview(db, user.id, day),
+        "expenses": expense_rows(db, user.id),
+        "history": history_rows(db, user.id, day),
+    }
 
 
 @app.post("/logs", status_code=201)
