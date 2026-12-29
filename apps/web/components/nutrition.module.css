@@ -61,7 +61,7 @@
 .macroLegend i {width:8px;height:8px;border-radius:50%;}
 .macroLegend b {font-variant-numeric:tabular-nums;font-weight:700;}
 /* A distinct interactive macro ring, not a dense table of figures. */
-.macroGraph {grid-template-columns:minmax(86px,116px) minmax(0,1fr);gap:12px;padding:8px;background:#f7f8f2;border:1px solid var(--line);border-radius:12px;}
+.macroGraph {grid-template-columns:minmax(86px,116px) minmax(0,1fr);gap:12px;padding:8px;background:#fff5ed;border:1px solid var(--line);border-radius:12px;}
 .macroGraph > div:first-child {max-width:116px;}
 .macroGraph > div:first-child strong {font-size:1.03rem;}
 .macroLegend {gap:4px;font-size:.77rem;}
@@ -79,3 +79,21 @@
   :global(.after-intent) .macros button {padding:9px;min-height:50px;}
 }
 @media(max-width:380px){.macroGraph{grid-template-columns:92px minmax(0,1fr);gap:8px;padding:7px;}.macroLegend{font-size:.74rem;}}
+
+/* Keep the dynamic calorie number centered inside the larger circular aperture.
+   The flame icon lives beside the caption, not above the number in the ring. */
+.energyRow {grid-template-columns:minmax(118px,145px) minmax(0,1fr);gap:13px;}
+.energyRow > div:first-child {max-width:145px;}
+.energyRow > div:first-child .energyNumber {font-size:clamp(1.12rem,2vw,1.48rem);line-height:1.03;white-space:nowrap;letter-spacing:-.05em;}
+.energyRow > div:first-child .energyNumber[data-compact="true"] {font-size:1rem;}
+.energyRow > div:first-child small {font-size:.72rem;line-height:1.15;white-space:nowrap;}
+.energyCaption {display:flex!important;align-items:center;gap:5px;}
+.energyCaption svg {color:var(--cravo-pink);}
+@media(min-width:1100px){
+  :global(.after-intent) .summary {grid-template-columns:minmax(0,.88fr) minmax(0,1.12fr);gap:12px 17px;}
+  :global(.after-intent) .energyRow {grid-template-columns:minmax(122px,145px) minmax(0,1fr);gap:10px;}
+}
+@media(max-width:390px){
+  .energyRow{grid-template-columns:minmax(124px,138px) minmax(0,1fr);}
+  .energyRow > div:first-child .energyNumber{font-size:1.2rem;}
+}

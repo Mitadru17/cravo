@@ -1,7 +1,7 @@
 /* The character and chat share a single persistent dock and renderer. */
 .dock:global(.dadi-dock) {
   z-index: 12;
-  color: #17382d;
+  color: #321b29;
 }
 .dock:global(.dadi-dock)[hidden] { display: none; }
 .header { display: flex; flex-direction: column; align-items: center; position: relative; }
@@ -9,63 +9,63 @@
 .character :global(.dadi-visual) { width: 106px; height: 106px; }
 .character :global(.dadi-visual) img { width: 94px; height: 102px; object-fit: contain; }
 .trigger {
-  border-radius: 999px; padding: 9px 14px; min-height: 40px; background: #164f40; color: #fff;
+  border-radius: 999px; padding: 9px 14px; min-height: 40px; background: #b91858; color: #fff;
   display: inline-flex; align-items: center; gap: 6px; font-weight: 700; font-size: .84rem;
-  box-shadow: 0 3px 12px #102d2320;
+  box-shadow: 0 3px 12px #321b2920;
 }
 .controls { display: flex; gap: 4px; align-items: center; }
 .dock:not(.open) .controls { position: absolute; left: calc(100% + 4px); bottom: 0; }
 .icon {
-  background: #f7faf6; color: #174b3a; border: 1px solid #cfdbd0; border-radius: 10px;
+  background: #fff8f1; color: #51273e; border: 1px solid #d9bdc7; border-radius: 10px;
   width: 42px; height: 42px; display: grid; place-items: center;
 }
-.icon:hover, .icon:focus-visible { background: #e6eee6; }
+.icon:hover, .icon:focus-visible { background: #f9dce8; }
 .open:global(.dadi-dock) {
   left: 16px; right: auto; bottom: 16px; width: min(480px, calc(100vw - 32px));
   height: min(660px, calc(100dvh - 32px)); border-radius: 20px;
   display: grid; grid-template-rows: auto minmax(0,1fr) auto auto;
-  background: #fff; border: 1px solid #c9d8ce; box-shadow: 0 18px 70px #112b2440;
+  background: #fff; border: 1px solid #d9bdc7; box-shadow: 0 18px 70px #321b2940;
   overflow: hidden;
 }
 .open .header {
   flex-direction: row; gap: 14px; min-width: 0; align-items: center;
-  background: #edf4ec; border-bottom: 1px solid #c9d8ce; padding: 8px 14px;
+  background: #fbe2ea; border-bottom: 1px solid #d9bdc7; padding: 8px 14px;
 }
-.open .character { background: radial-gradient(ellipse at 50% 44%, #f4f8ed, #d1e2d0); border: 1px solid #bfd2c2; border-radius: 14px; overflow: hidden; }
+.open .character { background: radial-gradient(ellipse at 50% 44%, #fff6ec, #f4c9d9); border: 1px solid #d9bdc7; border-radius: 14px; overflow: hidden; }
 .open .character :global(.dadi-visual) { width: 126px; height: 126px; }
 .open .character :global(.dadi-visual) img { width: 117px; height: 126px; }
 .identity { flex: 1; min-width: 0; }
-.identity h2 { margin: 0 0 3px; font-size: 1.35rem; color: #17382d; }
-.identity p { color: #456455; font-size: .82rem; margin: 0; }
+.identity h2 { margin: 0 0 3px; font-size: 1.35rem; color: #321b29; }
+.identity p { color: #654c58; font-size: .82rem; margin: 0; }
 .body { display: flex; flex-direction: column; min-height: 0; overflow: hidden; padding: 10px 14px 0; }
 .body :global(.dadi-chat-thread) { flex: 1; min-height: 0; padding: 12px 2px 8px; }
 .context { display: flex; gap: 6px 12px; align-items: center; justify-content: space-between;
-  color: #456455; font-size: .8rem; padding: 0 2px 5px; border-bottom: 1px solid #e0e8e1; }
-.clear { display: inline-flex; align-items: center; gap: 5px; min-height: 40px; font-weight: 650; color: #195643; }
-.confirm { display: grid; gap: 8px; background: #f7faf6; padding: 12px; margin-top: 8px; border: 1px solid #cbd8ce;
-  border-radius: 10px; color: #17382d; font-size: .86rem; }
+  color: #654c58; font-size: .8rem; padding: 0 2px 5px; border-bottom: 1px solid #e5c8d3; }
+.clear { display: inline-flex; align-items: center; gap: 5px; min-height: 40px; font-weight: 650; color: #9e174b; }
+.confirm { display: grid; gap: 8px; background: #fff8f1; padding: 12px; margin-top: 8px; border: 1px solid #d9bdc7;
+  border-radius: 10px; color: #321b29; font-size: .86rem; }
 .confirm > div { display: flex; flex-wrap: wrap; gap: 8px; }
 .historyNotice { margin-bottom: 10px; }
-.source { display: block; font-size: .72rem; margin-top: 6px; color: #456455; }
+.source { display: block; font-size: .72rem; margin-top: 6px; color: #654c58; }
 .open :global(.dadi-chat-welcome) { padding: 10px 4px; gap: 5px; }
-.open :global(.dadi-chat-welcome) h3 { font-size: 1.13rem; color: #17382d; }
-.open :global(.dadi-chat-welcome) p { font-size: .92rem; color: #456455; }
-.open :global(.dadi-user-message) { background: #164f40; color: white; max-width: 90%; }
-.open :global(.dadi-reply) { background: #edf3ed; color: #17382d; max-width: 100%; font-size: .91rem; line-height: 1.5; }
-.open :global(.dadi-reply) :global(.text-button) { color: #195643; }
+.open :global(.dadi-chat-welcome) h3 { font-size: 1.13rem; color: #321b29; }
+.open :global(.dadi-chat-welcome) p { font-size: .92rem; color: #654c58; }
+.open :global(.dadi-user-message) { background: #b91858; color: white; max-width: 90%; }
+.open :global(.dadi-reply) { background: #fce8ee; color: #321b29; max-width: 100%; font-size: .91rem; line-height: 1.5; }
+.open :global(.dadi-reply) :global(.text-button) { color: #9e174b; }
 .quickActions { display: flex; flex-wrap: wrap; gap: 6px; padding: 8px 14px; }
 .quickActions button {
   flex: none; display: inline-flex; gap: 6px; align-items: center; padding: 8px 11px;
-  min-height: 44px; border-radius: 10px; border: 1px solid #c5d7c9; background: #f2f7f2; color: #194733;
+  min-height: 44px; border-radius: 10px; border: 1px solid #d9bdc7; background: #fbe2ea; color: #51273e;
   font-size: .82rem; font-weight: 650; white-space: normal; text-align: left;
 }
-.quickActions button:hover, .quickActions button:focus-visible { background: #e1eee2; border-color: #457961; }
+.quickActions button:hover, .quickActions button:focus-visible { background: #f9dce8; border-color: #ad4c72; }
 .quickActions button:disabled { opacity: .6; }
-.open :global(.dadi-composer) { align-items: center; padding: 10px 14px 14px; border-top: 1px solid #e0e8e1; gap: 8px; }
-.open :global(.dadi-composer) textarea { font-size: 1rem; min-height: 50px; max-height: 100px; color: #17382d; background: white; border-color: #bacfc0; border-radius: 12px; }
-.open :global(.dadi-composer) textarea::placeholder { color: #52695a; }
+.open :global(.dadi-composer) { align-items: center; padding: 10px 14px 14px; border-top: 1px solid #e5c8d3; gap: 8px; }
+.open :global(.dadi-composer) textarea { font-size: 1rem; min-height: 50px; max-height: 100px; color: #321b29; background: white; border-color: #caabb8; border-radius: 12px; }
+.open :global(.dadi-composer) textarea::placeholder { color: #654c58; }
 .open :global(.dadi-composer) button { min-height: 44px; min-width: 44px; }
-.open :global(.dadi-composer) button[type=submit] { background: #164f40; color: white; border-color: #164f40; }
+.open :global(.dadi-composer) button[type=submit] { background: #b91858; color: white; border-color: #b91858; }
 .open :global(.dadi-composer) button[type=submit]:disabled { opacity: .5; }
 @media (max-width: 1000px) {
   .dock:not(.open) .controls { left: auto; right: calc(100% + 4px); }
@@ -92,8 +92,8 @@
 .waiting svg { flex: none; animation: waitSpin 1s linear infinite; }
 @keyframes waitSpin { to { transform: rotate(360deg); } }
 .error { flex: 1 0 100%; }
-.retry { min-height: 44px; display: inline-flex; align-items:center; gap: 6px; border: 1px solid #c5d7c9;
-  padding: 8px 11px; border-radius: 8px; color: #194733; background: #f2f7f2; font-weight: 650; margin-top: 4px; }
+.retry { min-height: 44px; display: inline-flex; align-items:center; gap: 6px; border: 1px solid #d9bdc7;
+  padding: 8px 11px; border-radius: 8px; color: #51273e; background: #fbe2ea; font-weight: 650; margin-top: 4px; }
 @media(max-width:350px) {
   .open .character :global(.dadi-visual) { width: 68px; height: 68px; }
   .open .character :global(.dadi-visual) img { width: 63px; height: 68px; }
@@ -111,7 +111,7 @@
 }
 @media(max-width:800px){
   .dock:not(.open):global(.dadi-dock){right:8px;bottom:calc(62px + env(safe-area-inset-bottom));}
-  .dock:not(.open) .header{flex-direction:row;gap:4px;padding:3px;background:var(--surface);border:1px solid #cbd8ce;border-radius:999px;box-shadow:0 3px 12px #102d2320;}
+  .dock:not(.open) .header{flex-direction:row;gap:4px;padding:3px;background:var(--surface);border:1px solid #d9bdc7;border-radius:999px;box-shadow:0 3px 12px #321b2920;}
   .dock:not(.open) .character :global(.dadi-visual){width:32px;height:32px;border-radius:50%;}
   .dock:not(.open) .character :global(.dadi-visual) img{width:30px;height:32px;}
   .dock:not(.open) .trigger{min-height:40px;padding:6px 9px;box-shadow:none;}

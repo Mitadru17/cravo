@@ -54,13 +54,13 @@ export function NutritionSummary({ summary, target, showTarget = true, onTarget,
   });
   return <div className={styles.summary}>
     <div className={styles.energyRow}>
-      <InsightRing segments={hasTarget && !uncertain ? [{value:summary.calories,color:"#286a58"}] : []}
+      <InsightRing segments={hasTarget && !uncertain ? [{value:summary.calories,color:"#b91858"}] : []}
         total={hasTarget ? target : 0} label={hasTarget && !uncertain ? "Daily calorie target progress" : `${number.format(summary.calories)} estimated kcal logged`}
         progress={hasTarget && !uncertain ? {value:percent!,text:`${number.format(summary.calories)} of ${number.format(target)} kcal logged (${percent}%)`} : undefined}>
-        <Flame size={18} /><strong>{number.format(summary.calories)}</strong><small>kcal logged</small>
+        <strong className={styles.energyNumber} data-compact={number.format(summary.calories).length>6}>{number.format(summary.calories)}</strong><small>kcal logged</small>
       </InsightRing>
       <div className={styles.energyCopy}>
-        <small>{uncertain ? "Partial energy estimate" : "Energy logged"}</small>
+        <small className={styles.energyCaption}><Flame size={15} />{uncertain ? "Partial energy estimate" : "Energy logged"}</small>
         <strong>{summary.count} {summary.count === 1 ? "meal" : "meals"} logged</strong>
         {hasTarget && <div className={styles.target}><small>Daily target</small><strong>{number.format(target)} kcal</strong></div>}
         {hasTarget && !uncertain && <div className={styles.targetRow}><strong>{summary.calories <= target

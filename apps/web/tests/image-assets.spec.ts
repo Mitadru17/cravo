@@ -16,7 +16,10 @@ test("pre-sized static photos avoid optimizer routing on landing and signed-in s
     if (new URL(request.url()).pathname === "/_next/image") optimizedRequests.push(request.url());
   });
   await page.goto("/");
-  await expectLocalPicture(page.locator(".landing-photo img"));
+  const heroPhotos=page.locator(".landing-photo img");
+  await expect(heroPhotos).toHaveCount(2);
+  await expectLocalPicture(heroPhotos.nth(0));
+  await expectLocalPicture(heroPhotos.nth(1));
   await page.goto("/login");
   await expectLocalPicture(page.locator(".access-art img"));
 

@@ -87,10 +87,20 @@ export default function Landing() {
           <Link className="button secondary" href="/demo">Try the demo</Link></> : <Link className="button secondary" href="/today">Open Cravo <ArrowRight size={18} /></Link>}</div>
         <div className="landing-features"><span><ChefHat size={18} /> Easy Indian meals</span><span><Wallet size={18} /> A food budget in ₹</span><span><Clock3 size={18} /> Your time, your kitchen</span></div>
       </div>
-      <div className="landing-photo"><Image src="/food/thali.webp" fill sizes="(max-width: 780px) 100vw, 52vw"
-        alt="A home-style Indian thali with dal, rice and green beans" preload unoptimized />
-        <div className="landing-photo-caption"><span>THE CRAVO KITCHEN</span><small>Good food begins at home.</small></div>
-        <div className="photo-note"><ChefHat size={22} /><span><strong>Built for everyday kitchens</strong><small>Even if all you have is a kettle.</small></span></div>
+      <div className="landing-photo" aria-label="A glimpse of the Cravo kitchen">
+        <figure className="landing-ticket landing-ticket-main">
+          <div className="landing-ticket-label"><ChefHat size={16} /> THE CRAVO KITCHEN</div>
+          <div className="landing-ticket-photo"><Image src="/food/thali.webp" fill sizes="(max-width: 780px) 46vw, 28vw"
+            alt="A home-style Indian thali with dal, rice and green beans" preload unoptimized /></div>
+          <figcaption><strong>Cook what you love.</strong><small>Good food begins at home.</small></figcaption>
+        </figure>
+        <figure className="landing-ticket landing-ticket-side">
+          <div className="landing-ticket-label"><Wallet size={16} /> YOUR FOOD BUDGET</div>
+          <div className="landing-ticket-photo"><Image src="/food/lemon-chana-chaat.webp" fill sizes="(max-width: 780px) 42vw, 23vw"
+            alt="Lemon chana chaat, an example of a pantry-friendly meal" unoptimized /></div>
+          <figcaption><strong>Spend on your terms.</strong><small>Even with a simple kitchen.</small></figcaption>
+        </figure>
+        <div className="landing-photo-badge"><CookingPot size={17} /> Make it work for you.</div>
       </div>
     </section>
     <section className="landing-journey" aria-labelledby="journey-title">

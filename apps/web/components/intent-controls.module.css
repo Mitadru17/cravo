@@ -1,19 +1,19 @@
-.settings { display: grid; gap: 13px; margin-top: 12px; padding: 14px; border: 1px solid #a0b7aa80; border-radius: 12px; background: #143e32; color: #fff; }
+.settings { display: grid; gap: 13px; margin-top: 12px; padding: 14px; border: 1px solid #cda4b780; border-radius: 12px; background: #51273e; color: #fff; }
 .limits { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 10px; }
 .limits label { display: grid; gap: 6px; min-width: 0; }
-.limits label > span { display: flex; align-items: center; gap: 6px; font-weight: 650; font-size: .82rem; color: #f4f7ef; }
+.limits label > span { display: flex; align-items: center; gap: 6px; font-weight: 650; font-size: .82rem; color: #fff8ee; }
 .limits input { width: 100%; min-width: 0; font-size: .9rem; min-height: 44px; }
-.limits input::placeholder { color: #536759; opacity: 1; }
+.limits input::placeholder { color: #654c58; opacity: 1; }
 .choices { border: 0; padding: 0; min-width: 0; margin: 0; }
-.choices legend { font-size: .83rem; color: #f2f7ef; font-weight: 650; margin-bottom: 5px; }
+.choices legend { font-size: .83rem; color: #fff8ee; font-weight: 650; margin-bottom: 5px; }
 .choices > div { display: flex; flex-wrap: wrap; gap: 6px; }
 .choices .choice { display: block; position: relative; }
 .choice input[type=radio] { position: absolute; width: 1px; height: 1px; overflow: hidden; opacity: 0; }
 .choice span { display: inline-flex; align-items: center; gap: 5px; min-height: 44px; padding: 7px 10px;
-  font-size: .8rem; font-weight: 600; color: #f4f7ef; background: #285647; border: 1px solid #709984; border-radius: 8px; cursor: pointer; }
-.choice input:checked + span { color: #163c2c; background: #eaf2e5; border-color: #eaf2e5; box-shadow: inset 0 0 0 1px #eaf2e5; }
-.choice input:focus-visible + span { outline: 3px solid #f6c967; outline-offset: 2px; }
-.choice span:hover { border-color: #f4f7ef; }
+  font-size: .8rem; font-weight: 600; color: #fff8ee; background: #6a3b52; border: 1px solid #b78ea1; border-radius: 8px; cursor: pointer; }
+.choice input:checked + span { color: #51273e; background: #d3f58a; border-color: #d3f58a; box-shadow: inset 0 0 0 1px #d3f58a; }
+.choice input:focus-visible + span { outline: 3px solid #d3f58a; outline-offset: 2px; }
+.choice span:hover { border-color: #fff8ee; }
 .recording:global(.intent-mic) { color: #861f20; background: #fff0ed; border-color: #e9a8a9; }
 @media(max-width:480px) {
   .settings { padding: 10px; }

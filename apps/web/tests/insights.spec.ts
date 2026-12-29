@@ -84,3 +84,28 @@ test("settings recover from a failed resource request without leaving the page",
   await page.getByRole("button",{name:"Retry food preferences"}).click();
   await expect(page.getByRole("group",{name:"Favorite cuisines"})).toBeVisible();
 });
+
+test("calorie number fits inside the larger ring at desktop and mobile widths; budget ring is selectable",async({page})=>{
+  await page.goto("/demo");
+  await page.getByRole("button",{name:"Open demo"}).click();
+  const budget=page.locator(".today-budget");
+  await expect(budget.getByRole("progressbar",{name:"Food budget used"})).toBeVisible();
+  await budget.getByRole("button",{name:"Remaining",exact:true}).click();
+  await expect(budget.getByRole("progressbar",{name:"Food budget remaining"})).toBeVisible();
+  await budget.getByRole("button",{name:"Used",exact:true}).click();
+  await expect(budget.getByRole("progressbar",{name:"Food budget used"})).toBeVisible();
+  const calories=page.getByRole("progressbar",{name:"Daily calorie target progress"});
+  await expect(calories).toBeVisible();
+  for(const width of [1366,390]){
+    await page.setViewportSize({width,height:768});
+    await expect.poll(()=>calories.evaluate(el=>{
+      const rect=el.getBoundingClientRect();const cx=rect.left+rect.width/2;const cy=rect.top+rect.height/2;
+      const interior=Math.min(rect.width,rect.height)*.35;
+      return [...el.querySelectorAll("strong,small")].every(label=>{
+        const r=label.getBoundingClientRect();
+        return [[r.left,r.top],[r.right,r.top],[r.left,r.bottom],[r.right,r.bottom]].every(([x,y])=>Math.hypot(x-cx,y-cy)<=interior+2);
+      });
+    })).toBe(true);
+    expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+  }
+});

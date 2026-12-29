@@ -13,15 +13,23 @@ import { cash, categories, dateLabel, type Budget, type Budgets, type Expense, t
 import { NutritionSummary, nutritionForDate } from "./nutrition";
 
 export function BudgetMeter({ budget, period }: { budget: Budget; period?:string }) {
-  const percent = Math.round(budget.spent / budget.allocated * 100);
+  const percent = budget.allocated>0 ? Math.round(budget.spent / budget.allocated * 100) : 0;
+  const [ringView,setRingView] = useState<"used" | "remaining">("used");
+  const remaining=ringView==="remaining";
+  const amount=remaining?Math.max(0,budget.remaining):budget.spent;
+  const ringPercent=remaining?Math.max(0,100-percent):percent;
   return <div className={`${chartStyles.budgetMeter} ${period ? chartStyles.dashboardMeter : ""}`}>
-    <InsightRing segments={[{value:budget.spent,color:"var(--ring-accent, #286a58)"}]} total={budget.allocated}
-      label="Food budget used" progress={{value:percent,text:percent + "% used"}}>
-      <strong>{percent}%</strong><small>used</small>
+    <InsightRing segments={[{value:amount,color:remaining?"#50803c":"var(--ring-accent, #b91858)"}]} total={budget.allocated}
+      label={remaining?"Food budget remaining":"Food budget used"} progress={{value:ringPercent,text:ringPercent + (remaining?"% remaining":"% used")}}>
+      <strong>{ringPercent}%</strong><small>{remaining?"remaining":"used"}</small>
     </InsightRing>
     <div className={chartStyles.budgetKey}>
+      <div className={chartStyles.ringModes} aria-label="Budget ring view">
+        <button type="button" aria-pressed={!remaining} onClick={()=>setRingView("used")}>Used</button>
+        <button type="button" aria-pressed={remaining} onClick={()=>setRingView("remaining")}>Remaining</button>
+      </div>
       {period && <div className={chartStyles.balanceGroup}><small>Remaining · {period}</small><strong className="today-balance">{cash(budget.remaining)}</strong></div>}
-      <span><i style={{background:"var(--ring-accent, #286a58)"}} />Spent <strong>{cash(budget.spent)}</strong></span>
+      <span><i style={{background:"var(--ring-accent, #b91858)"}} />Spent <strong>{cash(budget.spent)}</strong></span>
       <span><i />{period ? "Allocated" : budget.remaining >= 0 ? "Remaining" : "Overspent"} <strong>{cash(period ? budget.allocated : Math.abs(budget.remaining))}</strong></span>
     </div>
   </div>;

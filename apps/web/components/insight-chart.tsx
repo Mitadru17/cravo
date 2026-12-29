@@ -4,7 +4,7 @@ import type { ReactNode } from "react";
 import { motion, useReducedMotion } from "motion/react";
 import styles from "./insight-chart.module.css";
 
-export const insightColors = ["#286a58", "#d39c3f", "#7c8cb8", "#bc705b", "#699d9c", "#947a9d"] as const;
+export const insightColors = ["#b91858", "#ba6b1b", "#6656a7", "#50803c", "#378b91", "#96738f"] as const;
 
 export function InsightRing({ segments, total, children, label, progress }: {
   segments: {value:number; color:string; muted?:boolean; active?:boolean; id?:string}[]; total:number; children:ReactNode;
