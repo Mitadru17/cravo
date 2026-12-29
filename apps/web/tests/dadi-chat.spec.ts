@@ -40,7 +40,7 @@ test("Dadi chat keeps the draft, saves real history and confirms clearing it", a
   await chat.getByRole("button",{name:"Clear history"}).click();
   await expect(chat.getByText("What can I help with?")).toBeVisible();
   await chat.getByRole("button",{name:"How many calories today?"}).click();
-  await expect(chat.getByText(/haven't logged any meals today/)).toBeVisible();
+  await expect(chat.getByText(/Your logged meals contain about [\d.]+ kcal/)).toBeVisible();
   expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBe(390);
 });
 
