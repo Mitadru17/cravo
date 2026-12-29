@@ -305,3 +305,51 @@ def test_aloo_paratha_uses_dated_benchmark_for_atta(client, monkeypatch):
     assert result["estimate"]["city"] == "India"
     assert result["estimate"]["paise_per_kg"] == 3819
     assert any(row["vendor"] == "BigBasket" and row["price"] == 7148 for row in result["items"])
+
+
+def test_usal_and_vada_pav_have_complete_dated_planning_costs(client, monkeypatch):
+    from datetime import date
+
+    from cravo import acquisition, recommend
+    from cravo.config import SessionLocal
+    from cravo.models import Recipe
+
+    day = date(2026, 12, 29)
+    with SessionLocal() as db:
+        prices = recommend.regional_prices(db, "Bengaluru", day)
+        for recipe_id in ("usal", "vada-pav", "aloo-paratha", "besan-chilla"):
+            meal = recommend.recipe_view(db.get(Recipe, recipe_id), prices, day)
+            assert meal["pricing"] == "estimated", (recipe_id, meal["ingredients"])
+            assert meal["cost"] > 0
+        for ingredient_id in (
+            "dry-moong",
+            "coconut",
+            "fdc-170106",
+            "besan",
+            "mustard-seed",
+            "curry-leaves",
+        ):
+            assert prices[ingredient_id].city == "India"
+            assert "public pack snapshot" in prices[ingredient_id].source
+        assert "fdc-174210" not in prices  # Unknown shrimp prices do not get fabricated.
+    account(client)
+    monkeypatch.setattr(acquisition, "today", lambda: day)
+    for recipe_id in ("usal", "vada-pav"):
+        response = (
+            client.post(
+                "/food/compare",
+                json={
+                    "recipe_id": recipe_id,
+                    "cap": 20000,
+                    "minutes": 90,
+                    "local_minutes": 10,
+                },
+            )
+            .raise_for_status()
+            .json()
+        )
+        home = next(option for option in response["options"] if option["channel"] == "home")
+        assert home["confidence"] == "estimate"
+        assert home["checkout"] > 0
+        assert home["per_serving"] > 0
+        assert all(row["paise_per_kg"] is not None for row in home["rows"])

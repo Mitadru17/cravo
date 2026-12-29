@@ -187,7 +187,7 @@ export function CompareResult({ result, compact = false }: { result:Comparison; 
           {option.observed_at && <p>Observed {dateLabel(option.observed_at)}</p>}</div>
           <span className="chip">{option.confidence === "observation" ? "Observed" : option.confidence === "pantry" ? "From pantry" : "Estimate"}</span></div>
         <dl className="acquisition-facts">
-          <div><dt>{option.channel === "home" ? "Estimated spending" : option.checkout === null && option.subtotal != null ? option.missing?.length ? "Matched packs subtotal" : "Whole packs subtotal" : "Checkout cash"}</dt><dd>{option.checkout === null ? option.subtotal != null ? cash(option.subtotal) : "Unknown" : cash(option.checkout)}</dd></div>
+          <div><dt>{option.channel === "home" ? option.missing?.length && option.subtotal != null ? "Priced ingredients only" : "Estimated spending" : option.checkout === null && option.subtotal != null ? option.missing?.length ? "Matched packs subtotal" : "Whole packs subtotal" : "Checkout cash"}</dt><dd>{option.checkout === null ? option.subtotal != null ? cash(option.subtotal) : "Unknown" : cash(option.checkout)}</dd></div>
           <div><dt>Per serving used</dt><dd>{option.per_serving === null ? "Unknown" : cash(option.per_serving)}</dd></div>
           <div><dt>Total time</dt><dd>{option.minutes === null ? "Unknown" : option.minutes + " min"}</dd></div>
         </dl>

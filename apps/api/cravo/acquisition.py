@@ -399,6 +399,13 @@ def compare(db, user_id, profile, recipe, body, balance, *, current_context=None
         if all(part["paise_per_kg"] is not None for part in needs)
         else None
     )
+    unknown_names = [part["name"] for part in needs if part["paise_per_kg"] is None]
+    known_needs = [part for part in needs if part["paise_per_kg"] is not None]
+    known_subtotal = (
+        sum(ceil_div(part["missing"] * part["paise_per_kg"], 1000) for part in known_needs)
+        if known_needs
+        else None
+    )
     owned_cost = (
         sum(ceil_div(part["pantry"] * part["paise_per_kg"], 1000) for part in parts)
         if known_costs
@@ -484,8 +491,10 @@ def compare(db, user_id, profile, recipe, body, balance, *, current_context=None
             if not needs or body.local_minutes is not None
             else None
         ),
-        cook_problems,
+        cook_problems + (["Unpriced ingredients: " + ", ".join(unknown_names)] if unknown_names else []),
         rows=parts,
+        subtotal=known_subtotal if unknown_names else None,
+        missing=unknown_names,
         prep=meal["minutes"],
         acquisition=(body.local_minutes if needs else 0),
         source="Your pantry and dated ingredient budget references (sample model or official retail benchmark)",

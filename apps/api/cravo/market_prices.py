@@ -287,3 +287,25 @@ def consumer_price_estimates(day):
                 paise_per_kg=amount,
                 source="Department of Consumer Affairs · India retail average (dated benchmark)",
             )
+
+
+def published_pack_estimates(day):
+    """Planning-only gram costs derived from manually reviewed public pack snapshots."""
+    from .public_prices import SOURCES
+
+    for item in SOURCES["groceries"]:
+        key = item.get("ingredient_id")
+        if not key or not item.get("planning_note") or item.get("city"):
+            continue
+        observed = date.fromisoformat(item["checked_at"])
+        weight = grams(item["pack"]) or item.get("min_grams")
+        if not weight or not day - timedelta(days=60) <= observed <= day:
+            continue
+        amount = (item["price"] * 1000 + weight - 1) // weight
+        yield Price(
+            ingredient_id=key,
+            city="India",
+            observed_on=observed,
+            paise_per_kg=amount,
+            source=f"{item['vendor']} public pack snapshot (not local); {item['planning_note']}",
+        )

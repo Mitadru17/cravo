@@ -216,7 +216,7 @@ def ingredient_estimate(db, city, term):
     if not ingredient:
         return None
     day = today()
-    price = regional_prices(db, city, day).get(ingredient.id)
+    price = regional_prices(db, city, day, [ingredient.id]).get(ingredient.id)
     if not price or (day - price.observed_on).days > PRICE_LIFETIME:
         return None
     return {

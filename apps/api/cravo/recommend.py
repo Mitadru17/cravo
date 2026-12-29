@@ -120,9 +120,9 @@ def regional_prices(db, city, day, ingredient_ids=None):
     result = {price.ingredient_id: price for price in prices}
     # Only use the documented India-wide retail benchmark for otherwise missing
     # per-kilogram ingredients. It is an estimate, never a city/shop observation.
-    from .market_prices import consumer_price_estimates
+    from .market_prices import consumer_price_estimates, published_pack_estimates
 
-    for fallback in consumer_price_estimates(day):
+    for fallback in (*consumer_price_estimates(day), *published_pack_estimates(day)):
         if ingredient_ids is not None and fallback.ingredient_id not in keys:
             continue
         current = result.get(fallback.ingredient_id)

@@ -212,12 +212,18 @@ def grocery_rows(query, selected, acceptable):
         "potatoes": "potato",
     }.get(term, term)
     size, unit = food_graph.weight(query)
+    ingredient_keys = {
+        key
+        for key, aliases in food_graph.ALIASES.items()
+        if term == food_graph.words(key) or term in aliases
+    }
     sources = []
     for source in SOURCES["groceries"]:
         title, pack = source["title"], source["pack"]
         if source.get("city") and source["city"] != selected["city"]:
             continue
-        if not matches(term, title) or not acceptable(term, title):
+        tagged_match = len(ingredient_keys) == 1 and source.get("ingredient_id") in ingredient_keys
+        if (not tagged_match and not matches(term, title)) or not acceptable(term, title):
             continue
         if size and unit and (size, unit) != grocery_provider.pack_size(pack):
             # An explicitly variable-weight pack is only comparable as a range.
