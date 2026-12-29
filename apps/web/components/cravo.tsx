@@ -143,6 +143,17 @@ function Today({ profile, data, result, featured, onMeal, onBudget, onExpense, a
       <button className="button secondary" onClick={() => onExpense()}><Plus size={17} /> Log expense</button>
     </div>
     <MealIntent onMeal={onMeal} onExpense={onExpense} />
+    <section className="dashboard-shortcuts">
+      <div className="section-heading"><h2>Quick actions</h2></div>
+      <div className="dashboard-action-grid">
+        <Link href="/recipes" className="dashboard-action has-photo"><span className="dashboard-action-photo"><Image src="/food/masoor-dal-and-rice.webp" alt="" fill sizes="160px" unoptimized /></span><strong>Find recipes</strong><ArrowUpRight size={16} /></Link>
+        <Link href="/check-in" className="dashboard-action"><span className="dashboard-action-icon"><Utensils size={24} /></span><strong>Meal check-in</strong><ArrowUpRight size={16} /></Link>
+        <Link href="/pantry/import" className="dashboard-action"><span className="dashboard-action-icon"><ScanLine size={24} /></span><strong>Scan groceries</strong><ArrowUpRight size={16} /></Link>
+        <Link href="/pantry" className="dashboard-action"><span className="dashboard-action-icon"><PackageOpen size={24} /></span><strong>My pantry</strong><ArrowUpRight size={16} /></Link>
+        <Link href="/plan" className="dashboard-action"><span className="dashboard-action-icon"><CalendarDays size={24} /></span><strong>Plan meals</strong><ArrowUpRight size={16} /></Link>
+        <Link href="/reminders" className="dashboard-action"><span className="dashboard-action-icon"><Bell size={24} /></span><strong>Reminders</strong><ArrowUpRight size={16} /></Link>
+      </div>
+    </section>
     <div className={`after-intent ${nutritionStyles.overview}`}>
       <section className="today-budget">
         <div className="section-heading"><h2><Wallet size={20} /> Food budget</h2><Link href="/budget" className="icon-button" aria-label="Open food budget"><ArrowUpRight size={21} /></Link></div>
@@ -160,17 +171,6 @@ function Today({ profile, data, result, featured, onMeal, onBudget, onExpense, a
         {profile.reminder && !checkedInToday && <Link className="check-reminder" href="/check-in"><Leaf size={17} /> Do a daily check-in <ArrowDownRight size={16} /></Link>}
       </section>
     </div>
-    <section className="dashboard-shortcuts">
-      <div className="section-heading"><h2>Quick actions</h2></div>
-      <div className="dashboard-action-grid">
-        <Link href="/recipes" className="dashboard-action has-photo"><span className="dashboard-action-photo"><Image src="/food/masoor-dal-and-rice.webp" alt="" fill sizes="160px" unoptimized /></span><strong>Find recipes</strong><ArrowUpRight size={16} /></Link>
-        <Link href="/check-in" className="dashboard-action"><span className="dashboard-action-icon"><Utensils size={24} /></span><strong>Meal check-in</strong><ArrowUpRight size={16} /></Link>
-        <Link href="/pantry/import" className="dashboard-action"><span className="dashboard-action-icon"><ScanLine size={24} /></span><strong>Scan groceries</strong><ArrowUpRight size={16} /></Link>
-        <Link href="/pantry" className="dashboard-action"><span className="dashboard-action-icon"><PackageOpen size={24} /></span><strong>My pantry</strong><ArrowUpRight size={16} /></Link>
-        <Link href="/plan" className="dashboard-action"><span className="dashboard-action-icon"><CalendarDays size={24} /></span><strong>Plan meals</strong><ArrowUpRight size={16} /></Link>
-        <Link href="/reminders" className="dashboard-action"><span className="dashboard-action-icon"><Bell size={24} /></span><strong>Reminders</strong><ArrowUpRight size={16} /></Link>
-      </div>
-    </section>
     {alerts.length > 0 && <div className="reminder"><Bell size={17} /><span>{alerts[0].title}</span><Link href="/reminders">See reminders</Link></div>}
     {profile.reminder && !alerts.length && budget && budget.daily_left < 2500 &&
       <div className="reminder"><Wallet size={17} /><span>Your food allowance is tight today.</span><Link href="/budget">Review budget</Link></div>}

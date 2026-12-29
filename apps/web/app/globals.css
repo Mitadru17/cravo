@@ -1332,3 +1332,40 @@ input:focus-visible, select:focus-visible { outline-offset: 2px; }
   .toolbar-menu {flex-basis:38px;width:38px;height:40px;min-height:40px;}
 }
 @media(max-width:360px){.toolbar-activity{display:none;}.toolbar-context{gap:2px;}.toolbar .location-button span{max-width:6ch;}}
+
+/* Compact desktop Today: important controls and the two daily summaries remain near the fold. */
+@media(min-width:1001px){
+  .content:has(.today-heading){padding-top:17px;gap:13px;}
+  .content:has(.today-heading) .today-heading{padding-bottom:8px;}
+  .today-heading h1{font-size:clamp(2.15rem,3vw,2.75rem);}
+  .today-heading p{margin-top:2px;}
+  .content:has(.today-heading) .demo-note{margin-bottom:-5px;}
+  .meal-intent{margin-bottom:0;}
+  .intent-content{padding:22px 24px;}
+  .intent-content h2{max-width:none;font-size:clamp(2rem,2.9vw,2.65rem);line-height:1.06;margin-bottom:5px;}
+  .intent-content > p{margin:5px 0 13px;max-width:none;line-height:1.45;}
+  .intent-photo{min-height:215px;}
+  .intent-form{gap:8px;}
+  .intent-input input,.intent-input .sunny{min-height:44px;}
+  .intent-suggestions button{min-height:38px;padding:5px 10px;}
+  .intent-tune summary{padding:3px 0 0;}
+  .intent-results:empty{display:none;margin:0;}
+  .dashboard-shortcuts{gap:5px;}
+  .dashboard-shortcuts .section-heading h2{font-size:1.12rem;line-height:1.2;}
+  .dashboard-action-grid{grid-template-columns:repeat(6,minmax(0,1fr));gap:7px;}
+  .dashboard-action{min-height:60px;flex-direction:row;align-items:center;justify-content:flex-start;padding:8px 24px 8px 8px;gap:7px;}
+  .dashboard-action-icon{width:35px;height:35px;flex:0 0 35px;border-radius:8px;}
+  .dashboard-action-icon svg{width:20px;height:20px;}
+  .dashboard-action-photo{width:42px;height:35px;flex:0 0 42px;}
+  .dashboard-action strong{font-size:.8rem;}
+  .dashboard-action > svg{top:8px;right:6px;width:13px;}
+  .after-intent .surface,.after-intent .today-budget{padding:15px;}
+  .after-intent .surface > .section-heading{margin-bottom:7px;}
+  .after-intent .surface > .section-heading h2,.after-intent .today-budget h2{font-size:1.32rem;}
+  .after-intent .today-balance{font-size:clamp(2rem,3vw,2.6rem);margin:2px 0;}
+  .after-intent .today-budget .muted{margin:0;}
+  .after-intent .today-allowance{padding-top:8px;}
+}
+@media(min-width:1001px) and (max-width:1180px){
+  .dashboard-action-grid{grid-template-columns:repeat(3,minmax(0,1fr));}
+}

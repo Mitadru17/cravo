@@ -102,3 +102,20 @@
   .waiting svg { animation: none; }
   .dock * { transition: none !important; }
 }
+/* With the permanent sidebar gone, keep the closed companion in a dedicated corner.
+   On touch screens, show one compact horizontal dock rather than a tall floating portrait. */
+@media(min-width:1001px) {
+  .dock:not(.open):global(.dadi-dock) {left:auto;right:18px;bottom:18px;}
+  .dock:not(.open) .controls {left:auto;right:calc(100% + 4px);}
+  .dock:not(.open) :global(.dadi-bubble) {left:auto;right:0;}
+}
+@media(max-width:800px){
+  .dock:not(.open):global(.dadi-dock){right:8px;bottom:calc(62px + env(safe-area-inset-bottom));}
+  .dock:not(.open) .header{flex-direction:row;gap:4px;padding:3px;background:var(--surface);border:1px solid #cbd8ce;border-radius:999px;box-shadow:0 3px 12px #102d2320;}
+  .dock:not(.open) .character :global(.dadi-visual){width:32px;height:32px;border-radius:50%;}
+  .dock:not(.open) .character :global(.dadi-visual) img{width:30px;height:32px;}
+  .dock:not(.open) .trigger{min-height:40px;padding:6px 9px;box-shadow:none;}
+  .dock:not(.open) .controls{position:static;}
+  .dock:not(.open) .icon{width:40px;height:40px;border-radius:50%;}
+  .dock:not(.open) :global(.dadi-bubble){bottom:calc(100% + 5px);right:0;left:auto;max-width:min(190px,70vw);}
+}
