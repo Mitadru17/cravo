@@ -20,6 +20,7 @@ test("offline demo renders local data without requesting external assets",async(
   await page.goto("/recipes?q=Banana+kettle+oats");
   await page.getByRole("button",{name:"View Banana kettle oats",exact:true}).click();
   const recipe=page.getByRole("dialog");
+  await recipe.getByRole("button",{name:"Cooking",exact:true}).click();
   await recipe.getByText("Cooking videos",{exact:true}).click();
   await expect(recipe.getByText(/Offline tutorials/)).toBeVisible();
   await expect(recipe.getByRole("group",{name:"More tutorials"})).toBeVisible();
