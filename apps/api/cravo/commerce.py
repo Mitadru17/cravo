@@ -9,7 +9,16 @@ from fastapi import APIRouter, HTTPException, Query, Request
 from pydantic import Field, StringConstraints
 from sqlalchemy import func, or_, select
 
-from . import acquisition, food_graph, grocery_provider, location, market_prices, public_prices, swiggy
+from . import (
+    acquisition,
+    config,
+    food_graph,
+    grocery_provider,
+    location,
+    market_prices,
+    public_prices,
+    swiggy,
+)
 from .auth import DB, Account
 from .config import today
 from .models import Ingredient, Recipe, RetailObservation, ShopQuote, now
@@ -79,7 +88,8 @@ def observed_row(row):
         "pack_quantity": quantity,
         "pack_unit": unit,
         **row,
-        "fresh": acquisition.aware(now()) - acquisition.aware(datetime.fromisoformat(row["observed_at"]))
+        "fresh": not config.OFFLINE
+        and acquisition.aware(now()) - acquisition.aware(datetime.fromisoformat(row["observed_at"]))
         <= timedelta(days=1),
     }
 
@@ -259,6 +269,22 @@ def groceries(
     term = search_term(q)
     size, unit = food_graph.weight(q)
     ingredient = grocery_ingredient(db, term)
+    if config.OFFLINE:
+        # Keep static storefront snapshots in /grocery-web with separate source labels.
+        # Never imply local stock or live retailer access for a saved observation.
+        return {
+            "items": [],
+            "location": selected,
+            "state": "offline",
+            "message": "Offline mode: showing stored public price references and planning estimates. No live stock, delivery fees or checkout totals are verified.",
+            "estimate": ingredient_estimate(db, selected["city"], term, ingredient),
+            "references": market_prices.grocery_references(
+                db,
+                selected["city"],
+                ingredient.id if ingredient else singular_ingredient(term),
+                name=ingredient.name if ingredient else None,
+            ),
+        }
     if not pin:
         return {
             "items": [],
@@ -525,7 +551,7 @@ def prepared(
     rows = []
     for quote in db.scalars(query.order_by(ShopQuote.observed_at.desc(), ShopQuote.id.desc()).limit(35)):
         evidence = quote.evidence or {}
-        fresh = acquisition.is_fresh(quote, now())
+        fresh = not config.OFFLINE and acquisition.is_fresh(quote, now())
         total = (
             evidence.get("total")
             if evidence.get("kind") == "checkout"
@@ -547,5 +573,7 @@ def prepared(
                 else None,
             }
         )
-    live, swiggy_status = swiggy.menu_items(request, selected, q.strip(), cap)
+    live, swiggy_status = (
+        ([], "offline") if config.OFFLINE else swiggy.menu_items(request, selected, q.strip(), cap)
+    )
     return {"items": live + rows, "location": selected, "swiggy_status": swiggy_status}

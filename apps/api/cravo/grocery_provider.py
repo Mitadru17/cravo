@@ -7,6 +7,7 @@ from threading import Lock
 import httpx
 from fastapi import HTTPException
 
+from . import config
 from .config import PRODUCTION
 from .discovery import cached, reserve, valid_url
 from .models import now
@@ -154,6 +155,8 @@ def provider_key():
 
 
 def postal_directory(city):
+    if config.OFFLINE:
+        return []
     key = provider_key()
     if not key:
         return []
@@ -180,6 +183,8 @@ def postal_directory(city):
 
 
 def search_packs(query, pincode, *, retailer=None):
+    if config.OFFLINE:
+        raise HTTPException(503, "Offline mode: only stored price references are available.")
     key = provider_key()
     if not key:
         message = (

@@ -68,7 +68,7 @@ function useWebPrices<T>(route:string, query:string, scope:string, cap?:number|n
 }
 
 function webScope(row: PublicPrice, pin?:string) {
-  if (row.source === "historical") return "Historical reference"+(row.expires ? " · expired "+dateLabel(row.expires,{day:"numeric",month:"short",year:"numeric"}) : row.checked_at ? " · reviewed "+dateLabel(row.checked_at,{day:"numeric",month:"short",year:"numeric"}) : "")+" · Not a live price";
+  if (row.source === "historical") return "Historical reference"+(row.checked_at ? " · reviewed "+dateLabel(row.checked_at,{day:"numeric",month:"short",year:"numeric"}) : " · Date not recorded")+" · Not a live price";
   if (row.source === "indexed") return "Published price snapshot"+(row.checked_at ? " · "+dateLabel(row.checked_at) : "")+" · Delivery unverified";
   return (pin ? "Web check near " + pin : "Public web price · Delivery unverified") +
     (row.checked_at ? " · " + dateLabel(row.checked_at) : "");
@@ -231,7 +231,7 @@ function GrocerySearch({ query, amount, account }: {query: string;amount:number;
       <div className="section-heading"><div><h2>Check nearby retailers</h2><p className="muted">Open a store to confirm delivery to {location.pincode || "your address"}.</p></div>
         <Link className="text-button" href="/markets"><MapIcon size={17} /> Find local shops</Link></div>
       <ul>{groceryStores.map(([key,vendor]) => {
-        const published = web?.find(row => row.vendor === vendor && row.source !== "historical");
+        const published = web?.find(row => row.vendor === vendor && (row.source !== "historical" || result?.state === "offline"));
         const local = exact.filter(row => row.vendor === vendor && row.price != null && row.available !== false);
         const observed = near.filter(row => row.vendor === vendor && row.price != null);
         const cheapest = (local.length ? local : published ? [] : observed)
@@ -248,7 +248,7 @@ function GrocerySearch({ query, amount, account }: {query: string;amount:number;
             <small aria-live="polite">{checking || (!web && !result) ? "Checking prices…" : check?.error || check?.result?.state === "unavailable" || result?.state === "unavailable"
               ? "Check price in store" : "No price published"}</small>}
           <div className="retailer-tile-actions">
-            <button className="text-button" type="button" disabled={checking || loading}
+            <button className="text-button" type="button" disabled={checking || loading || result?.state === "offline"}
               onClick={() => cheapest ? showOffers(vendor) : void checkStore(key)}
               aria-pressed={cheapest ? activeStore === vendor : undefined}
               aria-label={(cheapest ? "Filter " : "Look up prices at ") + vendor}>{cheapest ? "Offers" : "Recheck"}</button>
@@ -262,7 +262,7 @@ function GrocerySearch({ query, amount, account }: {query: string;amount:number;
     {query && location.pincode && !result && !error && <p role="status" className="surface">Looking up offers for {query} in {location.pincode}…</p>}
     {error && <div className="retry"><Alert>{error}</Alert><button type="button" className="button secondary" onClick={() => startSearch(query)}>Try again</button></div>}
     {result && !rows.length && <section className="surface phase7-flow" aria-labelledby="grocery-offers">
-      <div role="status"><h2 id="grocery-offers">{result.state === "unavailable" ? "Live retailer feeds unavailable" : web?.length ? "No delivery-area observations" : "No matching listings for " + query}</h2>
+      <div role="status"><h2 id="grocery-offers">{result.state === "offline" ? "Offline price references" : result.state === "unavailable" ? "Live retailer feeds unavailable" : web?.length ? "No delivery-area observations" : "No matching listings for " + query}</h2>
         <p className="muted">{result.state === "unavailable" ? "Live shelf prices could not be retrieved. Use the published prices or regional planning estimate above when available, or open a store directly." : result.message}</p></div>
       {!!result.references?.length && <div><h3>Reference prices</h3>
         <p className="muted">Use these to estimate your budget. Check the retailer for stock and checkout prices.</p>
@@ -477,7 +477,7 @@ function PreparedSearch({ query, cap }: {query: string; cap: string}) {
             <ProviderMark provider={provider} />
             <div><h3>{provider}</h3><p>{!query ? "Search a dish to find prices" : priced.length
               ? (priced.length === 1 ? "1 price" : priced.length + " prices") + (limit ? " within budget" : "")
-              : above.length ? "Matching dishes above your budget" : (!web || !result) && !error ? "Checking prices…" : historical.length ? "Historical reference prices only" : provider === "Zomato" ? "Account API requires Zomato approval" : provider === "Swiggy" && swiggy === "approval_required" ? "Account connection requires Swiggy approval" : provider === "Swiggy" && swiggy === "deployment_not_ready" ? "Secure hosted connection not ready" :
+              : above.length ? "Matching dishes above your budget" : (!web || !result) && !error ? "Checking prices…" : historical.length ? "Historical reference prices only" : provider === "Zomato" ? "Account API requires Zomato approval" : provider === "Swiggy" && swiggy === "offline" ? "Offline: live account connection disabled" : provider === "Swiggy" && swiggy === "approval_required" ? "Account connection requires Swiggy approval" : provider === "Swiggy" && swiggy === "deployment_not_ready" ? "Secure hosted connection not ready" :
               provider === "Toing" || provider === "Ownly" ? "Check prices in the app" : "No matching price found"}</p></div>
             <a className="text-button" href={appUrl} target="_blank" rel="noreferrer">Open {provider} <ArrowUpRight size={15} /></a>
           </div>

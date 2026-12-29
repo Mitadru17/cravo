@@ -12,7 +12,7 @@ from urllib.robotparser import RobotFileParser
 import httpx
 from fastapi import HTTPException
 
-from . import discovery, food_graph, grocery_provider, location
+from . import config, discovery, food_graph, grocery_provider, location
 from .config import PRODUCTION, today
 from .models import now
 
@@ -27,6 +27,8 @@ MAX_BYTES = 2_000_000
 
 
 def web_page(url):
+    if config.OFFLINE:
+        return None
     host = urlsplit(url).netloc
     if not discovery.valid_url(url, HOSTS):
         return None
@@ -144,6 +146,8 @@ def matches(query, title):
 
 
 def catalog_sources(term, size, unit, acceptable):
+    if config.OFFLINE:
+        return []
     # Public catalogue access is not a grant to redistribute its data.
     # A deployment must explicitly confirm provider permission first.
     if PRODUCTION and os.getenv("REWALTO_PUBLIC_USE_CONFIRMED") != "1":
@@ -204,7 +208,7 @@ def snapshot_source(source):
     """Keep a dated public reference when live data disappears; never refresh its expiry."""
     if source.get("checked_at") and source["checked_at"][:10] > today().isoformat():
         return None
-    if source.get("historical_reference") is True:
+    if config.OFFLINE or source.get("historical_reference") is True:
         return "historical"
     expiry = source.get("expires")
     if not expiry:
@@ -241,7 +245,7 @@ def grocery_rows(query, selected, acceptable, ingredient_id=None):
             if not (unit == "g" and source.get("min_grams", 0) <= size <= source.get("max_grams", 0)):
                 continue
         sources.append(source)
-    if not sources and len(term) >= 2:
+    if not config.OFFLINE and not sources and len(term) >= 2:
         # Query the confirmed provider when permitted. Exact catalogue aliases
         # can broaden the search without pretending an unrelated product matches.
         sources = catalog_sources(term, size, unit, acceptable)
@@ -255,7 +259,12 @@ def grocery_rows(query, selected, acceptable, ingredient_id=None):
         title, pack = source["title"], source["pack"]
         quantity, pack_unit = grocery_provider.pack_size(pack)
         url, near_pin = source["url"], ""
-        if source["vendor"] == "Blinkit" and source.get("sku") and selected["pincode"]:
+        if (
+            not config.OFFLINE
+            and source["vendor"] == "Blinkit"
+            and source.get("sku")
+            and selected["pincode"]
+        ):
             # The delivery post office is a better proxy than the polygon centre for a large PIN.
             centre = next(
                 (
@@ -273,7 +282,7 @@ def grocery_rows(query, selected, acceptable, ingredient_id=None):
             if scope == "postal area":
                 url += "?" + urlencode({"lat": lat, "lon": lon})
                 near_pin = selected["pincode"]
-        page = web_page(url) if source.get("sku") else None
+        page = web_page(url) if source.get("sku") and not config.OFFLINE else None
         price, photo = None, None
         if page:
             try:
@@ -345,6 +354,8 @@ def magicpin_menu(page):
 
 
 def local_menus(selected, known):
+    if config.OFFLINE:
+        return []
     city = "Bangalore" if selected["city"] == "Bengaluru" else selected["city"]
     area = menu_area(selected, known)
     if not area:
@@ -388,7 +399,7 @@ def food_rows(query, selected, cap=None):
     elif selected["city"] == "Bengaluru" and selected["pincode"] in {"560059", "560060", "560098"}:
         known = [menu for menu in known if "sanjay nagar" not in menu["area"].casefold()]
     for menu in known + [{"vendor": "Magicpin", "url": url} for url in local_menus(selected, known)]:
-        if menu["vendor"] == "Magicpin":
+        if menu["vendor"] == "Magicpin" and not config.OFFLINE:
             page = web_page(menu["url"])
             if page:
                 try:

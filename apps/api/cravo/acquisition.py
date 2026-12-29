@@ -7,7 +7,7 @@ from itertools import combinations
 from fastapi import HTTPException
 from sqlalchemy import select
 
-from . import grocery_provider, market_prices
+from . import config, grocery_provider, market_prices
 from .config import IST, today
 from .inventory import totals as available_pantry
 from .models import (
@@ -169,6 +169,8 @@ def shelf_offers(db, needs, pin, instant):
 
 
 def refresh_shelf(db, parts, pin):
+    if config.OFFLINE:
+        return ["Offline mode: stored prices only; retailer refresh is disabled."]
     from .food_graph import remember_retail
     from .grocery_provider import search_packs
 

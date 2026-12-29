@@ -510,3 +510,48 @@ def test_restaurant_owned_menu_refs_are_citywide_not_delivery_quotes(client, mon
         .json()["items"]
     )
     assert not any(row["restaurant"] == "Shastry's Cafe" for row in rows)
+
+
+def test_offline_price_search_uses_stored_references_not_network(client, monkeypatch):
+    from cravo import commerce, config, grocery_provider, market_prices, swiggy
+
+    account(client)
+    client.put("/food/location", json={"city": "Bengaluru", "pincode": "560098"}).raise_for_status()
+    monkeypatch.setattr(config, "OFFLINE", True, raising=False)
+    monkeypatch.setattr(public_prices, "today", lambda: date(2026, 12, 30))
+
+    def fail(*args, **kwargs):
+        raise AssertionError("Offline pricing must not attempt outbound requests")
+
+    monkeypatch.setattr(public_prices, "web_page", fail)
+    monkeypatch.setattr(public_prices, "catalog_sources", fail)
+    monkeypatch.setattr(commerce, "retailer_prices", fail)
+    monkeypatch.setattr(swiggy, "menu_items", fail)
+    monkeypatch.setattr(grocery_provider.httpx, "get", fail)
+    monkeypatch.setattr(grocery_provider.httpx, "stream", fail)
+    monkeypatch.setenv("REWALTO_API_KEY", "unusable-offline-key")
+    for query in ("chicken breast", "palak", "tomato", "paneer", "atta"):
+        local = client.get("/food/commerce/groceries", params={"q": query}).raise_for_status().json()
+        assert local["state"] == "offline" and not local["items"]
+        assert local["estimate"] and local["estimate"]["source"]
+        refs = client.get("/food/commerce/grocery-web", params={"q": query}).raise_for_status().json()
+        assert refs["items"], query
+        assert all(
+            row["source"] == "historical" and row["url"] and not row["near_pin"] for row in refs["items"]
+        )
+    unknown = (
+        client.get("/food/commerce/grocery-web", params={"q": "imaginary spice 987"})
+        .raise_for_status()
+        .json()
+    )
+    assert not unknown["items"] and unknown["estimate"] is None
+    menu = client.get("/food/commerce/food-web", params={"q": "palak paneer"}).raise_for_status().json()
+    assert any(row["price"] == 18000 and row["source"] == "historical" for row in menu["items"])
+    assert all(row["source"] == "historical" and not row["delivery_verified"] for row in menu["items"])
+    prepared = (
+        client.get("/food/commerce/prepared", params={"q": "palak paneer"}).raise_for_status().json()
+    )
+    assert prepared["swiggy_status"] == "offline"
+    assert all(not row["fresh"] and row["checkout"] is None for row in prepared["items"])
+    assert grocery_provider.postal_directory("Bengaluru") == []
+    assert market_prices.open_prices("Bengaluru") == []

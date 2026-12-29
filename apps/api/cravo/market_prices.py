@@ -7,6 +7,7 @@ from pathlib import Path
 
 from sqlalchemy import select
 
+from . import config
 from .config import IST, today
 from .discovery import cached, get_json, reserve
 from .grocery_provider import grams
@@ -38,6 +39,9 @@ def minor(price):
 
 
 def open_prices(city):
+    if config.OFFLINE:
+        return []
+
     def lookup():
         reserve("open-prices", 18)
         headers = {"User-Agent": "Cravo/0.6 (Open Prices retailer observation reader)"}
@@ -82,6 +86,8 @@ def open_prices(city):
 
 
 def refresh_retail(db, city):
+    if config.OFFLINE:
+        return
     from .acquisition import PACK_MATCH, pack_matches
     from .food_graph import upsert
 
