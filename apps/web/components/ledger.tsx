@@ -19,7 +19,7 @@ export function BudgetMeter({ budget, period }: { budget: Budget; period?:string
   const amount=remaining?Math.max(0,budget.remaining):budget.spent;
   const ringPercent=remaining?Math.max(0,100-percent):percent;
   return <div className={`${chartStyles.budgetMeter} ${period ? chartStyles.dashboardMeter : ""}`}>
-    <InsightRing segments={[{value:amount,color:remaining?"#50803c":"var(--ring-accent, #b91858)"}]} total={budget.allocated}
+    <InsightRing continuous segments={[{value:amount,color:remaining?"#50803c":"var(--ring-accent, #b91858)"}]} total={budget.allocated}
       label={remaining?"Food budget remaining":"Food budget used"} progress={{value:ringPercent,text:ringPercent + (remaining?"% remaining":"% used")}}>
       <strong>{ringPercent}%</strong><small>{remaining?"remaining":"used"}</small>
     </InsightRing>

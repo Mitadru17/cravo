@@ -6,3 +6,12 @@
 .center small { font-size:.68rem; font-weight:650; opacity:.85; }
 .segment { vector-effect:non-scaling-stroke; }
 @media(prefers-reduced-motion:reduce){ .segment {transition:none;} }
+
+/* A single progress arc uses scalable, normalized geometry. Do not apply the
+   independent non-scaling stroke used by the multi-category donut. */
+.continuousRing { container-type:inline-size; }
+.continuousSegment { vector-effect:none; }
+.continuousRing .center { inset:18%; gap:3px; }
+.continuousRing .center strong { font-size:clamp(.8rem,16cqi,1.65rem); white-space:nowrap; overflow-wrap:normal; }
+.continuousRing .center small { font-size:clamp(.55rem,9cqi,.68rem); white-space:nowrap; }
+@media(prefers-reduced-motion:reduce){ .continuousSegment {transition:none;} }
