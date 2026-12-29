@@ -64,7 +64,7 @@ export function LivingDadi({ view, blocked, onMeal, onExpense }: {view:string;bl
       window.clearTimeout(resting.current);
       resting.current = window.setTimeout(() => {setAnimation("idle");setCaption("");}, message ? 7200 : 3600);
       const engine = window.speechSynthesis;
-      if (!message || !aloud || !prefs.readAloud || !userGesture.current || !engine) return;
+      if (!message || !aloud || !explicit || !prefs.readAloud || !userGesture.current || !engine) return;
       if (currentSpeech.current && !explicit) return;
       engine.cancel();
       const text = message.replace(/₹\s*([\d,.]+)/g, "$1 rupees");
@@ -219,7 +219,7 @@ function DadiChat({view,draft,setDraft,onClose,onMeal,onExpense}: {view:string;d
       const reply = await api<Reply>("assistant","POST",{message:question},stop.signal);
       if (stop.signal.aborted) return;
       setRows(values => [...(values ?? []),{...reply,question}].slice(-20));
-      dadiCue(reply.message, "approve", true, true);
+      dadiCue(reply.message, "approve", false, true);
     } catch (failure) {
       if (!stop.signal.aborted) {
         setDraft(question);
@@ -280,6 +280,7 @@ function DadiChat({view,draft,setDraft,onClose,onMeal,onExpense}: {view:string;d
       {rows?.map((row,index) => <div className="dadi-turn" key={index}>
         <p className="dadi-user-message">{row.question}</p>
         <div className="dadi-reply"><strong>Dadi</strong><p>{row.message}</p>
+          {prefs.readAloud && <button className="text-button" type="button" onClick={()=>dadiCue(row.message,"speaking",true,true)}><Volume2 size={14} /> Read reply</button>}
           {row.result?.explanation_source && <small className={styles.source}>{row.result.explanation_source === "template" ? "Rule-based · checked against your data" : "AI-assisted · checked against your data"}</small>}
           {!!row.result?.meals?.length && <MealList meals={row.result.meals.slice(0,3)} onMeal={meal => {onClose();onMeal(meal);}} />}
           {row.actions?.map(action => action.type === "expense" ?

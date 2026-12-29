@@ -154,7 +154,7 @@ export function PermissionCenter() {
     </select></label>}
     {!voices.length && <p className="muted">Voice availability depends on the browser and device.</p>}
     <label className="toggle-row"><Mic size={18} /><input type="checkbox" checked={prefs.voice} onChange={event => set("voice", event.target.checked)} /> Microphone control</label>
-    <label className="toggle-row"><Volume2 size={18} /><input type="checkbox" checked={prefs.readAloud} onChange={event => set("readAloud", event.target.checked)} /> Spoken guidance</label>
+    <label className="toggle-row"><Volume2 size={18} /><input type="checkbox" checked={prefs.readAloud} onChange={event => set("readAloud", event.target.checked)} /> Enable read-aloud buttons</label>
     <label className="toggle-row"><MessageCircle size={18} /><input type="checkbox" checked={prefs.guidance} onChange={event => set("guidance", event.target.checked)} /> Contextual captions</label>
   </section>;
 }

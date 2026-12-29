@@ -509,3 +509,84 @@ def test_hosted_swiggy_shows_approval_required_before_starting_oauth(client, mon
     monkeypatch.setenv("CRAVO_SWIGGY_ORIGIN", "https://cravo.example")
     monkeypatch.setattr(swiggy, "ORIGINS", ["https://cravo.example"])
     assert client.get("/food/swiggy/connection").json()["status"] == "deployment_not_ready"
+
+
+def test_video_picks_regional_and_english_with_observed_creator_engagement(monkeypatch):
+    monkeypatch.setenv("YOUTUBE_API_KEY", "test-key")
+    discovery.cache.clear()
+    discovery.quotas.clear()
+    regional = ["aaaaaaaaaaa", "bbbbbbbbbbb", "ccccccccccc"]
+    english = ["ddddddddddd", "eeeeeeeeeee", "fffffffffff"]
+    calls = []
+
+    def youtube(url, params, _):
+        calls.append((url, params))
+        if url.endswith("/search"):
+            ids = regional if params["relevanceLanguage"] == "kn" else english
+            return {
+                "items": [
+                    {
+                        "id": {"videoId": identity},
+                        "snippet": {
+                            "title": "Banana oats in an electric kettle",
+                            "channelTitle": "Cook",
+                            "channelId": "channel-" + identity,
+                        },
+                    }
+                    for identity in ids
+                ]
+            }
+        if url.endswith("/videos"):
+            return {
+                "items": [
+                    {
+                        "id": identity,
+                        "snippet": {
+                            "channelId": "channel-" + identity,
+                            "defaultAudioLanguage": "kn" if identity in regional else "en",
+                        },
+                        "status": {"embeddable": identity != regional[2], "privacyStatus": "public"},
+                        "statistics": {
+                            "viewCount": "9000" if identity == regional[0] else "1000",
+                            "commentCount": "25",
+                        },
+                    }
+                    for identity in regional + english
+                ]
+            }
+        assert url.endswith("/commentThreads")
+        identity = params["videoId"]
+        assert "authorChannelId/value" in params["fields"]
+        author = "channel-" + identity if identity == regional[1] else "another-channel"
+        return {
+            "items": [{"replies": {"comments": [{"snippet": {"authorChannelId": {"value": author}}}]}}]
+        }
+
+    monkeypatch.setattr(discovery, "get_json", youtube)
+    recipe = SimpleNamespace(
+        id="test-language-video", name="Banana oats", equipment=[SimpleNamespace(id="kettle")]
+    )
+    result = discovery.videos(recipe, "kn")
+    rows = result["videos"]
+    assert len(rows) == 4 and len({row["id"] for row in rows}) == 4
+    assert rows[0]["id"] == regional[1] and rows[0]["creator_reply_threads"] == 1
+    assert rows[0]["sampled_threads"] == 1 and rows[0]["origin"] == "Regional · Kannada audio"
+    assert rows[1]["audio_language"] == "en" and rows[1]["origin"] == "English audio"
+    assert regional[2] not in {row["id"] for row in rows}
+    assert len([call for call in calls if call[0].endswith("/search")]) == 2
+    assert len([call for call in calls if call[0].endswith("/videos")]) == 1
+    assert len([call for call in calls if call[0].endswith("/commentThreads")]) <= 6
+    before = len(calls)
+    assert discovery.videos(recipe, "kn") == result and len(calls) == before
+
+
+def test_video_city_profile_picks_regional_language(client, monkeypatch):
+    account(client, city="Bengaluru")
+    seen = []
+    monkeypatch.setattr(
+        discovery,
+        "videos",
+        lambda recipe, language, *args: seen.append(language) or {"videos": [], "status": "empty"},
+    )
+    assert client.get("/food/videos/banana-kettle-oats").raise_for_status().json()["status"] == "empty"
+    assert seen == ["kn"]

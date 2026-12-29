@@ -19,7 +19,7 @@ export function chooseSpeechVoice(voices: SpeechSynthesisVoice[], locale: string
     const lang = normalize(voice.lang);
     if (lang.split("-")[0] !== base) return -1;
     const premium = /natural|neural|enhanced|premium|wavenet/i.test(voice.name);
-    return (lang === requested ? 100 : 20) + (premium ? 15 : 0) + (voice.localService ? 7 : 0) + (voice.default ? 1 : 0);
+    return (lang === requested ? 100 : 20) + (premium ? 8 : 0) + (voice.localService ? 15 : 0) + (voice.default ? 1 : 0);
   }
   return [...voices].filter(voice => score(voice) >= 0).sort((a,b)=>score(b)-score(a))[0] ?? null;
 }
@@ -53,6 +53,6 @@ export function setDadiPreferences(next: DadiPreferences) {
 }
 
 export type DadiCue = { message: string; state: DadiState; aloud: boolean; explicit: boolean };
-export function dadiCue(message: string, state: DadiState = "approve", aloud = true, explicit = false) {
+export function dadiCue(message: string, state: DadiState = "approve", aloud = false, explicit = false) {
   window.dispatchEvent(new CustomEvent<DadiCue>("cravo-dadi", {detail:{message,state,aloud,explicit}}));
 }

@@ -2,6 +2,8 @@
 
 import { ArrowLeft, ArrowRight, ArrowUpRight, Bookmark, Clock3, Volume2 } from "lucide-react";
 import { useEffect, useState } from "react";
+import Image from "next/image";
+import styles from "./video-choice.module.css";
 import { Alert } from "./common";
 import { api } from "./data";
 import { dadiCue, useDadiPreferences } from "./dadi-settings";
@@ -10,28 +12,31 @@ import {type Saved, type Watch} from "./phase3-data";
 export function RecipeVideos({ id, name, openInitially = false }: { id:string;name:string;openInitially?:boolean }) {
   const [result, setResult] = useState<{key:string;videos:Watch[];status:string}>();
   const [selected, setSelected] = useState<string>();
-  const [language, setLanguage] = useState("en");
+  const [language, setLanguage] = useState("auto");
   const [opened, setOpened] = useState(openInitially);
   const searchKey = id + ":" + language;
   useEffect(() => {
     if (!opened || result?.key === searchKey) return;
     const stop = new AbortController();
+    const timeout = window.setTimeout(()=>{stop.abort();setResult({key:searchKey,videos:[],status:"unavailable"});},30000);
     api<{videos:Watch[];status:string}>("food/videos/" + encodeURIComponent(id) + "?language=" + language, "GET", undefined, stop.signal)
-      .then(value => setResult({key:searchKey, videos:value.videos, status:value.status}))
-      .catch(() => {if (!stop.signal.aborted) setResult({key:searchKey, videos:[], status:"unavailable"});});
-    return () => stop.abort();
+      .then(value => {if(!stop.signal.aborted) setResult({key:searchKey, videos:value.videos.slice(0,4), status:value.status});})
+      .catch(() => {if (!stop.signal.aborted) setResult({key:searchKey, videos:[], status:"unavailable"});})
+      .finally(()=>window.clearTimeout(timeout));
+    return () => {window.clearTimeout(timeout);stop.abort();};
   }, [opened, id, language, searchKey, result?.key]);
 
   const pending = opened && result?.key !== searchKey;
   const videos = result?.key === searchKey ? result.videos : [];
   const video = videos.find(item => item.id === selected) ?? videos[0];
+  const languageNames:Record<string,string>={hi:"Hindi",kn:"Kannada",ta:"Tamil",te:"Telugu",mr:"Marathi",bn:"Bengali",en:"English"};
   const url = video ? "https://www.youtube.com/watch?v=" + video.id :
-    "https://www.youtube.com/results?search_query=" + encodeURIComponent(name + " recipe" + (language === "hi" ? " Hindi" : ""));
+    "https://www.youtube.com/results?search_query=" + encodeURIComponent(name + " recipe " + (languageNames[language] ?? ""));
   return <details className="quote-detail" open={openInitially || undefined}
     onToggle={event => setOpened(event.currentTarget.open)}>
     <summary>Cooking videos</summary>
     <div className="video-player">
-      {pending && <p role="status" className="muted">Finding a cooking video…</p>}
+      {pending && <p role="status" className="muted">Finding related cooking tutorials…</p>}
       {video && <>
         <iframe key={video.id} src={"https://www.youtube-nocookie.com/embed/" + video.id} loading="lazy"
           title={video.title} allow="encrypted-media; picture-in-picture" allowFullScreen referrerPolicy="strict-origin-when-cross-origin" />
@@ -45,14 +50,25 @@ export function RecipeVideos({ id, name, openInitially = false }: { id:string;na
       </Alert>}
       {!pending && !video && result?.key === searchKey && result.status !== "unavailable" &&
         <p className="muted">No verified tutorial found for this search. Use the YouTube search link below.</p>}
-      {video && <small className="muted">{video.origin}</small>}
-      {videos.length > 1 && <label>More tutorials<select value={video?.id ?? ""} onChange={event => setSelected(event.target.value)}>
-        {videos.map(item => <option key={item.id} value={item.id}>{item.title}</option>)}
-      </select></label>}
+      {video && <small className="muted">{video.origin}{!!video.creator_reply_threads &&
+        " · Creator replied in "+video.creator_reply_threads+" of "+video.sampled_threads+" sampled threads"}</small>}
+      {result?.status==="search" && videos.length<4 && <p className="muted">Only {videos.length} suitable tutorials could be verified.</p>}
+      {videos.length > 1 && <div className={styles.choices} role="group" aria-label="More tutorials">
+        {videos.map(item => <button className={styles.choice} key={item.id} type="button" aria-pressed={item.id===video?.id}
+          onClick={()=>setSelected(item.id)}>
+          <Image src={item.thumbnail ?? ("https://i.ytimg.com/vi/"+item.id+"/mqdefault.jpg")} alt="" width={104} height={58} />
+          <span><small>{item.origin}</small><strong>{item.title}</strong><small>{item.channel}
+          {item.views!=null && " · "+new Intl.NumberFormat("en-IN",{notation:"compact"}).format(item.views)+" views"}</small>
+          {!!item.creator_reply_threads && <small>Creator replied in {item.creator_reply_threads} of {item.sampled_threads} sampled threads</small>}</span>
+        </button>)}
+      </div>}
       {!pending && <div className="video-actions">
         <a href={url} target="_blank" rel="noreferrer" className="button secondary">{video ? "Watch on YouTube" : "Find this recipe on YouTube"} <ArrowUpRight size={15} /></a>
-        <label>Language<select value={language} onChange={event => setLanguage(event.target.value)}>
-          <option value="en">English</option><option value="hi">Hindi</option></select></label>
+        <label>Tutorial language<select value={language} onChange={event => setLanguage(event.target.value)}>
+          <option value="auto">Regional + English</option><option value="en">English only</option>
+          {Object.entries(languageNames).filter(([key])=>key!=="en").map(([key,label])=>
+            <option value={key} key={key}>{label} + English</option>)}
+        </select></label>
       </div>}
     </div>
   </details>;

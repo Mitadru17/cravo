@@ -25,6 +25,7 @@ from .models import (
     Notice,
     PantryItem,
     PlannedMeal,
+    Profile,
     Recipe,
     RecipeIngredient,
     Reminder,
@@ -221,7 +222,15 @@ def discovered_recipe(identifier: str, db: DB, user: Account):
 
 
 @router.get("/videos/{recipe_id}")
-def recipe_videos(recipe_id: str, db: DB, user: Account, language: Literal["en", "hi"] = "en"):
+def recipe_videos(
+    recipe_id: str,
+    db: DB,
+    user: Account,
+    language: Literal["auto", "en", "hi", "kn", "ta", "te", "mr", "bn"] = "auto",
+):
+    if language == "auto":
+        profile = db.get(Profile, user.id)
+        language = discovery.CITY_VIDEO_LANGUAGE.get(profile.city.casefold(), "hi") if profile else "hi"
     if recipe_id.startswith(("mealdb--", "personal--", "wikibooks--")):
         item = catalogue.detail(recipe_id, db, user)
         recipe = SimpleNamespace(id=recipe_id, name=item["name"], equipment=None)

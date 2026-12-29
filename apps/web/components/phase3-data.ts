@@ -4,7 +4,7 @@ export type Context = {
   area: string; pincode: string; preference: "balanced" | "low-cost" | "convenience"; timezone: string;
   quiet_start: string; quiet_end: string; notifications: boolean;
 };
-export type Watch = {id: string; title: string; channel: string; origin: string;thumbnail?: string; duration?: string | null; views?:number | null};
+export type Watch = {id: string; title: string; channel: string; origin: string;thumbnail?: string; duration?: string | null; views?:number | null; audio_language?:string | null; creator_reply_threads?:number; sampled_threads?:number; comments?:number|null};
 export type Saved = { key: string; name: string };
 export type Notice = { key: string; title: string; path: string; occurred_at: string; read: boolean };
 export type Reminder = {

@@ -1,6 +1,8 @@
 import os
 import re
 from collections import OrderedDict
+from concurrent.futures import ThreadPoolExecutor
+from html import unescape
 from threading import Event, Lock
 from time import monotonic
 from urllib.parse import parse_qs, urlsplit
@@ -285,13 +287,37 @@ CURATED = {
 }
 
 
+VIDEO_LANGUAGES = {
+    "en": "English",
+    "hi": "Hindi",
+    "kn": "Kannada",
+    "ta": "Tamil",
+    "te": "Telugu",
+    "mr": "Marathi",
+    "bn": "Bengali",
+}
+CITY_VIDEO_LANGUAGE = {
+    "bengaluru": "kn",
+    "chennai": "ta",
+    "hyderabad": "te",
+    "mumbai": "mr",
+    "pune": "mr",
+    "delhi": "hi",
+    "kolkata": "bn",
+}
+
+
+def youtube_count(value):
+    return int(value) if isinstance(value, str) and re.fullmatch(r"[0-9]{1,16}", value) else None
+
+
 def videos(recipe, language, source_video=None):
     key = os.getenv("YOUTUBE_API_KEY")
     given = [
         {"id": video, "title": title, "channel": channel, "origin": "Related curated tutorial"}
         for video, title, channel in CURATED.get(recipe.id, ())
     ]
-    if source_video:
+    if source_video and VIDEO_ID.fullmatch(source_video):
         given.append(
             dict(
                 id=source_video,
@@ -301,104 +327,203 @@ def videos(recipe, language, source_video=None):
             )
         )
     if not key:
-        return {"videos": given, "status": "curated" if given else "unconfigured"}
+        return {"videos": given[:4], "status": "curated" if given else "unconfigured"}
+    languages = list(dict.fromkeys([language, "en"]))
+    headers = {"X-Goog-Api-Key": key}
 
     def lookup():
-        reserve("youtube-search", 40)
         tools = {item.id for item in recipe.equipment or ()}
-        terms = {"kettle": "electric kettle", "microwave": "microwave"}
+        methods = {"kettle": "electric kettle", "microwave": "microwave"}
         method = next(
-            (terms[tool] for tool in sorted(tools) if tool in terms),
+            (methods[tool] for tool in sorted(tools) if tool in methods),
             "no cook" if recipe.equipment is not None and not tools else "",
         )
-        response = get_json(
-            "https://www.googleapis.com/youtube/v3/search",
-            {
-                "part": "snippet",
-                "type": "video",
-                "q": f"{recipe.name} {method} recipe",
-                "regionCode": "IN",
-                "relevanceLanguage": language,
-                "videoEmbeddable": "true",
-                "videoSyndicated": "true",
-                "maxResults": 8,
-                "safeSearch": "moderate",
-            },
-            {"X-Goog-Api-Key": key},
-        )
-        matches = []
-        for row in response.get("items", ()):
-            identifier = row.get("id", {}).get("videoId", "") if isinstance(row, dict) else ""
-            if not isinstance(identifier, str) or not VIDEO_ID.fullmatch(identifier):
-                continue
-            snippet = row.get("snippet") or {}
-            from html import unescape
+        dish_words = set(re.findall(r"\w+", recipe.name.casefold())) - {"and", "with", "the", "a", "in"}
 
-            title = unescape(str(snippet.get("title", "")))[:160]
-            title_words = set(re.findall(r"\w+", title.casefold()))
-            dish_words = set(re.findall(r"\w+", recipe.name.casefold()))
-            score = len(title_words & dish_words)
-            if score < min(2, len(dish_words)):
-                continue
-            if method and not set(method.split()) <= title_words:
-                continue
-            matches.append(
-                (
-                    score,
-                    dict(
-                        id=identifier,
-                        title=title,
-                        channel=str(snippet.get("channelTitle", ""))[:100],
-                        origin="YouTube search match",
-                    ),
-                )
+        def search(lang):
+            reserve("youtube-search", 40)
+            language_hint = VIDEO_LANGUAGES[lang] if lang != "en" else ""
+            data = get_json(
+                "https://www.googleapis.com/youtube/v3/search",
+                {
+                    "part": "snippet",
+                    "type": "video",
+                    "q": f"{recipe.name} {method} recipe {language_hint}".strip(),
+                    "regionCode": "IN",
+                    "relevanceLanguage": lang,
+                    "videoEmbeddable": "true",
+                    "videoSyndicated": "true",
+                    "maxResults": 8,
+                    "safeSearch": "moderate",
+                },
+                headers,
             )
-        ranked = [match for _, match in sorted(matches, key=lambda item: -item[0])]
-        if not ranked:
+            matches = {}
+            for row in data.get("items", ()):
+                identifier = row.get("id", {}).get("videoId", "") if isinstance(row, dict) else ""
+                if not isinstance(identifier, str) or not VIDEO_ID.fullmatch(identifier):
+                    continue
+                snippet = row.get("snippet") or {}
+                title = unescape(str(snippet.get("title", "")))[:160]
+                title_words = set(re.findall(r"\w+", title.casefold()))
+                description_words = set(
+                    re.findall(r"\w+", str(snippet.get("description", "")).casefold())
+                )
+                evidence = title_words | description_words
+                score = len(title_words & dish_words)
+                if len(evidence & dish_words) < min(2, len(dish_words)):
+                    continue
+                if method and not set(method.split()) <= evidence:
+                    continue
+                matches[identifier] = dict(
+                    id=identifier,
+                    title=title,
+                    channel=str(snippet.get("channelTitle", ""))[:100],
+                    channel_id=snippet.get("channelId"),
+                    score=score,
+                    searches=[lang],
+                )
+            return matches
+
+        matches = {}
+        succeeded = 0
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            futures = [pool.submit(search, lang) for lang in languages]
+            for future in futures:
+                try:
+                    rows = future.result()
+                    succeeded += 1
+                    for identifier, row in rows.items():
+                        if identifier in matches:
+                            matches[identifier]["searches"].extend(row["searches"])
+                        else:
+                            matches[identifier] = row
+                except HTTPException:
+                    continue
+        if not succeeded:
+            raise HTTPException(503, "Video lookup is unavailable.")
+        if not matches:
             return []
+
+        reserve("youtube-details", 40)
         details = get_json(
             "https://www.googleapis.com/youtube/v3/videos",
-            {
-                "part": "contentDetails,status,statistics",
-                "id": ",".join(row["id"] for row in ranked),
-            },
-            {"X-Goog-Api-Key": key},
+            {"part": "snippet,contentDetails,status,statistics", "id": ",".join(matches)},
+            headers,
         )
-        playable = {}
+        eligible = []
         for row in details.get("items", ()):
             status = row.get("status", {})
             restrictions = row.get("contentDetails", {}).get("regionRestriction", {})
             if (
-                status.get("embeddable")
-                and status.get("privacyStatus") == "public"
-                and "IN" not in restrictions.get("blocked", [])
-                and ("allowed" not in restrictions or "IN" in restrictions["allowed"])
+                row.get("id") not in matches
+                or not status.get("embeddable")
+                or status.get("privacyStatus") != "public"
+                or "IN" in restrictions.get("blocked", [])
+                or ("allowed" in restrictions and "IN" not in restrictions["allowed"])
             ):
-                count = row.get("statistics", {}).get("viewCount")
-                playable[row["id"]] = (
-                    row.get("contentDetails", {}).get("duration"),
-                    int(count)
-                    if isinstance(count, str) and re.fullmatch(r"[0-9]{1,16}", count)
-                    else None,
-                )
-        eligible = [
-            dict(
-                row,
-                duration=playable[row["id"]][0],
-                views=playable[row["id"]][1],
+                continue
+            info = dict(matches[row["id"]])
+            snippet = row.get("snippet", {})
+            audio = snippet.get("defaultAudioLanguage")
+            audio = str(audio).split("-")[0].lower() if audio else None
+            stats = row.get("statistics", {})
+            info.update(
+                duration=row.get("contentDetails", {}).get("duration"),
+                views=youtube_count(stats.get("viewCount")),
+                comments=youtube_count(stats.get("commentCount")),
+                channel_id=snippet.get("channelId") or info["channel_id"],
+                audio_language=audio,
                 thumbnail=f"https://i.ytimg.com/vi/{row['id']}/mqdefault.jpg",
             )
-            for row in ranked
-            if row["id"] in playable
+            eligible.append(info)
+
+        def sample_creator_replies(row):
+            if not row["channel_id"] or row["comments"] == 0:
+                return
+            try:
+                reserve("youtube-comment-samples", 120)
+                data = get_json(
+                    "https://www.googleapis.com/youtube/v3/commentThreads",
+                    {
+                        "part": "snippet,replies",
+                        "videoId": row["id"],
+                        "maxResults": 15,
+                        "order": "relevance",
+                        "textFormat": "plainText",
+                        "fields": "items(replies/comments/snippet/authorChannelId/value)",
+                    },
+                    headers,
+                )
+                threads = data.get("items", [])
+                # Replies included in this response may be incomplete. Count only
+                # sampled threads with an observed reply from the uploader's channel.
+                count = sum(
+                    any(
+                        reply.get("snippet", {}).get("authorChannelId", {}).get("value")
+                        == row["channel_id"]
+                        for reply in thread.get("replies", {}).get("comments", [])
+                    )
+                    for thread in threads
+                )
+                row["creator_reply_threads"] = count
+                row["sampled_threads"] = len(threads)
+            except (HTTPException, TypeError, AttributeError):
+                return
+
+        def base_rank(row):
+            return (-row["score"], -(row["views"] or 0), row["id"])
+
+        # Sample only a bounded shortlist, including each language's contenders.
+        sample = []
+        for lang in languages:
+            for row in sorted((item for item in eligible if lang in item["searches"]), key=base_rank)[
+                :3
+            ]:
+                if row not in sample:
+                    sample.append(row)
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            list(pool.map(sample_creator_replies, sample[:6]))
+
+        def rank(row):
+            return (-row["score"], -row.get("creator_reply_threads", 0), -(row["views"] or 0), row["id"])
+
+        selected = []
+        for lang in languages:
+            candidates = [
+                row
+                for row in eligible
+                if row not in selected
+                and (
+                    row["audio_language"] == lang
+                    or lang in row["searches"]
+                    and row["audio_language"] is None
+                )
+            ]
+            if candidates:
+                choice = min(candidates, key=lambda row: (row["audio_language"] != lang, *rank(row)))
+                choice["origin"] = (
+                    (f"Regional · {VIDEO_LANGUAGES[lang]} audio" if lang != "en" else "English audio")
+                    if choice["audio_language"] == lang
+                    else (f"{VIDEO_LANGUAGES[lang]} search · audio not verified")
+                )
+                selected.append(choice)
+        for row in sorted(eligible, key=rank):
+            if row not in selected:
+                row["origin"] = "More related tutorials"
+                selected.append(row)
+            if len(selected) >= 4:
+                break
+        return [
+            {key: value for key, value in row.items() if key not in {"score", "searches", "channel_id"}}
+            for row in selected[:4]
         ]
-        return sorted(eligible, key=lambda row: -(row["views"] or 0))[:4]
 
     try:
-        results = cached(("youtube", recipe.id, language), lookup, 86_400)
-        return {
-            "videos": results
-            + [row for row in given if row["id"] not in {item["id"] for item in results}],
-            "status": "search" if results else "curated" if given else "empty",
-        }
+        results = cached(("youtube-multilingual-v2", recipe.id, language), lookup, 86_400)
+        combined = (
+            results + [row for row in given if row["id"] not in {item["id"] for item in results}]
+        )[:4]
+        return {"videos": combined, "status": "search" if results else "curated" if given else "empty"}
     except (HTTPException, AttributeError, TypeError):
-        return {"videos": given, "status": "unavailable"}
+        return {"videos": given[:4], "status": "unavailable"}
