@@ -12,7 +12,7 @@ import { FoodImage } from "./food-image";
 import { VisualSearch } from "./visual-search";
 import { CalendarRow, PlanDraft, type CalendarMeal } from "./plan-draft";
 import { dadiCue } from "./dadi-settings";
-import { api, dateLabel, indiaToday, type Meal } from "./data";
+import { api, dateLabel, indiaToday, type Meal, type Budgets } from "./data";
 import { navPaths, type Context, type IngredientChoice, type Notice, type Pantry, type Reminder } from "./phase3-data";
 
 export function KitchenNav() {
@@ -175,24 +175,26 @@ export function PlanPage() {
   const [start, setStart] = useState(() => query.get("when") ?? indiaToday());
   const [days, setDays] = useState(7);
   const [plan, setPlan] = useState<Plan | null>(null);
+  const [budgets, setBudgets] = useState<Budgets | null>(null);
   const [meals, setMeals] = useState<RecipeOption[]>([]);
   const [error, setError] = useState("");
   const [revision, setRevision] = useState(0);
   const [message, setMessage] = useState("");
   useEffect(() => {
     const stop = new AbortController();
-    Promise.all([api<Plan>("food/plan?start="+start+"&days="+days,"GET",undefined,stop.signal),api<RecipeOption[]>("recipes?picker=1","GET",undefined,stop.signal)])
-      .then(([schedule,catalog])=>{setPlan(schedule);setMeals(catalog);setError("");})
+    Promise.all([api<Plan>("food/plan?start="+start+"&days="+days,"GET",undefined,stop.signal),api<RecipeOption[]>("recipes?picker=1","GET",undefined,stop.signal),api<Budgets>("budgets","GET",undefined,stop.signal)])
+      .then(([schedule,catalog,accountBudgets])=>{setPlan(schedule);setMeals(catalog);setBudgets(accountBudgets);setError("");})
       .catch(failure=>{if(!stop.signal.aborted)setError(failure.message);});
     return () => stop.abort();
   }, [start,days,revision]);
   function changed(note: string) { setMessage(note); setRevision(value => value + 1); }
+  const budget = budgets?.periods.find(row => row.starts <= start && row.ends >= start) ?? null;
   return <div className="phase3-page"><KitchenNav />
-    <PlanDraft key={start} start={start} onSaved={end => {
-      setDays(Math.max(7, Math.round((Date.parse(end) - Date.parse(start)) / 86_400_000) + 1));
+    {budgets && <PlanDraft key={start + ":" + budget?.id} start={start} budget={budget} onSaved={end => {
+      setDays(Math.max(1, Math.round((Date.parse(end) - Date.parse(start)) / 86_400_000) + 1));
       changed("Meal plan saved.");
       dadiCue("Your meal plan is ready. Its shopping list shows what’s missing from the pantry.", "approve");
-    }} />
+    }} />}
     <section className="surface">
       <div className="section-heading"><h2>Add to your week</h2><label><span className="sr-only">Week begins on</span><input type="date"
         value={start} aria-label="Week begins on" onChange={event=>{if(event.target.value)setStart(event.target.value);}} /></label></div>
@@ -206,10 +208,15 @@ export function PlanPage() {
     {error ? <><Alert>{error}</Alert><button className="button secondary" onClick={()=>setRevision(value=>value+1)}>Try again</button></> :
       !plan ? <p role="status">Loading meal plan…</p> : <div className="analytics-grid">
       <section className="surface"><h2><CalendarDays size={19} />{dateLabel(plan.start)} – {dateLabel(plan.end)}</h2>
+        {plan.meals.length > 0 && <div className="form-actions">
+          <a className="button secondary" href={`/api/food/planning/calendar.ics?start=${plan.start}&days=${days}`} download="cravo-meal-plan.ics"><CalendarDays size={16} /> Download calendar reminders</a>
+          <a className="text-button" href="https://support.google.com/calendar/answer/37118?hl=en" target="_blank" rel="noreferrer">How to import in Google Calendar</a>
+          <small className="muted">8 AM breakfast · 1 PM lunch · 8 PM dinner (IST), includes 15-minute reminder alarms. Check your calendar app’s notification settings after import. Nothing is added automatically.</small>
+        </div>}
         {!plan.meals.length ? <Blank title="Your week is open" /> :
           <div className="plan-days">{Array.from(new Set(plan.meals.map(meal => meal.day))).map(day => <section key={day} className="plan-day">
             <h3>{dateLabel(day, { weekday: "long", day: "numeric", month: "short" })}</h3>
-            <ul>{plan.meals.filter(row => row.day === day).map(row =>
+            <ul>{plan.meals.filter(row => row.day === day).sort((a,b) => ["breakfast","lunch","dinner"].indexOf(a.slot) - ["breakfast","lunch","dinner"].indexOf(b.slot)).map(row =>
               <CalendarRow key={row.day + row.slot} meal={row} onSaved={changed} />)}</ul>
           </section>)}</div>}
 

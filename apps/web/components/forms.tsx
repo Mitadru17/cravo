@@ -37,6 +37,9 @@ export function Access({ mode, onAccess }: { mode: "login" | "register" | "demo"
           {mode === "demo" ? <label>Demo profile<select name="persona">
             <option value="student">Aarav · student on a budget</option><option value="hostel">Meera · kettle only, peanut exclusion</option>
             <option value="protein">Kabir · high-protein eggetarian</option>
+            <option value="nonveg">Rohan · non-vegetarian budget student</option>
+            <option value="jain">Diya · Jain meals, high-fibre goal</option>
+            <option value="busy">Ananya · busy vegan, microwave &amp; kettle</option>
           </select></label> : <>
             <label>Email address<input name="email" type="email" autoComplete="email" maxLength={254} required placeholder="you@example.com" /></label>
             <div className="access-password"><label htmlFor="access-password">Password</label>

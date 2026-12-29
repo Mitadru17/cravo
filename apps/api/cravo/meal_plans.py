@@ -1,10 +1,12 @@
 """Build and confirm multi-day drafts against chronological usable pantry quantities."""
 
 from collections import defaultdict
-from datetime import date, timedelta
-from typing import Literal
+from datetime import UTC, date, datetime, time, timedelta
+from hashlib import sha256
+from typing import Annotated, Literal
+from zoneinfo import ZoneInfo
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Query, Response
 from pydantic import Field
 from sqlalchemy import select
 
@@ -25,7 +27,7 @@ class DraftInput(Input):
     start: date
     days: int = Field(1, strict=True, ge=1, le=31)
     until_reset: bool = False
-    slot: Slot = "dinner"
+    slot: Literal["all", "breakfast", "lunch", "dinner"] = "dinner"
     servings: Servings = 1
     mode: Literal["pantry", "budget", "nutrition"] = "pantry"
     cap: MealCap | None = None
@@ -35,10 +37,11 @@ class DraftInput(Input):
 class Placement(Input):
     day: date
     recipe_id: Slug
+    slot: Slot | None = None
 
 
 class ApplyInput(DraftInput):
-    accepted: list[Placement] = Field(min_length=1, max_length=31)
+    accepted: list[Placement] = Field(min_length=1, max_length=93)
 
 
 class LockInput(Input):
@@ -70,8 +73,11 @@ def build(db, user, body):
     days = min(31, (budget.ends - body.start).days + 1) if body.until_reset and budget else body.days
     if body.until_reset and not budget:
         raise HTTPException(422, "Set a food budget before planning to its reset date.")
-    if allowed and allowed["days"] < days and body.mode == "budget":
-        raise HTTPException(422, "Choose a range within the current budget period.")
+    # Grocery-budget plans honor one exact budget period; an overlong draft is
+    # shortened, explicitly disclosed in preview, rather than unexpectedly failing.
+    adjusted = bool(allowed and allowed["days"] < days and body.mode == "budget")
+    if adjusted:
+        days = allowed["days"]
     end = body.start + timedelta(days=days - 1)
     horizon(end)
     caps = [
@@ -122,6 +128,9 @@ def build(db, user, body):
     shopping = defaultdict(int)
     picks = []
     skipped = []
+    retained = []
+    skipped_slots = []
+    slots = ("breakfast", "lunch", "dinner") if body.slot == "all" else (body.slot,)
     assumed_cost = 0
     known = True
     repeats = defaultdict(int)
@@ -150,70 +159,105 @@ def build(db, user, body):
 
     for offset in range(days):
         day = body.start + timedelta(days=offset)
-        owned = existing.get((day, body.slot))
+        # Reserve retained/locked existing meals before allocating new suggestions.
         for (settled_day, slot), row in existing.items():
-            if settled_day == day and (slot != body.slot or row.locked or not body.replace):
+            if settled_day == day and (slot not in slots or row.locked or not body.replace):
                 consume(by_id[row.recipe_id], row.servings, day)
                 repeats[row.recipe_id] += 1
-        if owned and (owned.locked or not body.replace):
-            continue
-        available = remaining(day)
-        candidates = []
-        for recipe, meal in options:
-            needs = {
-                key: max(0, grams - available[key])
-                for key, grams in required(recipe, body.servings).items()
-            }
-            lacks = {key: grams for key, grams in needs.items() if grams}
-            if "cooked-rice" in lacks or body.mode == "pantry" and lacks:
+                if slot in slots:
+                    retained.append(
+                        dict(
+                            day=day,
+                            slot=slot,
+                            recipe_id=row.recipe_id,
+                            name=by_id[row.recipe_id].name,
+                            locked=row.locked,
+                        )
+                    )
+        for slot in slots:
+            owned = existing.get((day, slot))
+            if owned and (owned.locked or not body.replace):
                 continue
-            cost = 0
-            for key, grams in lacks.items():
-                price = prices.get(key)
-                if not price or (today() - price.observed_on).days > 180:
-                    cost = None
-                    break
-                cost += (price.paise_per_kg * grams + 999) // 1000
-            if body.mode == "budget" and (not known or cost is None or assumed_cost + cost > cap):
-                continue
-            rank = (
-                (
-                    -(meal["nutrition"][nutrient]) + repeats[recipe.id] * 6,
-                    cost or 0,
-                    -affinity(taste, meal),
+            available = remaining(day)
+            candidates = []
+            for recipe, meal in options:
+                needs = {
+                    key: max(0, grams - available[key])
+                    for key, grams in required(recipe, body.servings).items()
+                }
+                lacks = {key: grams for key, grams in needs.items() if grams}
+                if "cooked-rice" in lacks or body.mode == "pantry" and lacks:
+                    continue
+                cost = 0
+                for key, grams in lacks.items():
+                    price = prices.get(key)
+                    if not price or (today() - price.observed_on).days > 180:
+                        cost = None
+                        break
+                    cost += (price.paise_per_kg * grams + 999) // 1000
+                if body.mode == "budget" and (not known or cost is None or assumed_cost + cost > cap):
+                    continue
+                # Prefer breakfast-tagged dishes in the morning and heartier
+                # lunch/dinner dishes later; never override dietary/equipment checks.
+                tags = set(recipe.tags)
+                fit = (
+                    0
+                    if (
+                        ("breakfast" in tags)
+                        if slot == "breakfast"
+                        else bool(tags & {"lunch", "dinner"})
+                    )
+                    else 1
                 )
-                if body.mode == "nutrition"
-                else (
-                    repeats[recipe.id],
-                    cost or 0,
-                    -affinity(taste, meal),
-                    -meal["nutrition"][nutrient],
+                rank = (
+                    (
+                        fit,
+                        -(meal["nutrition"][nutrient]) + repeats[recipe.id] * 6,
+                        cost or 0,
+                        -affinity(taste, meal),
+                    )
+                    if body.mode == "nutrition"
+                    else (
+                        fit,
+                        repeats[recipe.id],
+                        cost or 0,
+                        -affinity(taste, meal),
+                        -meal["nutrition"][nutrient],
+                    )
+                )
+                candidates.append((rank, recipe, meal, cost))
+            if not candidates:
+                skipped.append(day)
+                skipped_slots.append(dict(day=day, slot=slot))
+                continue
+            _, recipe, meal, cost = min(
+                candidates, key=lambda candidate: (candidate[0], candidate[1].id)
+            )
+            consume(recipe, body.servings, day)
+            repeats[recipe.id] += 1
+            picks.append(
+                dict(
+                    day=day,
+                    slot=slot,
+                    recipe_id=recipe.id,
+                    name=recipe.name,
+                    image=meal["image"],
+                    minutes=recipe.minutes,
+                    cost=cost,
+                    nutrition=meal["nutrition"],
+                    nutrition_complete=meal["nutrition_complete"],
                 )
             )
-            candidates.append((rank, recipe, meal, cost))
-        if not candidates:
-            skipped.append(day)
-            continue
-        _, recipe, meal, cost = min(candidates, key=lambda candidate: (candidate[0], candidate[1].id))
-        consume(recipe, body.servings, day)
-        repeats[recipe.id] += 1
-        picks.append(
-            dict(
-                day=day,
-                recipe_id=recipe.id,
-                name=recipe.name,
-                image=meal["image"],
-                minutes=recipe.minutes,
-                cost=cost,
-                nutrition=meal["nutrition"],
-            )
-        )
     names = {
         part.ingredient_id: part.ingredient.name for recipe in catalog for part in recipe.ingredients
     }
     return dict(
         meals=picks,
-        skipped=skipped,
+        skipped=sorted(set(skipped)),
+        skipped_slots=skipped_slots,
+        retained=retained,
+        range_adjusted=adjusted,
+        budget_period={"starts": budget.starts, "ends": budget.ends} if budget else None,
         end=end,
         cap=cap,
         loose_estimate=assumed_cost if known else None,
@@ -232,14 +276,14 @@ def preview(body: DraftInput, db: DB, user: Account):
 def confirm(body: ApplyInput, db: DB, user: Account):
     ledger.lock_account(db, user.id)
     current = build(db, user, body)
-    values = {(row["day"], row["recipe_id"]) for row in current["meals"]}
-    accepted = {(row.day, row.recipe_id) for row in body.accepted}
-    if values != accepted:
+    values = {(row["day"], row["slot"], row["recipe_id"]) for row in current["meals"]}
+    if body.slot == "all" and any(row.slot is None for row in body.accepted):
+        raise HTTPException(422, "Include the meal slot for every meal in a full-day plan.")
+    accepted = {(row.day, row.slot or body.slot, row.recipe_id) for row in body.accepted}
+    if len(accepted) != len(body.accepted) or values != accepted:
         raise HTTPException(409, "Your pantry or plan changed. Review a fresh plan before saving.")
-    for day, key in sorted(accepted):
-        db.merge(
-            PlannedMeal(user_id=user.id, day=day, slot=body.slot, recipe_id=key, servings=body.servings)
-        )
+    for day, slot, key in sorted(accepted):
+        db.merge(PlannedMeal(user_id=user.id, day=day, slot=slot, recipe_id=key, servings=body.servings))
     db.commit()
     return {"count": len(accepted)}
 
@@ -272,3 +316,82 @@ def move(day: date, slot: Slot, body: MoveInput, db: DB, user: Account):
     db.delete(row)
     db.commit()
     return {"day": body.day, "slot": body.slot}
+
+
+def ical_text(value):
+    return (
+        str(value)
+        .replace("\\", "\\\\")
+        .replace("\r\n", "\n")
+        .replace("\r", "\n")
+        .replace("\n", "\\n")
+        .replace(";", "\\;")
+        .replace(",", "\\,")
+    )
+
+
+def ical_fold(line):
+    # RFC 5545: fold at UTF-8 character boundaries within 75 octets.
+    parts, chunk, size = [], "", 0
+    for char in line:
+        width = len(char.encode("utf-8"))
+        if size + width > 75:
+            parts.append(chunk)
+            chunk, size = " ", 1
+        chunk += char
+        size += width
+    return "\r\n".join([*parts, chunk])
+
+
+@router.get("/calendar.ics")
+def calendar_export(
+    db: DB, user: Account, start: date | None = None, days: Annotated[int, Query(ge=1, le=31)] = 7
+):
+    start = start or today()
+    end = start + timedelta(days=days - 1)
+    meals = db.execute(
+        select(PlannedMeal, Recipe)
+        .join(Recipe)
+        .where(PlannedMeal.user_id == user.id, PlannedMeal.day.between(start, end))
+        .order_by(PlannedMeal.day, PlannedMeal.slot)
+    )
+    times = {"breakfast": time(8), "lunch": time(13), "dinner": time(20)}
+    stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
+    lines = [
+        "BEGIN:VCALENDAR",
+        "VERSION:2.0",
+        "PRODID:-//Cravo//Meal planner//EN",
+        "CALSCALE:GREGORIAN",
+        "METHOD:PUBLISH",
+        "X-WR-CALNAME:Cravo meal plan",
+    ]
+    for row, recipe in meals:
+        begins = datetime.combine(row.day, times[row.slot], ZoneInfo("Asia/Kolkata")).astimezone(UTC)
+        finishes = begins + timedelta(minutes=max(recipe.minutes, 15))
+        uid = sha256(f"{user.id}:{row.day}:{row.slot}:cravo".encode()).hexdigest()
+        lines.extend(
+            [
+                "BEGIN:VEVENT",
+                f"UID:{uid}@cravo.local",
+                f"DTSTAMP:{stamp}",
+                f"DTSTART:{begins:%Y%m%dT%H%M%SZ}",
+                f"DTEND:{finishes:%Y%m%dT%H%M%SZ}",
+                "SUMMARY:" + ical_text(f"{row.slot.title()}: {recipe.name}"),
+                "DESCRIPTION:" + ical_text(f"{row.servings} serving(s). Planned in Cravo. Time is IST."),
+                "BEGIN:VALARM",
+                "TRIGGER:-PT15M",
+                "ACTION:DISPLAY",
+                "DESCRIPTION:Meal reminder",
+                "END:VALARM",
+                "END:VEVENT",
+            ]
+        )
+    lines.append("END:VCALENDAR")
+    return Response(
+        "\r\n".join(ical_fold(line) for line in lines) + "\r\n",
+        media_type="text/calendar; charset=utf-8",
+        headers={
+            "Content-Disposition": 'attachment; filename="cravo-meal-plan.ics"',
+            "Cache-Control": "private, no-store",
+        },
+    )

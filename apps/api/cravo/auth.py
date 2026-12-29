@@ -131,8 +131,26 @@ def demo(request: Request, response: Response, db: DB):
     if not ALLOW_DEMO:
         raise HTTPException(404, "Demo accounts are not enabled.")
     persona = request.query_params.get("persona", "student")
-    if persona not in {"student", "hostel", "protein"}:
-        raise HTTPException(422, "Choose student, hostel or protein.")
+    personas = {
+        "student": ("Aarav", "vegetarian", "balanced", 25, ("kettle", "stove"), (), 300_000, 25_000),
+        "hostel": ("Meera", "vegetarian", "balanced", 10, ("kettle",), ("peanut",), 300_000, 5_000),
+        "protein": ("Kabir", "eggetarian", "high-protein", 25, ("kettle", "stove"), (), 300_000, 25_000),
+        "nonveg": (
+            "Rohan",
+            "omnivore",
+            "balanced",
+            30,
+            ("kettle", "stove", "thermometer"),
+            (),
+            250_000,
+            18_000,
+        ),
+        "jain": ("Diya", "jain", "high-fibre", 25, ("kettle", "stove"), (), 350_000, 25_000),
+        "busy": ("Ananya", "vegan", "balanced", 10, ("kettle", "microwave"), (), 450_000, 35_000),
+    }
+    if persona not in personas:
+        raise HTTPException(422, "Choose a supported demo profile.")
+    name, diet, goal, minutes, equipment, exclusions, allocation, daily_cap = personas[persona]
     if PRODUCTION:
         # A demo is a fresh isolated account, never a shared sign-in. Reclaim
         # expired synthetic demo data only; real accounts are never matched.
@@ -153,11 +171,11 @@ def demo(request: Request, response: Response, db: DB):
     db.add(
         Profile(
             user_id=user.id,
-            name={"student": "Aarav", "hostel": "Meera", "protein": "Kabir"}[persona],
+            name=name,
             city="Bengaluru",
-            diet="eggetarian" if persona == "protein" else "vegetarian",
-            goal="high-protein" if persona == "protein" else "balanced",
-            minutes=10 if persona == "hostel" else 25,
+            diet=diet,
+            goal=goal,
+            minutes=minutes,
             daily_calorie_target=2000,  # Illustrative sample target, not a recommendation.
         )
     )
@@ -166,22 +184,27 @@ def demo(request: Request, response: Response, db: DB):
     # No device location, user address or coordinates are read or stored.
     sample_location = ContextInput(area="Rajarajeshwarinagar", pincode="560098")
     db.add(FoodSettings(user_id=user.id, **sample_location.model_dump()))
-    db.add(UserEquipment(user_id=user.id, equipment_id="kettle"))
-    if persona == "hostel":
-        db.add(Restriction(user_id=user.id, name="peanut"))
-    else:
-        db.add(UserEquipment(user_id=user.id, equipment_id="stove"))
+    for tool in equipment:
+        db.add(UserEquipment(user_id=user.id, equipment_id=tool))
+    for exclusion in exclusions:
+        db.add(Restriction(user_id=user.id, name=exclusion))
     # Record actual synthetic stock movements before consuming the sample meal.
     # The remaining amounts match the demo pantry that comparisons expect.
     for ingredient, amount in (("oats", 180), ("banana", 320), ("salt", 41)):
         inventory.set_legacy(db, user.id, ingredient, {"grams": amount})
+    if persona in {"nonveg", "jain", "busy"}:
+        for ingredient, amount in (("rice", 500), ("lentils", 350), ("dates", 150), ("cumin", 50)):
+            inventory.set_legacy(db, user.id, ingredient, {"grams": amount})
     db.flush()
     day = today()
     for index, (key, logged_day) in enumerate(
         (
-            ("apple-curd-bowl", day - timedelta(days=1)),
+            (
+                "date-and-banana-oats" if persona == "busy" else "apple-curd-bowl",
+                day - timedelta(days=1),
+            ),
             ("banana-kettle-oats", day),
-            ("corn-and-pea-couscous", day),
+            ("chicken-fried-rice" if persona == "nonveg" else "corn-and-pea-couscous", day),
         )
     ):
         recipe = db.get(Recipe, key)
@@ -228,8 +251,8 @@ def demo(request: Request, response: Response, db: DB):
         user_id=user.id,
         starts=starts,
         ends=ends,
-        allocated=300_000,
-        daily_limit=5000 if persona == "hostel" else 25000,
+        allocated=allocation,
+        daily_limit=daily_cap,
     )
     db.add(budget)
     db.flush()

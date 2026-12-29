@@ -95,6 +95,8 @@ test("a confirmed pantry-only plan consumes the same stock only once across days
   const before = await (await page.request.get("/api/expenses")).json();
   await page.getByRole("button", { name: "Suggest a plan" }).click();
   await page.getByLabel("Plan for").selectOption("3");
+  await page.getByRole("button", { name: "Use the pantry" }).click();
+  await page.getByLabel("Meal", { exact: true }).selectOption("dinner");
   await page.getByRole("button", { name: "Preview plan" }).click();
   await expect(page.getByRole("heading", { name: "Suggested meals" })).toBeVisible();
   await expect(page.getByText("Pantry covered").first()).toBeVisible();
