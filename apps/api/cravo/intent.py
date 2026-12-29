@@ -12,7 +12,7 @@ from .config import today
 from .models import Recipe, RecipeIngredient, ShopQuote
 from .phase3_schema import CompareInput
 from .profile import require_profile
-from .recommend import diet_matches, matches, parse_request, recipe_view, recommend
+from .recommend import diet_matches, matches, parse_request, recipe_view, recommend, screen
 from .schemas import CheckInInput
 from .taste import affinity, preferences
 
@@ -23,6 +23,66 @@ class IntentInput(CheckInInput):
     message: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=500)]
     preference: Literal["balanced", "low-cost", "convenience"] | None = None
     mode: Literal["either", "cook", "order"] = "either"
+
+
+def meal_family(meal):
+    name = meal["name"].casefold()
+    for family, terms in (
+        ("drink", r"\b(?:chaas|chhachh|lassi|buttermilk|tea|coffee|juice|smoothie|shake|drink)\b"),
+        ("oats", r"\b(?:oats|porridge)\b"),
+        ("bread", r"\b(?:sandwich|toast|wrap|roti|rotti|thepla)\b"),
+        ("rice", r"\b(?:rice|poha|pulao|khichdi|pongal|chura|avalakki|biryani)\b"),
+        ("couscous", r"\bcouscous\b"),
+        ("legumes", r"\b(?:chana|chickpea|chickpeas|rajma|moong|lentil|lentils|dal)\b"),
+        ("egg", r"\b(?:egg|omelette)\b"),
+        ("paneer-tofu", r"\b(?:paneer|tofu)\b"),
+        (
+            "fruit-curd",
+            r"\b(?:banana|apple|fruit|date)\b.*\bcurd\b|\bcurd\b.*\b(?:banana|apple|fruit|date)\b",
+        ),
+    ):
+        if re.search(terms, name):
+            return family
+    return meal["id"]
+
+
+def quick_meal_tier(meal):
+    """Preference only, not a nutrition/adequacy claim or a safety filter."""
+    family = meal_family(meal)
+    if family == "drink":
+        return 2
+    if family == "fruit-curd" or (
+        family == "oats" and re.search(r"\b(?:banana|apple|date|sweet)\b", meal["name"].casefold())
+    ):
+        return 1
+    # Prefer recognizable meal formats and more substantial portions.
+    if family in {"bread", "rice", "legumes", "couscous", "egg", "paneer-tofu"}:
+        return 0
+    if set(meal["tags"]) & {"lunch", "dinner"} or meal["nutrition"].get("calories", 0) >= 300:
+        return 0
+    return 1
+
+
+def diverse_quick(items, meal_of, limit):
+    # Preserve ranking inside each tier, but choose different meal families
+    # before close variations. Never fill a slot with a drink instead of a meal.
+    output = []
+    families = set()
+    for tier in range(3):
+        group = [item for item in items if quick_meal_tier(meal_of(item)) == tier]
+        for item in group:
+            family = meal_family(meal_of(item))
+            if family not in families:
+                output.append(item)
+                families.add(family)
+                if len(output) == limit:
+                    return output
+        for item in group:
+            if item not in output:
+                output.append(item)
+                if len(output) == limit:
+                    return output
+    return output
 
 
 @router.post("/decide")
@@ -45,6 +105,15 @@ def decide(body: IntentInput, db: DB, user: Account):
         )
     )
     quick = bool(re.search(r"\b(?:quick|easy|fast|simple)\b", text))
+    meal_focused = (
+        quick
+        and not pantry_only
+        and not re.search(
+            r"\b(?:snack|snacks|drink|drinks|beverage|smoothie|chaas|lassi|tea|coffee|dessert)\b", text
+        )
+    )
+    requested_cap = 0 if pantry_only else context.cap
+    daily_cap = balance["daily_left"] if balance else None
     if pantry_only:
         context = context.model_copy(update={"cap": 0})
     # The pantry request is about actual recorded stock, never an assumed
@@ -57,6 +126,8 @@ def decide(body: IntentInput, db: DB, user: Account):
             minutes=context.minutes or profile["minutes"],
             question=None,
             pantry_only=True,
+            requested_cap=requested_cap,
+            daily_cap=daily_cap,
             explanation_source="template",
             notice=(
                 "Your usable pantry is empty. Add ingredients with quantities, or try quick meals with a spending limit."
@@ -83,6 +154,8 @@ def decide(body: IntentInput, db: DB, user: Account):
             notice=None,
             explanation_source="template",
             pantry_only=pantry_only,
+            requested_cap=requested_cap,
+            daily_cap=daily_cap,
         )
     saved = saved_keys(db, user.id)
     words = search_terms(body.message)
@@ -178,6 +251,34 @@ def decide(body: IntentInput, db: DB, user: Account):
         rows = [rows[0]]
     elif not rows:
         picks = [item["id"] for item in result["meals"]]
+        if meal_focused and mode != "order":
+            # The three check-in category winners are not the full feasible
+            # pool: the cheapest and fastest may both be drinks. Rank eligible
+            # catalogue cards first, then validate actual checkout via compare.
+            candidates = [
+                recipe_view(row, prices, day)
+                for row in db.scalars(
+                    select(Recipe).where(Recipe.minutes <= result["context"]["minutes"])
+                )
+            ]
+            candidates = [meal for meal in candidates if screen(meal, result["context"]) is None]
+            candidates.sort(
+                key=lambda meal: (
+                    quick_meal_tier(meal),
+                    -min(meal["nutrition"].get("protein", 0), 25),
+                    meal["minutes"],
+                    meal["cost"],
+                    meal["id"],
+                )
+            )
+            picks = list(
+                dict.fromkeys(
+                    [
+                        *(meal["id"] for meal in diverse_quick(candidates, lambda meal: meal, 6)),
+                        *picks,
+                    ]
+                )
+            )[:8]
         if mode != "cook":
             quoted = db.scalars(
                 select(ShopQuote.recipe_id)
@@ -188,9 +289,9 @@ def decide(body: IntentInput, db: DB, user: Account):
                     ShopQuote.recipe_id.is_not(None),
                 )
                 .order_by(ShopQuote.observed_at.desc())
-                .limit(8)
-            )
-            picks = list(dict.fromkeys([*quoted, *picks]))
+                .limit(2 if meal_focused else 8)
+            ).all()
+            picks = list(dict.fromkeys([*quoted, *picks]))[:8]
         if pantry and mode != "order":
             stocked = db.scalars(
                 select(Recipe)
@@ -230,7 +331,7 @@ def decide(body: IntentInput, db: DB, user: Account):
             else:
                 # Keep room for genuinely different conditional or confirmed
                 # alternatives instead of filling every slot with pantry/quote repeats.
-                picks = list(dict.fromkeys([*stocked_ids[:3], *picks]))[:8]
+                picks = list(dict.fromkeys([*stocked_ids[: (2 if meal_focused else 3)], *picks]))[:8]
         rows = [db.get(Recipe, key) for key in picks]
     safe_profile = {**profile, "exclusions": profile["exclusions"] + context.avoid}
     choices = []
@@ -295,7 +396,9 @@ def decide(body: IntentInput, db: DB, user: Account):
     tastes = preferences(db, user.id)
     choices.sort(
         key=lambda option: (
+            quick_meal_tier(option["meal"]) if meal_focused and not named else 0,
             option["sort"],
+            -min(option["meal"]["nutrition"].get("protein", 0), 25) if meal_focused and not named else 0,
             (
                 (option["recommended"] or option["comparison"]["options"][0]).get("minutes")
                 or option["comparison"]["options"][0]["prep"]
@@ -309,7 +412,11 @@ def decide(body: IntentInput, db: DB, user: Account):
             ),
         )
     )
-    choices = choices[:3]
+    choices = (
+        diverse_quick(choices, lambda choice: choice["meal"], 3)
+        if meal_focused and not named
+        else choices[:3]
+    )
     explanation_source = explain_verified_choices(choices, use_model=not user.demo)
     notice = None
     if not choices:
@@ -332,6 +439,8 @@ def decide(body: IntentInput, db: DB, user: Account):
         notice=notice,
         explanation_source=explanation_source,
         pantry_only=pantry_only,
+        requested_cap=requested_cap,
+        daily_cap=daily_cap,
     )
 
 

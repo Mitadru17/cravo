@@ -63,3 +63,28 @@ def test_demo_quick_shortcut_keeps_oats_when_feasible_but_returns_variety(client
     pantry_only = decide(client, "What can I cook without spending anything?")
     assert pantry_only["choices"]
     assert all(choice["recommended"]["checkout"] == 0 for choice in pantry_only["choices"])
+
+
+def test_quick_meals_prefer_substantial_variety_and_report_budget_cap(client):
+    from cravo.intent import meal_family, quick_meal_tier
+
+    account(client, equipment=["stove", "kettle"], minutes=25, exclusions=[])
+    budget(client, amount=500_000, daily_limit=25_000)
+    pantry(client, oats=250, banana=250, salt=20)
+    result = decide(client, "Something quick and easy", cap=50_000)
+    assert result["requested_cap"] == 50_000
+    assert result["daily_cap"] == result["cap"] == 25_000
+    assert len(result["choices"]) == 3
+    meals = [choice["meal"] for choice in result["choices"]]
+    print("Quick meal choices:", [(meal["name"], meal_family(meal)) for meal in meals])
+    assert all(quick_meal_tier(meal) == 0 for meal in meals)
+    assert len({meal_family(meal) for meal in meals}) >= 2
+    assert_varied_quick_options(result)
+    for choice in result["choices"]:
+        assert choice["comparison"]["cap"] == result["cap"]
+
+
+def test_quick_named_drink_and_snack_intent_are_not_forcibly_replaced(client):
+    account(client, equipment=["stove", "kettle"], minutes=25, exclusions=[])
+    result = decide(client, "Quick masala chaas", cap=50_000)
+    assert result["choices"][0]["meal"]["id"] == "masala-chaas"

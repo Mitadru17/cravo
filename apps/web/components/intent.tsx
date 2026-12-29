@@ -23,6 +23,8 @@ type Decision = {
   cap: number | null; minutes: number; question: string | null; notice: string | null;
   explanation_source?: "template" | "gemini" | "ollama" | "openrouter";
   pantry_only?: boolean;
+  requested_cap?: number | null;
+  daily_cap?: number | null;
 };
 
 export function MealIntent({ onMeal, onExpense }: { onMeal: (meal: Meal) => void; onExpense: (amount:number|null) => void }) {
@@ -32,6 +34,7 @@ export function MealIntent({ onMeal, onExpense }: { onMeal: (meal: Meal) => void
 
 function MealIntentForm({ onMeal, onExpense, initial }: { onMeal: (meal: Meal) => void; onExpense: (amount:number|null) => void; initial: string }) {
   const [query, setQuery] = useState(initial);
+  const [capInput,setCapInput] = useState("");
   const [result, setResult] = useState<Decision | null>(null);
   const [pending, setPending] = useState(false);
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
@@ -92,12 +95,12 @@ function MealIntentForm({ onMeal, onExpense, initial }: { onMeal: (meal: Meal) =
               <button type="button" key={label} disabled={busy} onClick={() => choosePrompt(prompt)}>{label}</button>)}
           </div>
           {result?.question && <label className="intent-ask">{result.question}<input name="cap" inputMode="decimal" type="number"
-            min={0} max={100000} step=".01" placeholder="₹" required /></label>}
+            min={0} max={100000} step=".01" placeholder="₹" value={capInput} onChange={event=>setCapInput(event.target.value)} required /></label>}
           <details className="intent-tune">
             <summary><SlidersHorizontal size={15} /> Adjust preferences</summary>
             <div className={styles.settings}>
               <div className={styles.limits}>
-                {!result?.question && <label><span><Wallet size={15} /> Meal cap (₹)</span><input name="cap" type="number" min={0} max={100000} step=".01" inputMode="decimal" placeholder="Today's allowance" /></label>}
+                {!result?.question && <label><span><Wallet size={15} /> Meal cap (₹)</span><input name="cap" type="number" min={0} max={100000} step=".01" inputMode="decimal" placeholder="Today's allowance" value={capInput} onChange={event=>setCapInput(event.target.value)} /></label>}
                 <label><span><Clock size={15} /> Minutes available</span><input name="minutes" type="number" min={1} max={180} inputMode="numeric" placeholder="Usual time" /></label>
               </div>
               <ChoiceGroup name="mode" title="How to get it" initial="either" options={[
@@ -132,6 +135,11 @@ function MealIntentForm({ onMeal, onExpense, initial }: { onMeal: (meal: Meal) =
       </section>}
       {!pending && result && !result.question && <section className="intent-matches">
         <div className="section-heading"><h2>Meals for this request</h2><span className="chip">{result.cap != null && `Up to ${cash(result.cap)} · `}{result.minutes} min</span></div>
+        {result.requested_cap != null && result.daily_cap != null && result.cap != null &&
+          result.requested_cap > result.cap && !result.pantry_only && <p className="result-notice">
+          You requested {cash(result.requested_cap)}. Your food budget has {cash(result.daily_cap)} available today,
+          so this search uses {cash(result.cap)}. <Link href="/budget" className="text-button">View budget limits</Link>
+        </p>}
         {result.notice && <p className="result-notice">{result.notice}</p>}
         {result.pantry_only && result.choices.length<3 && <div className="form-actions">
           <Link className="button secondary" href="/pantry">Update pantry <ArrowRight size={16} /></Link>
