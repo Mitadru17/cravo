@@ -7,6 +7,7 @@ export default defineConfig({
     baseURL: "http://127.0.0.1:3011",
     trace: "retain-on-failure",
     channel: process.env.CRAVO_PLAYWRIGHT_CHANNEL || undefined,
+    launchOptions: process.env.CRAVO_BROWSER_EXECUTABLE ? {executablePath: process.env.CRAVO_BROWSER_EXECUTABLE, args: ["--no-sandbox", "--disable-dev-shm-usage", "--disable-gpu"]} : undefined,
   },
   projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
   webServer: [
