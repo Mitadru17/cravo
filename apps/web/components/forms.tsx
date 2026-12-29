@@ -9,8 +9,8 @@ import { StepLine } from "./comparison";
 import { DetectLocation, type ShoppingLocation } from "./shopping-location";
 import { Brand } from "./brand";
 import { VisualChoice } from "./visual-choice";
-import { api, cash, categories, cities, diets, indiaToday, monthDates, paise, tools, values,
-  type Budget, type Expense, type Profile, type Tool, type Viewer } from "./data";
+import { api, cash, cities, diets, indiaToday, monthDates, paise, tools, values,
+  type Budget, type Profile, type Tool, type Viewer } from "./data";
 
 const initial: Profile = {
   name: "", city: "Bengaluru", diet: "vegetarian", goal: "balanced", minutes: 25, exclusions: [],
@@ -258,23 +258,4 @@ export function BudgetForm({ active, today, onSaved }: { active: Budget | null; 
   </>;
 }
 
-export function ExpenseForm({ expense, suggested, today, onSaved }: { expense?: Expense; suggested?: number | null; today: string; onSaved: () => void }) {
-  const requestKey = useRef("");
-  return <AsyncForm action={async form => {
-    const body = { label: form.get("label"), category: form.get("category"), amount: paise(form.get("amount")), day: form.get("day") };
-    requestKey.current ||= crypto.randomUUID();
-    await api(expense ? "expenses/" + expense.id : "expenses", expense ? "PUT" : "POST",
-      expense ? body : { ...body, request_key: requestKey.current });
-    onSaved();
-  }}>{busy => <>
-    <label>What did you buy?<input name="label" required maxLength={100} defaultValue={expense?.label} placeholder="Campus lunch" /></label>
-    <div className="fields">
-      <label>Amount (₹)<input name="amount" type="number" inputMode="decimal" min=".01" max="100000" step=".01" required
-        defaultValue={expense ? expense.amount / 100 : suggested != null ? suggested / 100 : undefined} placeholder="250" /></label>
-      <label>Date<input name="day" type="date" max={today} defaultValue={expense?.day ?? today} required /></label>
-    </div>
-    <label>Category<select name="category" defaultValue={expense?.category ?? "Groceries"}>
-      {categories.map(category => <option key={category}>{category}</option>)}</select></label>
-    <button className="button primary" disabled={busy}>{busy ? "Recording…" : expense ? "Save changes" : "Record expense"}</button>
-  </>}</AsyncForm>;
-}
+export { ExpenseForm } from "./expense-form";
