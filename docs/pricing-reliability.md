@@ -42,3 +42,29 @@ Source constraints:
 
 Verification covers multiple unrelated canonical ingredient IDs, an unknown
 query, alternate pack sizes and both complete and partial recipe cost totals.
+
+## Provider and time-estimate update (29 December 2026)
+- [Rewalto pricing](https://rewalto.com/pricing?tab=data) advertises 1,000 free
+  API credits monthly, typically one credit per ten returned records. It does
+  not promise a live reading for every location/ingredient. [Its terms](https://rewalto.com/terms)
+  displayed a notice that readings have been paused since 4 December 2026.
+  Section 6 restricts external redistribution of account data without written
+  permission. Per-user API-key collection/processing through Cravo is not
+  specifically authorized; we do not collect keys or use a third party's key.
+- Swiggy exposes documented, read-only `search_menu` through its official
+  [OAuth flow](https://mcp.swiggy.com/builders/docs/start/authenticate/) and
+  [tool contract](https://mcp.swiggy.com/builders/docs/reference/food/search_menu/).
+  Users can eventually authorize individual sessions, but the developer must
+  first obtain reviewed access for the exact callback. On the current Vercel
+  deployment, process-local OAuth state/token storage is insufficient across
+  serverless invocations. The interface now reports this prerequisite rather
+  than offering a connection that would fail. No production connector has
+  been enabled, and no passwords, OTPs or provider tokens are collected.
+- Cooking time is a known minimum when shopping duration isn't supplied.
+  It is not a complete trip estimate until the person enters an acquisition
+  duration (0 means no trip). Recommendations still exclude options lacking a
+  full time and cost.
+- Added individually reviewed public grocery pack snapshots for spinach/palak,
+  tomato, onion, cucumber, banana, garlic, ginger, carrot, coriander and eggs.
+  Source page links and pack quantities are shown; the reviewed date is not a
+  guarantee of location-specific stock, delivery, or the currently charged price.

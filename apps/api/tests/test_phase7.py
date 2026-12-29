@@ -38,10 +38,17 @@ def test_shopping_navigation_skips_budget_and_full_profile_but_keeps_history(cli
     monkeypatch.setattr(ledger, "summarize", unnecessary_read)
     monkeypatch.setattr("cravo.companion.evaluate", unnecessary_read)
     reply = client.post("/assistant", json=query).raise_for_status().json()
-    assert reply["actions"] == [{
-        "type": "navigate", "path": "/compare", "label": "Compare grocery prices", "query": {"q": "paneer"}
-    }]
-    assert client.get("/assistant/history").raise_for_status().json() == [{"question": query["message"], **reply}]
+    assert reply["actions"] == [
+        {
+            "type": "navigate",
+            "path": "/compare",
+            "label": "Compare grocery prices",
+            "query": {"q": "paneer"},
+        }
+    ]
+    assert client.get("/assistant/history").raise_for_status().json() == [
+        {"question": query["message"], **reply}
+    ]
     assert client.delete("/assistant/history").status_code == 204
     assert client.get("/assistant/history").json() == []
 
@@ -480,3 +487,25 @@ def test_catalogue_query_time_and_region_combination(client):
     assert east["items"] and all(row["cuisine"] in {"Bengali", "Bengali-inspired", "Odisha", "Bihar", "Bihari"} for row in east["items"])
     assert client.get("/food/catalogue", params={"minutes": "15 mins"}).status_code == 422
     assert client.get("/food/catalogue", params={"minutes": 181}).status_code == 422
+
+
+def test_hosted_swiggy_shows_approval_required_before_starting_oauth(client, monkeypatch):
+    account(client)
+    monkeypatch.setattr(swiggy, "PRODUCTION", True)
+    monkeypatch.setattr(swiggy, "HOSTED", True)
+    monkeypatch.delenv("CRAVO_SWIGGY_APPROVED", raising=False)
+    monkeypatch.setattr(
+        swiggy, "client_id", lambda _: (_ for _ in ()).throw(AssertionError("Unapproved access"))
+    )
+    connection = client.get("/food/swiggy/connection").raise_for_status().json()
+    assert connection == {"connected": False, "status": "approval_required", "can_connect": False}
+    assert (
+        client.post(
+            "/food/swiggy/connect?q=palak", headers={"Origin": "http://127.0.0.1:3000"}
+        ).status_code
+        == 403
+    )
+    monkeypatch.setenv("CRAVO_SWIGGY_APPROVED", "1")
+    monkeypatch.setenv("CRAVO_SWIGGY_ORIGIN", "https://cravo.example")
+    monkeypatch.setattr(swiggy, "ORIGINS", ["https://cravo.example"])
+    assert client.get("/food/swiggy/connection").json()["status"] == "deployment_not_ready"

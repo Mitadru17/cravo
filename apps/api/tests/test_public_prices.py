@@ -437,3 +437,32 @@ def test_generic_cook_comparison_keeps_partial_prices_honest(client, monkeypatch
     home = next(option for option in result["options"] if option["channel"] == "home")
     assert home["checkout"] is None
     assert home["subtotal"] > 0 and home["missing"] and not home["feasible"]
+
+
+def test_spinach_and_tomato_public_numeric_references(client, monkeypatch):
+    account(client)
+    monkeypatch.setattr(public_prices, "today", lambda: date(2026, 12, 29))
+    monkeypatch.setattr(public_prices, "catalog_sources", lambda *_: [])
+    for term, expected in [
+        ("palak", {5300, 4500, 4800}),
+        ("spinach", {5300, 4500, 4800}),
+        ("tomato", {2560, 1600, 3900}),
+        ("farm eggs", {3900}),
+    ]:
+        data = client.get("/food/commerce/grocery-web", params={"q": term}).raise_for_status().json()
+        assert {row["price"] for row in data["items"]} == expected, term
+        assert all(row["checked_at"] == "2026-12-29" and not row["near_pin"] for row in data["items"])
+
+
+def test_home_time_minimum_without_pickup_and_complete_with_manual_pickup(client):
+    account(client)
+    payload = {"recipe_id": "aloo-paratha", "cap": 30000, "minutes": 90}
+    data = client.post("/food/compare", json=payload).raise_for_status().json()
+    home = next(row for row in data["options"] if row["channel"] == "home")
+    assert home["minutes"] is None
+    assert home["minutes_min"] == home["prep"] == 34
+    assert "shopping time" in " ".join(home["reasons"])
+    data = client.post("/food/compare", json={**payload, "local_minutes": 15}).raise_for_status().json()
+    home = next(row for row in data["options"] if row["channel"] == "home")
+    assert home["minutes_min"] == home["minutes"] == 49
+    assert home["acquisition"] == 15

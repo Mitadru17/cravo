@@ -2,6 +2,7 @@
 
 import base64
 import hashlib
+import json
 import os
 import re
 import secrets
@@ -16,7 +17,7 @@ from fastapi.responses import RedirectResponse
 
 from . import discovery, location
 from .auth import COOKIE, Account, digest
-from .config import ORIGINS, PRODUCTION
+from .config import HOSTED, ORIGINS, PRODUCTION
 from .models import now
 
 BASE = "https://mcp.swiggy.com"
@@ -71,9 +72,35 @@ def client_id(callback):
     return discovery.cached(("swiggy-client", callback), register, 86_400 * 30)
 
 
+def connection_status(request):
+    """A user consent screen isn't proof the deployed product is approved."""
+    if PRODUCTION:
+        origin = os.getenv("CRAVO_SWIGGY_ORIGIN", "")
+        if (
+            os.getenv("CRAVO_SWIGGY_APPROVED") != "1"
+            or origin not in ORIGINS
+            or not origin.startswith("https://")
+        ):
+            return "approval_required"
+        # OAuth codes and tokens are process-local today. Serverless requests
+        # can land in different instances, and cannot promise a safe connection.
+        if HOSTED:
+            return "deployment_not_ready"
+    return "connected" if active_session(request) else "connect"
+
+
 @router.post("/connect")
 def connect(request: Request, user: Account, q: str = ""):
     origin = request.headers.get("origin", "")
+    state = connection_status(request)
+    if state == "approval_required":
+        raise HTTPException(
+            403, "Swiggy must approve this application and OAuth callback before account connection."
+        )
+    if state == "deployment_not_ready":
+        raise HTTPException(
+            503, "Swiggy connection requires secure shared session storage on this deployment."
+        )
     if origin not in ORIGINS or (PRODUCTION and origin != os.getenv("CRAVO_SWIGGY_ORIGIN")):
         raise HTTPException(403, "Swiggy sign-in is unavailable for this app address.")
     callback = origin + "/api/food/swiggy/callback"
@@ -156,7 +183,12 @@ def disconnect(request: Request, user: Account):
 
 @router.get("/connection")
 def connection(request: Request, user: Account):
-    return {"connected": active_session(request) is not None}
+    status = connection_status(request)
+    return {
+        "connected": status == "connected",
+        "status": status,
+        "can_connect": status in {"connect", "connected"},
+    }
 
 
 def search_menu(session, term, lat, lon):
@@ -203,12 +235,27 @@ def search_menu(session, term, lat, lon):
             2,
         )
     payload = reply.get("structuredContent") or {}
+    # Documented tools may fall back to an exact JSON envelope in content.
+    # Never parse the human-readable summary or guess a missing price.
+    if not payload and not reply.get("isError"):
+        for block in reply.get("content", []):
+            if isinstance(block, dict) and block.get("type") == "text":
+                try:
+                    candidate = json.loads(block.get("text", ""))
+                except (ValueError, TypeError):
+                    continue
+                if isinstance(candidate, dict) and candidate.get("success") is True:
+                    payload = candidate
+                    break
     if reply.get("isError") or payload.get("success") is not True:
         raise HTTPException(503, "Swiggy menu prices are temporarily unavailable.")
     return payload["data"]["items"]
 
 
 def menu_items(request, selected, term, cap):
+    state = connection_status(request)
+    if state != "connected":
+        return [], state
     session = active_session(request)
     if not session:
         return [], "connect"

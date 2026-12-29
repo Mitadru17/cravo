@@ -214,7 +214,6 @@ function GrocerySearch({ query, amount, account }: {query: string;amount:number;
       <GroceryFinder key={query} query={query} disabled={loading} onSearch={startSearch} />
       {amount > 0 && <p>Shopping list quantity · {amount} g still needed</p>}
     </section>
-    {estimate && <QuantityEstimate key={query + estimate.city + estimate.ingredient_id + requestedGrams} estimate={estimate} amount={requestedGrams} />}
     {!!web?.length && <section className="surface phase7-flow" aria-labelledby="public-grocery-prices">
       <div><h2 id="public-grocery-prices">{otherPacks ? "Other published pack sizes" : "Published store prices"}</h2>
         <p className="muted">{otherPacks ? "The exact requested pack was not found. These are alternatives, not the requested size. " : ""}Compare like-sized packs. Historical references are not current prices. Confirm stock, fees and delivery at your address on the retailer’s site.</p></div>
@@ -227,6 +226,7 @@ function GrocerySearch({ query, amount, account }: {query: string;amount:number;
           View product <ArrowUpRight size={15} /></a>
       </li>)}</ul>
     </section>}
+    {estimate && <QuantityEstimate key={query + estimate.city + estimate.ingredient_id + requestedGrams} estimate={estimate} amount={requestedGrams} />}
     {query && <section className="retailer-shortcuts" aria-label="Retailer prices">
       <div className="section-heading"><div><h2>Check nearby retailers</h2><p className="muted">Open a store to confirm delivery to {location.pincode || "your address"}.</p></div>
         <Link className="text-button" href="/markets"><MapIcon size={17} /> Find local shops</Link></div>
@@ -365,7 +365,7 @@ function PreparedSearch({ query, cap }: {query: string; cap: string}) {
   const [result, setResult] = useState<Prepared[]>();
   const [entry, setEntry] = useState<"menu" | "checkout">();
   const [vendor,setVendor] = useState("");
-  const [swiggy,setSwiggy] = useState("connect");
+  const [swiggy,setSwiggy] = useState("checking");
   const [connecting,setConnecting] = useState(false);
   const [connectionError,setConnectionError] = useState("");
   const [revision, setRevision] = useState(0);
@@ -381,8 +381,8 @@ function PreparedSearch({ query, cap }: {query: string; cap: string}) {
     if (loading) return;
     const stop = new AbortController();
     if (!query) {
-      api<{connected:boolean}>("food/swiggy/connection","GET",undefined,stop.signal)
-        .then(value => setSwiggy(value.connected ? "connected" : "connect")).catch(() => undefined);
+      api<{connected:boolean;status:string;can_connect:boolean}>("food/swiggy/connection","GET",undefined,stop.signal)
+        .then(value => setSwiggy(value.status)).catch(() => setSwiggy("status_unavailable"));
       return () => stop.abort();
     }
     const params = new URLSearchParams({q:query});
@@ -477,7 +477,7 @@ function PreparedSearch({ query, cap }: {query: string; cap: string}) {
             <ProviderMark provider={provider} />
             <div><h3>{provider}</h3><p>{!query ? "Search a dish to find prices" : priced.length
               ? (priced.length === 1 ? "1 price" : priced.length + " prices") + (limit ? " within budget" : "")
-              : above.length ? "Matching dishes above your budget" : (!web || !result) && !error ? "Checking prices…" : historical.length ? "Historical reference prices only" : provider === "Zomato" ? "Live feed unavailable; verify in Zomato" :
+              : above.length ? "Matching dishes above your budget" : (!web || !result) && !error ? "Checking prices…" : historical.length ? "Historical reference prices only" : provider === "Zomato" ? "Account API requires Zomato approval" : provider === "Swiggy" && swiggy === "approval_required" ? "Account connection requires Swiggy approval" : provider === "Swiggy" && swiggy === "deployment_not_ready" ? "Secure hosted connection not ready" :
               provider === "Toing" || provider === "Ownly" ? "Check prices in the app" : "No matching price found"}</p></div>
             <a className="text-button" href={appUrl} target="_blank" rel="noreferrer">Open {provider} <ArrowUpRight size={15} /></a>
           </div>
@@ -487,6 +487,8 @@ function PreparedSearch({ query, cap }: {query: string; cap: string}) {
           {!!historical.length && <details className="delivery-over-budget" open={!(priced.length || above.length)}><summary>{historical.length} historical {historical.length === 1 ? "reference" : "references"} · Verify current prices</summary>
             <p className="muted">These older prices are not included in the current budget comparison. Stock, fees and delivery are unverified.</p>
             <div className="delivery-offers">{historical.map(item => <DeliveryCard key={item.id} item={item} />)}</div></details>}
+          {provider === "Swiggy" && ["approval_required","deployment_not_ready"].includes(swiggy) && <p className="muted">A personal sign-in can be offered after Swiggy approves this app and secure hosted OAuth is ready. Until then, verify the menu directly or record your reviewed checkout.</p>}
+          {provider === "Swiggy" && swiggy === "status_unavailable" && <p className="muted">Could not check account connection. Try again when the service is available.</p>}
           <div className="delivery-app-actions">
             {provider === "Swiggy" && swiggy === "connect" && <button type="button" className="button secondary"
               disabled={connecting} onClick={() => void connect()}>{connecting ? "Connecting…" : "Connect Swiggy"}</button>}
@@ -501,7 +503,7 @@ function PreparedSearch({ query, cap }: {query: string; cap: string}) {
     {error && <Alert>{error}</Alert>}
     <section className="surface prepared-actions"><h2>Continue your search</h2>
       {revision > 0 && <p role="status">Private observation saved.</p>}
-      <p className="muted">Import a checkout screenshot to compare total costs, including fees. Zomato currently requires approval for third-party integrations; use the provider link or record a private reviewed price.</p>
+      <p className="muted">Import a checkout screenshot to compare total costs, including fees. Swiggy and Zomato live account connections require provider approval. Use the provider link or record a private reviewed price meanwhile.</p>
       <div className="offer-actions">
         <a className="button secondary" target="_blank" rel="noreferrer" href={"https://www.google.com/maps/search/?" + new URLSearchParams({api:"1",query:(query || "ready meals") + " near " + label})}>Nearby restaurants <ArrowUpRight size={15} /></a>
         <button type="button" className="text-button" onClick={() => {setVendor("");setEntry("menu");}}>Record a menu price <ArrowUpRight size={15} /></button>

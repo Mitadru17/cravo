@@ -251,7 +251,7 @@ def grocery_rows(query, selected, acceptable, ingredient_id=None):
         title, pack = source["title"], source["pack"]
         quantity, pack_unit = grocery_provider.pack_size(pack)
         url, near_pin = source["url"], ""
-        if source["vendor"] == "Blinkit" and selected["pincode"]:
+        if source["vendor"] == "Blinkit" and source.get("sku") and selected["pincode"]:
             # The delivery post office is a better proxy than the polygon centre for a large PIN.
             centre = next(
                 (

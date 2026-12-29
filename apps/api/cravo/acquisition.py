@@ -463,7 +463,11 @@ def compare(db, user_id, profile, recipe, body, balance, *, current_context=None
                 else "Checkout exceeds the available budget"
             )
         if minutes is None:
-            reasons.append("Total time unavailable")
+            reasons.append(
+                f"Cooking takes {extra.get('prep', 0)} min; enter shopping time to compare the full trip"
+                if channel == "home"
+                else "Total acquisition or delivery time unavailable"
+            )
         elif minutes > time_limit:
             reasons.append("Exceeds your time limit")
         options.append(
@@ -473,6 +477,7 @@ def compare(db, user_id, profile, recipe, body, balance, *, current_context=None
                 confidence=confidence,
                 checkout=checkout,
                 minutes=minutes,
+                minutes_min=minutes if minutes is not None else extra.get("prep") or None,
                 servings=serving_count,
                 per_serving=ceil_div(per_total, serving_count) if per_total is not None else None,
                 remaining=balance["remaining"] - checkout if balance and checkout is not None else None,

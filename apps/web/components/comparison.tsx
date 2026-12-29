@@ -17,7 +17,7 @@ type IngredientNeed = IngredientChoice & { required: number; pantry: number; mis
   url?: string | null; title?: string; freshness?: string; pack_price?: number; image?: string | null; used_cost?:number };
 type Option = {
   name: string; channel: Channel | "home" | "mixed"; source: string; confidence: "pantry" | "estimate" | "observation"; checkout: number | null;
-  per_serving: number | null; minutes: number | null; feasible: boolean; acquisition?: number | null;
+  per_serving: number | null; minutes: number | null; minutes_min?: number | null; feasible: boolean; acquisition?: number | null;
   prep: number; effort: string; fees?: number | null; remaining: number | null; recommended?: boolean; explanation?: string;
   reasons: string[]; rows: IngredientNeed[]; url?: string | null; menu_price?: number; observed_at?: string;
   subtotal?: number | null; missing?: string[]; evidence?: Partial<Record<CheckoutCharge, number | null>> & {restaurant?: string; kind?: string};
@@ -189,7 +189,7 @@ export function CompareResult({ result, compact = false }: { result:Comparison; 
         <dl className="acquisition-facts">
           <div><dt>{option.channel === "home" ? option.missing?.length && option.subtotal != null ? "Priced ingredients only" : "Estimated spending" : option.checkout === null && option.subtotal != null ? option.missing?.length ? "Matched packs subtotal" : "Whole packs subtotal" : "Checkout cash"}</dt><dd>{option.checkout === null ? option.subtotal != null ? cash(option.subtotal) : "Unknown" : cash(option.checkout)}</dd></div>
           <div><dt>Per serving used</dt><dd>{option.per_serving === null ? "Unknown" : cash(option.per_serving)}</dd></div>
-          <div><dt>Total time</dt><dd>{option.minutes === null ? "Unknown" : option.minutes + " min"}</dd></div>
+          <div><dt>Total time</dt><dd>{option.minutes === null ? option.minutes_min ? option.minutes_min + "+ min" : "Not quoted" : option.minutes + " min"}</dd></div>
         </dl>
         <p className="muted">{option.effort} · {option.prep} min cooking · {option.acquisition == null ? "acquisition time unknown" : option.acquisition + " min acquisition"}
           {option.fees != null && " · " + cash(option.fees) + " fees"}
@@ -309,7 +309,7 @@ function ComparisonWorkflow({ city, usualMinutes, params }: {
         <p className="comparison-selection"><ChefHat size={18} />{meals.find(row => row.id === draft.recipe_id)?.name ?? "Selected meal"} · {draft.servings} serving{draft.servings === 1 ? "" : "s"}</p>
         <div className="fields"><label>Maximum checkout (₹)<input name="cap" type="number" min={0} max="100000" step=".01" defaultValue={draft.cap} placeholder="Use today’s allowance" /></label>
           <label>Total time (minutes)<input name="minutes" type="number" min={1} max={180} defaultValue={draft.minutes} required /></label>
-          <label>Local pickup time (minutes)<input name="pickup" type="number" min={0} max={180} defaultValue={draft.pickup} placeholder="Optional personal estimate" /></label>
+          <label>Shopping / pickup time (minutes)<input name="pickup" type="number" min={0} max={180} defaultValue={draft.pickup} placeholder="Enter 0 if no trip needed" /><small>Cooking time is included automatically. Leave blank to see a cooking-time minimum; enter your own shopping estimate for the full time.</small></label>
           <label>What matters most?<select name="preference" defaultValue={draft.preference}>
             <option value="">Use my preference</option><option value="balanced">Balance cost and time</option>
             <option value="low-cost">Spend less now</option><option value="convenience">Save time</option></select></label></div>
