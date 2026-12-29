@@ -265,5 +265,3 @@ export function BudgetForm({ active, today, onSaved }: { active: Budget | null; 
     </>}</AsyncForm>}
   </>;
 }
-
-export { ExpenseForm } from "./expense-form";

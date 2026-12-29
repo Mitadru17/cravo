@@ -104,12 +104,12 @@ export function RecipeDetail({ meal, identity, onClose, onSaved, onOpen }: {
   const [stockParts, setStockParts] = useState<Meal["ingredients"] | null>(null);
   const hasStock = meal.ingredients.every(part => part.pantry !== undefined);
   useEffect(() => {
-    if (hasStock || step !== "ingredients") return;
+    if (hasStock || stockParts || step !== "ingredients") return;
     const controller = new AbortController();
     api<Meal>("food/catalogue/" + encodeURIComponent(meal.id), "GET", undefined, controller.signal)
       .then(value => setStockParts(value.ingredients)).catch(() => {});
     return () => controller.abort();
-  }, [meal.id, hasStock, step]);
+  }, [meal.id, hasStock, stockParts, step]);
   const stockIngredients = hasStock ? meal.ingredients : stockParts ?? meal.ingredients;
   const suggestedExpense = meal.cost != null && meal.pricing === "estimated" ? String(Math.round(meal.cost * logServings) / 100) : "";
   const [rating, setRating] = useState(0);

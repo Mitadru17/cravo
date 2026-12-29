@@ -1421,3 +1421,16 @@ input:focus-visible, select:focus-visible { outline-offset: 2px; }
 .market-google-wrap { display: grid; gap: 8px; min-width: 0; }
 .market-google-map { display: block; width: 100%; border: 1px solid var(--line); min-width: 200px; }
 .market-google-wrap > p { font-size: .8rem; }
+.dashboard-loading {display:grid;grid-template-columns:minmax(0,.86fr) minmax(0,1.14fr);gap:17px;}
+.dashboard-loading .surface {display:grid;gap:13px;min-height:185px;align-content:center;}
+.dashboard-loading .surface span {height:15px;background:var(--sage);border-radius:7px;max-width:70%;}
+.dashboard-loading .surface span:nth-of-type(2){max-width:45%;}
+@media(max-width:860px){.dashboard-loading{grid-template-columns:1fr;}}
+@media(prefers-reduced-motion:no-preference){
+  .form button[aria-pressed],.catalog-filters button,.reminder-card-actions button,.period-filter select,.day-filter input {
+    transition:background-color 150ms var(--ease),border-color 150ms var(--ease),box-shadow 150ms var(--ease),transform 140ms var(--ease);
+  }
+  .form button[aria-pressed]:active,.catalog-filters button:active,.reminder-card-actions button:active {transform:scale(.97);}
+  .visual-option:has(input:checked) .visual-option-check {animation:selection-pop 180ms var(--ease) both;}
+  @keyframes selection-pop {from{opacity:.4;transform:scale(.7);}to{opacity:1;transform:scale(1);}}
+}

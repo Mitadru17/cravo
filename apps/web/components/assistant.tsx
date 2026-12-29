@@ -133,7 +133,7 @@ export function LivingDadi({ view, blocked, onMeal, onExpense }: {view:string;bl
     {caption && prefs.guidance && !chat && <p className="dadi-bubble" role="status">{caption}</p>}
     <div className={styles.header}>
       <div className={styles.character}>
-        <DadiVisual state={speaking && !muted ? "speaking" : animation} paused={blocked} />
+        <DadiVisual state={speaking && !muted ? "speaking" : animation} paused={blocked} interactive={chat} />
       </div>
       {chat ? <div className={styles.identity}>
         <h2>Dadi</h2><p>{speaking && !muted ? "Speaking…" : animation === "thinking" ? "Checking…" : "Your meal companion"}</p>

@@ -58,8 +58,15 @@ export function NutritionSummary({ summary, target, showTarget = true, onTarget,
     </div>
     {uncertain && <p className={styles.warning} role="note">{summary.incomplete_count} {summary.incomplete_count === 1 ? "meal has" : "meals have"} missing or unverified nutrition data. Totals may be incomplete.{hasTarget ? " Remaining calories cannot be estimated reliably." : ""}</p>}
     <div className={styles.composition}>
-      <div className={styles.macroTrack} role="img" aria-label={`Logged grams: ${macroData.slice(0,3).map(item => item.label + " " + number.format(item.value)).join(", ")}`}>
-        {macroData.slice(0,3).map(item => <span key={item.key} style={{width:macroTotal ? item.value / macroTotal * 100 + "%" : "0%",background:item.color}} />)}
+      <div className={styles.macroGraph}>
+        <InsightRing segments={macroData.slice(0,3).map(item=>({value:item.value,color:item.color}))} total={macroTotal}
+          label={`Macro distribution by logged grams: ${macroData.slice(0,3).map(item=>item.label+" "+number.format(item.value)+" g").join(", ")}. Fibre ${number.format(summary.fibre)} g is included in carbohydrates and not counted again.`}>
+          <strong>{number.format(selectedMacro.value)}g</strong><small>{selectedMacro.label}</small>
+        </InsightRing>
+        <div className={styles.macroLegend}><strong>Macro mix</strong><small>By logged grams</small>
+          {macroData.slice(0,3).map(item=><span key={item.key}><i style={{background:item.color}} />{item.label}<b>{macroTotal?Math.round(item.value/macroTotal*100):0}%</b></span>)}
+          <small>Fibre is part of carbs.</small>
+        </div>
       </div>
       <div className={styles.macros}>{macroData.map(({key,label,value,color},index) => {
         const Icon = icons[index];

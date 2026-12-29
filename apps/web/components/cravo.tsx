@@ -12,21 +12,25 @@ import { usePathname, useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Alert, AsyncForm, MealImage, Modal } from "./common";
 import { Brand } from "./brand";
-import { Access, BudgetForm, ExpenseForm, Onboarding, ProfileForm } from "./forms";
+import { Access, Onboarding } from "./forms";
 import { BudgetMeter, BudgetPage, ExpenseRows, HistoryPage } from "./ledger";
-import { useNoticeRefresh } from "./kitchen";
+import { useNoticeRefresh } from "./notices";
 import { NutritionSummary, nutritionForDate } from "./nutrition";
 import nutritionStyles from "./nutrition.module.css";
-import { MealIntent } from "./intent";
+
 import { LocationButton, ShoppingLocationProvider } from "./shopping-location";
 import { dadiCue } from "./dadi-settings";
 import type { Notice } from "./phase3-data";
 import {
-  api, ApiError, cash, dateLabel, indiaToday, monthDates, type Budgets, type DashboardData,
-  type Expense, type History, type Meal, type Profile, type Result, type Viewer,
+  api, ApiError, cash, dateLabel, indiaToday, monthDates, type DashboardData,
+  type Expense, type Meal, type Profile, type Result, type Viewer,
 } from "./data";
 
 const foodLoading = () => <p role="status">Loading meal tools…</p>;
+const MealIntent = dynamic(() => import("./intent").then(module=>module.MealIntent), {loading:()=> <div className="surface" role="status">Loading meal search…</div>});
+const ExpenseForm = dynamic(() => import("./expense-form").then(module=>module.ExpenseForm), {loading:foodLoading});
+const BudgetForm = dynamic(() => import("./forms").then(module=>module.BudgetForm), {loading:foodLoading});
+const ProfileForm = dynamic(() => import("./forms").then(module=>module.ProfileForm), {loading:foodLoading});
 const LivingDadi = dynamic(() => import("./assistant").then(module => module.LivingDadi));
 const CommercePage = dynamic(() => import("./commerce").then(module => module.CommercePage), { loading: foodLoading });
 const MarketsPage = dynamic(() => import("./markets").then(module => module.MarketsPage), { loading: foodLoading });
@@ -95,7 +99,8 @@ const headings: Record<string, [string, string]> = {
   "/check-in": ["What works today?", "Tell us what you have time, money and equipment for."],
 };
 
-const picks = ["banana-kettle-oats", "lemon-chana-chaat", "masoor-dal-and-rice"];
+const LEDGER_TTL = 30_000;
+const FEATURED_TTL = 120_000;
 
 type Dialog = { kind: "budget" | "erase" | "calorie" } | { kind: "expense"; amount?:number|null } | { kind: "edit" | "delete"; expense: Expense };
 
@@ -108,37 +113,39 @@ const settingsSections = [
 
 function Settings({ viewer, onSaved, onLogout, onDelete }: {viewer: Viewer & {profile: Profile}; onSaved:(profile: Profile)=>void; onLogout:()=>void; onDelete:()=>void}) {
   const [section, setSection] = useState<typeof settingsSections[number]["id"]>("profile");
+  const [visited, setVisited] = useState<Set<string>>(()=>new Set(["profile"]));
   const reduced = useReducedMotion();
   return <div className="visual-settings">
     <nav aria-label="Settings categories" className="settings-category-grid">
       {settingsSections.map(({ id, label, icon: Icon }) => <motion.button whileTap={reduced ? undefined : {scale:.96}} type="button" aria-pressed={section === id}
-        aria-controls={"settings-" + id} key={id} onClick={() => setSection(id)}>
+        aria-controls={"settings-" + id} key={id} onClick={() => {setSection(id);setVisited(previous=>new Set([...previous,id]));}}>
         <Icon size={23} strokeWidth={1.75} /><span>{label}</span>
       </motion.button>)}
     </nav>
     <section id="settings-profile" hidden={section !== "profile"} className="settings-pane"><ProfileForm viewer={viewer} onSaved={onSaved} onLogout={onLogout} onDelete={onDelete}/></section>
-    <section id="settings-taste" hidden={section !== "taste"} className="settings-pane"><TastePanel /></section>
+    <section id="settings-taste" hidden={section !== "taste"} className="settings-pane">{visited.has("taste") && <TastePanel />}</section>
     <section id="settings-location" hidden={section !== "location"} className="settings-pane">
       <section className="surface profile-location"><div><h2>Shopping location</h2><p className="muted">Delivery and local shops.</p></div><LocationButton /></section>
-      <ContextSettings onSaved={() => window.dispatchEvent(new Event("cravo-location"))} />
+      {visited.has("location") && <ContextSettings />}
     </section>
-    <section id="settings-privacy" hidden={section !== "privacy"} className="settings-pane"><PermissionCenter /></section>
+    <section id="settings-privacy" hidden={section !== "privacy"} className="settings-pane">{visited.has("privacy") && <PermissionCenter />}</section>
   </div>;
 }
 
 function Today({ profile, data, result, featured, onMeal, onBudget, onExpense, onTarget, alerts }: {
-  profile: Profile; data: DashboardData; result: Result | null; featured: Meal[];
+  profile: Profile; data: DashboardData | null; result: Result | null; featured: Meal[];
   onMeal: (meal: Meal) => void; onBudget: () => void; onExpense: (amount?:number|null) => void; onTarget:()=>void; alerts:Notice[];
 }) {
-  const { active: budget, today } = data.budgets;
+  const budget = data?.budgets.active;
+  const today = data?.budgets.today ?? indiaToday();
   const [monthStart, monthEnd] = monthDates(today);
   const period = budget && (budget.starts !== monthStart || budget.ends !== monthEnd)
     ? dateLabel(budget.starts) + " – " + dateLabel(budget.ends)
     : dateLabel(today, { month: "long" });
-  const last = data.history.last_checkin;
+  const last = data?.history.last_checkin;
   const checkedInToday = last && dateLabel(last, { year: "numeric", month: "numeric", day: "numeric" }) ===
     dateLabel(today, { year: "numeric", month: "numeric", day: "numeric" });
-  const todayNutrition = nutritionForDate(data.history, today);
+  const todayNutrition = data ? nutritionForDate(data.history, today) : null;
   return <>
     <div className="page-head today-heading">
       <div><h1>Hi, {profile.name.split(" ")[0]}<span>.</span></h1><p>What are we eating today?</p></div>
@@ -156,7 +163,7 @@ function Today({ profile, data, result, featured, onMeal, onBudget, onExpense, o
         <Link href="/reminders" className="dashboard-action"><span className="dashboard-action-icon"><Bell size={24} /></span><strong>Reminders</strong><ArrowUpRight size={16} /></Link>
       </div>
     </section>
-    <div className={`after-intent ${nutritionStyles.overview}`}>
+    {data && todayNutrition ? <div className={`after-intent ${nutritionStyles.overview}`}>
       <section className="today-budget">
         <div className="section-heading"><h2><Wallet size={20} /> Food budget</h2><Link href="/budget" className="icon-button" aria-label="Open food budget"><ArrowUpRight size={21} /></Link></div>
         {budget ? <>
@@ -170,7 +177,10 @@ function Today({ profile, data, result, featured, onMeal, onBudget, onExpense, o
         <NutritionSummary summary={todayNutrition} target={profile.daily_calorie_target} onTarget={onTarget} showLog />
         {profile.reminder && !checkedInToday && <Link className="check-reminder" href="/check-in"><Leaf size={17} /> Do a daily check-in <ArrowDownRight size={16} /></Link>}
       </section>
-    </div>
+    </div> : <div className="dashboard-loading" role="status" aria-label="Loading food budget and nutrition">
+      <section className="surface"><h2>Food budget</h2><span /><span /><p className="muted">Loading your account…</p></section>
+      <section className="surface"><h2>Nutrition today</h2><span /><span /><p className="muted">Loading recorded meals…</p></section>
+    </div>}
     {alerts.length > 0 && <div className="reminder"><Bell size={17} /><span>{alerts[0].title}</span><Link href="/reminders">See reminders</Link></div>}
     {profile.reminder && !alerts.length && budget && budget.daily_left < 2500 &&
       <div className="reminder"><Wallet size={17} /><span>Your food allowance is tight today.</span><Link href="/budget">Review budget</Link></div>}
@@ -184,13 +194,13 @@ function Today({ profile, data, result, featured, onMeal, onBudget, onExpense, o
           <span className="feature-sub"><Clock3 size={14} /> {meal.minutes} min <span>{meal.cost == null ? "Cost unavailable" : `${cash(meal.cost)} ${meal.pricing === "stale" ? "old est." : "est."}`}</span></span>
         </button>)}</div>
       </section>}
-    <div className="today-bottom">
+    {data && <div className="today-bottom">
       <section className="surface">
         <div className="section-heading"><h2>Recent expenses</h2><Link href="/budget" className="text-button">View all <ArrowUpRight size={15} /></Link></div>
         <ExpenseRows expenses={data.expenses.slice(0, 3)} />
       </section>
 
-    </div>
+    </div>}
   </>;
 }
 
@@ -200,14 +210,17 @@ export function Cravo() {
   const [viewer, setViewer] = useState<Viewer | null>(null);
   const [loading, setLoading] = useState(true);
   const [failure, setFailure] = useState("");
-  const [data, setData] = useState<DashboardData | null>(null);
-  const [featured, setFeatured] = useState<Meal[]>([]);
+  const [dashboard,setDashboard] = useState<{owner:string;data:DashboardData}|null>(null);
+  const [featuredState,setFeaturedState] = useState<{owner:string;city:string;meals:Meal[]}|null>(null);
   const [result, setResult] = useState<Result | null>(null);
   const [meal, setMeal] = useState<Meal | null>(null);
   const openMeal = useCallback((current: Meal) => setMeal(current), []);
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const [notice, setNotice] = useState("");
   const [revision, setRevision] = useState(0);
+  // Cache only in this mounted signed-in workspace. Never persist private ledger data.
+  const ledgerCache = useRef<{owner:string; revision:number; loadedAt:number; day:string} | null>(null);
+  const featuredCache = useRef<{owner:string; city:string; day:string; loadedAt:number} | null>(null);
 
   const reloadViewer = useCallback(async () => {
     try {
@@ -216,7 +229,7 @@ export function Cravo() {
       return incoming;
     } catch (error) {
       if (error instanceof ApiError && error.status === 401) {
-        setViewer(null);
+        ledgerCache.current=null;featuredCache.current=null;setDashboard(null);setFeaturedState(null);setViewer(null);
         return null;
       }
       throw error;
@@ -233,46 +246,70 @@ export function Cravo() {
   }, []);
 
   const profile = viewer?.profile;
-  const alerts = useNoticeRefresh(profile ? viewer?.email : undefined).filter(item=>!item.read);
-  const needsLedger = ["/today","/","/budget","/history","/assistant"].includes(pathname) || Boolean(dialog);
+  const owner = profile ? viewer?.email : undefined;
+  const data=dashboard?.owner===owner ? dashboard?.data ?? null : null;
+  const needsLedger = ["/today","/","/budget","/history","/assistant"].includes(pathname) ||
+    dialog?.kind === "budget" || dialog?.kind === "expense" || dialog?.kind === "edit";
+  const alerts = useNoticeRefresh(owner, !needsLedger || Boolean(data), pathname === "/reminders").filter(item=>!item.read);
   useEffect(() => {
-    if (!profile || !needsLedger) return;
+    if (!owner || !needsLedger) return;
+    const cached = ledgerCache.current;
+    if (cached?.owner === owner && cached.revision === revision && cached.day === indiaToday() && Date.now()-cached.loadedAt < LEDGER_TTL) return;
     const stop = new AbortController();
-    const request = <T,>(path: string) => api<T>(path, "GET", undefined, stop.signal);
-    Promise.all([request<Budgets>("budgets"), request<Expense[]>("expenses"), request<History>("history")])
-      .then(([budgets, expenses, history]) => {
-        setData({ budgets, expenses, history }); setFailure("");
-      }).catch(error => { if (!stop.signal.aborted) {
-        if (error instanceof ApiError && error.status === 401) setViewer(null);
-        else setFailure(error.message);
-      } });
-    return () => stop.abort();
-  }, [profile, revision, needsLedger]);
+    api<DashboardData>("dashboard","GET",undefined,stop.signal).then(incoming=>{
+      if (stop.signal.aborted) return;
+      ledgerCache.current={owner,revision,loadedAt:Date.now(),day:incoming.budgets.today};
+      setDashboard({owner,data:incoming});setFailure("");
+    }).catch(error=>{
+      if (stop.signal.aborted) return;
+      if (error instanceof ApiError && error.status === 401) {
+        ledgerCache.current=null;featuredCache.current=null;setDashboard(null);setFeaturedState(null);setViewer(null);
+      } else setFailure(error.message);
+    });
+    return ()=>stop.abort();
+  }, [owner,revision,needsLedger]);
 
-  // Refresh the current day's ledger when a long-lived tab crosses midnight in India.
-  const loadedDay = data?.budgets.today;
-  useEffect(() => {
-    if (!profile || !loadedDay || !needsLedger) return;
-    const refreshDay = () => {
-      if (indiaToday() !== loadedDay) setRevision(value => value + 1);
+  // Revalidate on return to a visible tab after the cache expires, or when the date changes.
+  useEffect(()=>{
+    if (!owner || !needsLedger) return;
+    let lastFocusRequest = 0;
+    const refresh=(focus=false)=>{
+      if (document.hidden) return;
+      const cached=ledgerCache.current;
+      if (!cached || cached.owner!==owner) return;
+      const dateChanged=indiaToday()!==cached.day;
+      if (dateChanged || focus && Date.now()-cached.loadedAt>=LEDGER_TTL && Date.now()-lastFocusRequest>=1000) {
+        lastFocusRequest=Date.now();setRevision(value=>value+1);
+      }
     };
-    const timer = window.setInterval(refreshDay, 60_000);
-    window.addEventListener("focus", refreshDay);
-    return () => {
-      window.clearInterval(timer);
-      window.removeEventListener("focus", refreshDay);
-    };
-  }, [profile, loadedDay, needsLedger]);
+    const focus=()=>refresh(true);
+    const timer=window.setInterval(()=>refresh(),60_000);
+    window.addEventListener("focus",focus);
+    document.addEventListener("visibilitychange",focus);
+    return ()=>{window.clearInterval(timer);window.removeEventListener("focus",focus);document.removeEventListener("visibilitychange",focus);};
+  },[owner,needsLedger]);
 
-  const city = profile?.city;
-  const onToday = pathname === "/today" || pathname === "/";
-  useEffect(() => {
-    if (!city || !onToday) return;
-    const stop = new AbortController();
-    Promise.allSettled(picks.map(id => api<Meal>("food/catalogue/" + id, "GET", undefined, stop.signal)))
-      .then(rows => { if (!stop.signal.aborted) setFeatured(rows.flatMap(row => row.status === "fulfilled" ? [row.value] : [])); });
-    return () => stop.abort();
-  }, [city, onToday]);
+  const city=profile?.city;
+  const featured=featuredState?.owner===owner && featuredState?.city===city ? featuredState?.meals ?? [] : [];
+  const onToday=pathname==="/today" || pathname==="/";
+  const dashboardReady=Boolean(data);
+  useEffect(()=>{
+    if (!owner || !city || !onToday || !dashboardReady) return;
+    const cached=featuredCache.current;
+    const day=indiaToday();
+    if (cached?.owner===owner && cached.city===city && cached.day===day && Date.now()-cached.loadedAt<FEATURED_TTL) return;
+    const stop=new AbortController();
+    // First paint and ledger take priority; the recipe shelf is secondary.
+    const timer=window.setTimeout(()=>{
+      api<Meal[]>("food/catalogue/featured","GET",undefined,stop.signal).then(meals=>{
+        if (stop.signal.aborted) return;
+        featuredCache.current={owner,city,day,loadedAt:Date.now()};
+        // Pantry quantities are volatile; the ingredient view fetches current stock on demand.
+        setFeaturedState({owner,city,meals:meals.map(meal=>({...meal,ingredients:meal.ingredients.map(part=>({...part,pantry:undefined}))}))});
+      }).catch(()=>{});
+    },200);
+    return ()=>{window.clearTimeout(timer);stop.abort();};
+  },[owner,city,onToday,dashboardReady]);
 
   useEffect(() => {
     if (!notice) return;
@@ -289,7 +326,7 @@ export function Cravo() {
   }, [loading, failure, authenticated, publicPath, pathname, router]);
 
   async function onAccess() {
-    setData(null); setResult(null); setFeatured([]); setFailure("");
+    ledgerCache.current=null;featuredCache.current=null;setDashboard(null); setResult(null); setFeaturedState(null); setFailure("");
     await reloadViewer();
     router.replace("/today");
   }
@@ -302,7 +339,7 @@ export function Cravo() {
   async function logout() {
     try {
       await api("auth/logout", "POST");
-      setViewer(null); setData(null); setResult(null); setFeatured([]); setNotice(""); setFailure("");
+      ledgerCache.current=null;featuredCache.current=null;setViewer(null); setDashboard(null); setResult(null); setFeaturedState(null); setNotice(""); setFailure("");
       router.replace("/");
     } catch (error) { setFailure(error instanceof Error ? error.message : "Could not sign out."); }
   }
@@ -336,19 +373,19 @@ export function Cravo() {
           {view === "/check-in" && <Link href="/today" className="text-button">Back to Today <ArrowUpRight size={17} /></Link>}</header>}
         {failure && <div className="retry"><Alert>{failure}</Alert><button className="button secondary"
           onClick={() => setRevision(value => value + 1)}>Try again</button></div>}
-        {view === "/check-in" && <CheckIn profile={profile} onResult={setResult} onMeal={openMeal} />}
+        {view === "/check-in" && <CheckIn profile={profile} onResult={incoming=>{setResult(incoming);setRevision(value=>value+1);}} onMeal={openMeal} />}
         {view === "/recipes" && <Discover onMeal={openMeal} identity={viewer.email} />}
         {view === "/compare" && <CommercePage city={profile.city} usualMinutes={profile.minutes} account={viewer.email} />}
         {view === "/markets" && <MarketsPage />}
         {view === "/pantry" && <PantryPage />}
         {view === "/pantry/import" && <PantryImportPage onSaved={() => {changed("Groceries saved.");dadiCue("Your groceries are in the pantry.", "celebrate");}} />}
         {view === "/plan" && <PlanPage />}
-        {view === "/reminders" && <ReminderPage />}
+        {view === "/reminders" && <ReminderPage identity={viewer.email} />}
         {view === "/settings" && <Settings viewer={{...viewer, profile}} onSaved={saved => {
           setViewer({...viewer, profile: saved}); setResult(null); setNotice("Preferences updated.");
         }} onLogout={() => void logout()} onDelete={() => setDialog({kind:"erase"})} />}
-        {(view === "/today" || view === "/budget" || view === "/history") && !data && !failure && <p role="status">Loading your account…</p>}
-        {view === "/today" && data && <Today profile={profile} data={data} result={result} featured={featured} onMeal={openMeal}
+        {(view === "/budget" || view === "/history") && !data && !failure && <p role="status">Loading your account…</p>}
+        {view === "/today" && <Today profile={profile} data={data} result={result} featured={featured} onMeal={openMeal}
           onExpense={amount => setDialog({kind:"expense",amount})} onBudget={() => setDialog({kind:"budget"})} onTarget={()=>setDialog({kind:"calorie"})} alerts={alerts} />}
         {view === "/budget" && <Link className="text-button" href="/history">Meal history <ArrowUpRight size={16} /></Link>}
         {view === "/budget" && data && <BudgetPage budgets={data.budgets} expenses={data.expenses}
@@ -380,9 +417,9 @@ export function Cravo() {
         <div className="form-actions"><button className="button secondary" type="button" disabled={busy} onClick={()=>setDialog(null)}>Cancel</button><button className="button primary" disabled={busy}><CircleCheck size={17} />{busy?"Saving…":"Save target"}</button></div>
       </>}</AsyncForm></Modal>}
     {dialog?.kind === "budget" && <Modal title="Set a food budget" onClose={() => setDialog(null)}>
-      <BudgetForm today={today} active={data?.budgets.active ?? null} onSaved={() => changed("Food budget saved.")} /></Modal>}
+      {data ? <BudgetForm today={today} active={data.budgets.active} onSaved={() => changed("Food budget saved.")} /> : <p role="status">Loading budget…</p>}</Modal>}
     {(dialog?.kind === "expense" || dialog?.kind === "edit") && <Modal title={dialog.kind === "edit" ? "Edit expense" : "Record an expense"} onClose={() => setDialog(null)}>
-      {!data?.budgets.periods.length && <p className="muted">Set a budget covering this date first. <button className="text-button" onClick={() => setDialog({kind:"budget"})}>Set budget</button></p>}
+      {!data ? <p role="status">Loading budget…</p> : !data.budgets.periods.length && <p className="muted">Set a budget covering this date first. <button className="text-button" onClick={() => setDialog({kind:"budget"})}>Set budget</button></p>}
       <ExpenseForm expense={dialog.kind === "edit" ? dialog.expense : undefined} suggested={dialog.kind === "expense" ? dialog.amount : undefined} today={today}
         onSaved={() => changed("Expense saved.")} /></Modal>}
     {dialog?.kind === "delete" && <Modal title="Delete expense?" onClose={() => setDialog(null)}>

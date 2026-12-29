@@ -30,8 +30,7 @@ function getManifest() {
         || !camera || ![camera.position, camera.target].every(vector =>
           Array.isArray(vector) && vector.length === 3 && vector.every(Number.isFinite))
         || !Number.isFinite(camera.verticalFovDegrees) || camera.verticalFovDegrees <= 0) return null;
-      const asset = await fetch(base + data.model, { method: "HEAD" });
-      return asset.ok && !asset.headers.get("content-type")?.includes("text/html") ? data : null;
+      return data;
     } catch { return null; }
   })();
 }
@@ -46,54 +45,48 @@ class DadiBoundary extends Component<{ children: ReactNode }, { failed: boolean 
   render() { return this.state.failed ? <DadiMark size={112} /> : this.props.children; }
 }
 
-export function DadiVisual({ state, animate = true, paused = false }: { state: DadiState; animate?:boolean; paused?:boolean }) {
+export function DadiVisual({ state, animate = true, paused = false, interactive = false }: { state: DadiState; animate?:boolean; paused?:boolean; interactive?:boolean }) {
   const prefs = useDadiPreferences();
   const [manifest, setManifest] = useState<DadiManifest | null>(null);
   const [visible, setVisible] = useState(true);
   const [canAnimate, setCanAnimate] = useState(false);
+  const [desktop, setDesktop] = useState(false);
   useEffect(() => {
     const preference = window.matchMedia("(prefers-reduced-motion: reduce)");
-    const updateMotion = () => setCanAnimate(!preference.matches && (navigator.hardwareConcurrency ?? 4) >= 4);
+    const screen=window.matchMedia("(min-width: 801px)");
+    const connection=(navigator as Navigator & {connection?:{saveData?:boolean;effectiveType?:string}}).connection;
+    const updateMotion = () => setCanAnimate(!preference.matches && (navigator.hardwareConcurrency ?? 4) >= 4 &&
+      (interactive || (!connection?.saveData && !["slow-2g","2g"].includes(connection?.effectiveType ?? ""))));
+    const updateScreen=()=>setDesktop(screen.matches);
     const updateVisibility = () => setVisible(!document.hidden);
     updateMotion();
+    updateScreen();
     updateVisibility();
     preference.addEventListener("change", updateMotion);
+    screen.addEventListener("change",updateScreen);
     document.addEventListener("visibilitychange", updateVisibility);
     return () => {
       preference.removeEventListener("change", updateMotion);
+      screen.removeEventListener("change",updateScreen);
       document.removeEventListener("visibilitychange", updateVisibility);
     };
-  }, []);
+  }, [interactive]);
   useEffect(() => {
-    if (prefs.mode !== "auto" || !canAnimate || !animate) return;
-    let alive = true;
-    let stop = () => {};
-    let started = false;
-    const load = () => void getManifest().then(value => {if (alive) setManifest(value);});
-    function wake() {
-      if (started) return;
-      started = true;
-      if (typeof window.requestIdleCallback === "function") {
-        const frame = window.requestIdleCallback(load,{timeout:1300});
-        stop = () => window.cancelIdleCallback(frame);
-      } else {
-        const job = window.setTimeout(load,400);
-        stop = () => window.clearTimeout(job);
-      }
-    }
-    const desktop = window.matchMedia("(min-width: 801px)");
-    const timer = desktop.matches ? window.setTimeout(wake,1600) : 0;
-    window.addEventListener("pointerdown",wake,{once:true,passive:true});
-    window.addEventListener("keydown",wake,{once:true});
-    return () => {
-      alive=false;
-      window.clearTimeout(timer);stop();
-      window.removeEventListener("pointerdown",wake);
-      window.removeEventListener("keydown",wake);
-    };
-  }, [canAnimate, prefs.mode, animate]);
+    if (prefs.mode !== "auto" || !canAnimate || !animate || !visible || paused || (!desktop && !interactive)) return;
+    let alive=true;
+    const load=()=>void getManifest().then(value=>{if(alive)setManifest(value);});
+    // Avoid competing with first paint/API calls. Mobile requests 3D only if the chat opens.
+    let stop=()=>{};
+    const timer=window.setTimeout(()=>{
+      if(typeof window.requestIdleCallback==="function" && !interactive) {
+        const frame=window.requestIdleCallback(load,{timeout:1800});
+        stop=()=>window.cancelIdleCallback(frame);
+      } else load();
+    },interactive?0:3000);
+    return ()=>{alive=false;window.clearTimeout(timer);stop();};
+  },[canAnimate,prefs.mode,animate,visible,paused,desktop,interactive]);
   if (prefs.mode === "hidden") return null;
   return <div className="dadi-visual" data-dadi-state={state} aria-hidden="true">
-    {prefs.mode === "auto" && manifest && canAnimate ? <DadiBoundary><DadiModel state={state} manifest={manifest} paused={paused || !visible} /></DadiBoundary> : <DadiMark size={112} />}
+    {prefs.mode === "auto" && manifest && canAnimate && (desktop || interactive) ? <DadiBoundary><DadiModel state={state} manifest={manifest} paused={paused || !visible} /></DadiBoundary> : <DadiMark size={112} />}
   </div>;
 }

@@ -12,6 +12,7 @@ import { FoodImage } from "./food-image";
 import { VisualSearch } from "./visual-search";
 import { CalendarRow, PlanDraft, type CalendarMeal } from "./plan-draft";
 import { dadiCue } from "./dadi-settings";
+import { publishNotices } from "./notices";
 import { api, dateLabel, indiaToday, type Meal, type Budgets } from "./data";
 import { navPaths, type Context, type IngredientChoice, type Notice, type Pantry, type Reminder } from "./phase3-data";
 
@@ -289,7 +290,7 @@ function ReminderEditor({ item, onSaved }: {item?:Reminder;onSaved:()=>void}) {
   </>}</AsyncForm>;
 }
 
-export function ReminderPage() {
+export function ReminderPage({identity}:{identity:string}) {
   const [items,setItems]=useState<Reminder[]>([]);
   const [notices,setNotices]=useState<Notice[]>([]);
   const [edit,setEdit]=useState<Reminder>();
@@ -299,10 +300,10 @@ export function ReminderPage() {
   useEffect(()=>{
     const stop = new AbortController();
     Promise.all([api<Reminder[]>("food/reminders","GET",undefined,stop.signal),api<{notices:Notice[]}>("food/notices/refresh","POST",undefined,stop.signal)])
-      .then(([rows,events])=>{setItems(rows);setNotices(events.notices);setError("");})
+      .then(([rows,events])=>{setItems(rows);setNotices(events.notices);publishNotices(identity,events.notices);setError("");})
       .catch(failure=>{if(!stop.signal.aborted)setError(failure.message);});
     return ()=>stop.abort();
-  },[revision]);
+  },[revision,identity]);
   async function permission() {
     if (!("Notification" in window) || !window.isSecureContext) {
       setMessage("Browser notifications are unavailable here. In-app reminders still work.");return;
@@ -354,33 +355,4 @@ export function ReminderPage() {
       </li>)}</ul>}
     </section>
   </div>;
-}
-
-export function useNoticeRefresh(identity: string | undefined) {
-  const [notices, setNotices] = useState<Notice[]>([]);
-  useEffect(() => {
-    if (!identity) return;
-    let active = true;
-    const key = "cravo-notices:" + identity;
-    async function refresh() {
-      try {
-        const {notices:rows, delivery_enabled} = await api<{notices:Notice[];delivery_enabled:boolean}>("food/notices/refresh", "POST");
-        if (!active) return;
-        setNotices(rows);
-        if (!delivery_enabled || !("Notification" in window) || Notification.permission !== "granted") return;
-        const delivered = new Set<string>(JSON.parse(localStorage.getItem(key) ?? "[]"));
-        for (const row of rows.filter(row => !row.read && !delivered.has(row.key) &&
-          Date.now() - Date.parse(row.occurred_at) < 4 * 60_000).slice(0,2)) {
-          const alert = new Notification(row.title, {tag:row.key});
-          alert.onclick = () => {window.focus(); if(navPaths.has(row.path)) window.location.assign(row.path);};
-          delivered.add(row.key);
-        }
-        localStorage.setItem(key,JSON.stringify([...delivered].slice(-60)));
-      } catch { /* In-app history remains available when browser delivery is blocked. */ }
-    }
-    void refresh();
-    const timer=window.setInterval(()=>void refresh(),60_000);
-    return ()=>{active=false;window.clearInterval(timer);};
-  },[identity]);
-  return identity ? notices : [];
 }
