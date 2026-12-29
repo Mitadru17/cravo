@@ -22,7 +22,7 @@ test("multiple matching pack sizes share a single retailer card without hiding p
   await expect(blinkit.getByText(/Historical reference.*Not a live price/)).toBeVisible();
   await blinkit.getByRole("button",{name:/Add Tomatoes 250 g from Blinkit to basket/}).click();
   await expect(page.getByRole("heading",{name:"Compare your basket"})).toBeVisible();
-  await page.getByLabel("Retailer",{exact:true}).selectOption("blinkit");
+  await page.getByRole("combobox",{name:"Retailer",exact:true}).selectOption("blinkit");
   await expect(groups).toHaveCount(1);
   await expect(blinkit.locator(".retailer-pack-variant")).toHaveCount(3);
   await page.setViewportSize({width:390,height:844});
