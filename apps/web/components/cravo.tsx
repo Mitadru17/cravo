@@ -2,13 +2,13 @@
 
 import {
   ArrowDownRight, ArrowRight, ArrowUpRight, Bell, BookOpen, CalendarDays, CircleCheck, Clock3, Compass, GitCompareArrows,
-  House, Leaf, MapPin, PackageOpen, Plus, Settings2, Wallet, ScanLine, Utensils, Heart, ShieldCheck, UserRound,
+  House, Leaf, MapPin, PackageOpen, Plus, Settings2, Wallet, ScanLine, Utensils, Heart, ShieldCheck, UserRound, Menu, X,
 } from "lucide-react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import Image from "next/image";
 import { usePathname, useRouter } from "next/navigation";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Alert, AsyncForm, MealImage, Modal } from "./common";
 import { Brand } from "./brand";
 import { Access, BudgetForm, ExpenseForm, Onboarding, ProfileForm } from "./forms";
@@ -51,6 +51,34 @@ const navigation = [
   { path: "/budget", label: "Food budget", icon: Wallet },
   { path: "/history", label: "Activity", icon: BookOpen },
 ];
+function NavigationDrawer({view,profile, demo}: {view:string;profile:Profile;demo:boolean}) {
+  const drawer = useRef<HTMLDialogElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const closeButton = useRef<HTMLButtonElement>(null);
+  const [open, setOpen] = useState(false);
+  const initials = profile.name.trim().slice(0,1).toUpperCase();
+  function closeMenu() { drawer.current?.close(); }
+  return <>
+    <button ref={trigger} type="button" className="icon-button toolbar-menu" aria-label="Open navigation menu"
+      aria-controls="main-navigation-drawer" aria-expanded={open} onClick={() => {
+        drawer.current?.showModal();setOpen(true);closeButton.current?.focus();
+      }}><Menu size={24} strokeWidth={1.8} /></button>
+    <dialog ref={drawer} className="navigation-drawer" id="main-navigation-drawer" aria-label="Navigation menu"
+      onClick={event => { if (event.target === event.currentTarget) closeMenu(); }}
+      onClose={() => {setOpen(false);trigger.current?.focus();}}>
+      <div className="navigation-drawer-inner">
+        <div className="navigation-drawer-head"><Link href="/today" aria-label="Cravo Today" onClick={closeMenu}><Brand /></Link>
+          <button ref={closeButton} type="button" className="icon-button" onClick={closeMenu} aria-label="Close navigation menu"><X size={23} /></button></div>
+        <nav aria-label="Main navigation">{navigation.map(({path,label,icon:Icon}) =>
+          <Link href={path} onClick={closeMenu} key={path}
+            className={view === path || path === "/today" && view === "/check-in" || path === "/pantry" && view === "/pantry/import" ? "active" : ""}
+            aria-current={view === path ? "page" : undefined}><Icon size={20} strokeWidth={1.75} />{label}</Link>)}</nav>
+        <Link className="sidebar-account" href="/settings" onClick={closeMenu}><span className="avatar">{initials}</span>
+          <span><strong>{profile.name}</strong><small>{demo ? "Demo account" : profile.city}</small></span><Settings2 size={17} /></Link>
+      </div>
+    </dialog>
+  </>;
+}
 const headings: Record<string, [string, string]> = {
   "/recipes": ["Discover", "Search dishes, browse ingredients and keep the recipes you want to make."],
   "/compare": ["Compare", "See what groceries cost, look up a ready meal or compare it with cooking."],
@@ -292,17 +320,10 @@ export function Cravo() {
   const view = current ? pathname : "/today";
   const initials = profile.name.trim().slice(0, 1).toUpperCase();
   return <ShoppingLocationProvider key={viewer.email} city={profile.city} onSaved={reloadViewer}><div className="app-shell">
-    <aside className="sidebar">
-      <Link href="/today" aria-label="Cravo Today"><Brand /></Link>
-      <nav aria-label="Main navigation">{navigation.map(({path, label, icon: Icon}) =>
-        <Link href={path} key={path} className={view === path || path === "/today" && view === "/check-in" || path === "/pantry" && view === "/pantry/import" ? "active" : ""}
-          aria-current={view === path ? "page" : undefined}><Icon size={20} strokeWidth={1.75} />{label}</Link>)}</nav>
-      <Link className="sidebar-account" href="/settings"><span className="avatar">{initials}</span>
-        <span><strong>{profile.name}</strong><small>{viewer.demo ? "Demo account" : profile.city}</small></span><Settings2 size={17} /></Link>
-    </aside>
     <div className="app-workspace">
       <header className="toolbar">
-        <Link href="/today" className="mobile-logo" aria-label="Cravo Today"><Brand /></Link>
+        <div className="toolbar-leading"><NavigationDrawer view={view} profile={profile} demo={viewer.demo} />
+          <Link href="/today" className="toolbar-brand" aria-label="Cravo Today"><Brand /></Link></div>
         <div className="toolbar-date"><CalendarDays size={17} /> {dateLabel(today, {weekday:"long",day:"numeric",month:"long"})}</div>
         <div className="toolbar-context"><LocationButton toolbar /><Link href="/history" className="toolbar-activity icon-button" aria-label="Activity"><BookOpen size={18} /></Link>
           <Link href="/reminders" className="toolbar-bell icon-button" aria-label={alerts.length ? "Reminders, "+alerts.length+" unread" : "Reminders"}><Bell size={18} />{alerts.length > 0 && <i />}</Link>

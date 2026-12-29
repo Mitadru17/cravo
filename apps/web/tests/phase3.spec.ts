@@ -22,6 +22,7 @@ test("compare pantry and prepared-meal costs without recording a transaction", a
   await expect(home).toContainText("Per serving used₹17.93");
   const canteen = options.locator(".acquisition-row").filter({ hasText: "Demo campus canteen" });
   await expect(canteen).toContainText("Checkout cash₹42");
+  await page.getByRole("button", { name: "Open navigation menu" }).click();
   await page.getByRole("navigation", { name: "Main navigation" }).getByRole("link", { name: "Today" }).click();
   await page.getByRole("button", { name: "Use microphone" }).click();
   await expect(page.locator(".intent-voice")).toContainText("Voice input is unavailable");
@@ -31,6 +32,7 @@ test("compare pantry and prepared-meal costs without recording a transaction", a
   const expense = page.getByRole("dialog", { name: "Record an expense" });
   await expect(expense.getByLabel("Amount (₹)")).toHaveValue("70");
   await expense.getByRole("button", { name: "Close dialog" }).click();
+  await page.getByRole("button", { name: "Open navigation menu" }).click();
   await page.getByRole("navigation", { name: "Main navigation" }).getByRole("link", { name: "Food budget" }).click();
   await expect(page.locator(".finance-total > strong")).toHaveText("₹1,720");
 });

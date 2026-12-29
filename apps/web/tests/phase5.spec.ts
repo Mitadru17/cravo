@@ -90,6 +90,7 @@ test("Dadi routes to the receipt flow and keeps character controls working with 
 test("a confirmed pantry-only plan consumes the same stock only once across days without charging", async ({ page }) => {
   await page.goto("/demo");
   await page.getByRole("button", { name: "Open demo" }).click();
+  await page.getByRole("button", { name: "Open navigation menu" }).click();
   await page.getByRole("navigation", { name: "Main navigation" }).getByRole("link", { name: "Plan" }).click();
   const before = await (await page.request.get("/api/expenses")).json();
   await page.getByRole("button", { name: "Suggest a plan" }).click();

@@ -53,11 +53,13 @@ test("register, set constraints, log and update meal preferences", async ({ page
   await expect(page.getByRole("status").filter({ hasText: "Meal recorded." })).toBeVisible();
 
   const nav = page.getByRole("navigation", { name: "Main navigation" });
+  await page.getByRole("button", { name: "Open navigation menu" }).click();
   await nav.getByRole("link", { name: "Food budget" }).click();
   await expect(page.locator(".finance-total > strong")).toHaveText("₹2,750");
   await page.getByRole("link", { name: "Meal history" }).click();
   await expect(page.getByRole("heading", { name: "Nutrition from logged meals" })).toBeVisible();
   await expect(page.getByText(recommendations[0].name, { exact: true }).first()).toBeVisible();
+  await page.getByRole("button", { name: "Open navigation menu" }).click();
   await page.locator(".sidebar-account").click();
   await page.getByRole("radio", { name: "Vegan", exact: true }).check();
   await page.getByRole("button", { name: "Save preferences" }).click();

@@ -4,6 +4,7 @@ test("catalogue pages preserve search state and filters in the address", async (
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/demo");
   await page.getByRole("button", { name: "Open demo" }).click();
+  await page.getByRole("button", { name: "Open navigation menu" }).click();
   await page.getByRole("navigation", { name: "Main navigation" }).getByRole("link", { name: "Discover" }).click();
   const navigation = page.getByRole("navigation", { name: "Catalogue pages" });
   const cards = page.locator(".catalog-card-main");
@@ -57,6 +58,7 @@ test("Dadi selects an available voice and mute cancels without opening chat or a
   await page.getByRole("button", { name: "Privacy & Dadi" }).click();
   await page.getByRole("combobox", { name: "Speech voice" }).selectOption("test-indian-english");
   await page.getByRole("button", { name: "Unmute Dadi" }).click();
+  await page.getByRole("button", { name: "Open navigation menu" }).click();
   await page.getByRole("navigation", { name: "Main navigation" }).getByRole("link", { name: "Today" }).click();
   await page.getByRole("textbox", { name: "What are you craving today?" }).fill("Banana kettle oats under ₹100");
   await page.getByRole("button", { name: "Find meals" }).click();
