@@ -59,22 +59,52 @@ export function BudgetPage({ budgets, expenses, onBudget, onExpense, onEdit, onD
   const [activeDate, setDate] = useState<string | null>(null);
   const budget = budgets.periods.find(period => period.id === selection) ?? budgets.active ?? budgets.periods[0];
   const rows = expenses.filter(expense => expense.budget_id === budget?.id);
+  const lastDay = budget && budget.ends < budgets.today ? budget.ends : budgets.today;
+  const selectedDate = activeDate && budget && activeDate >= budget.starts && activeDate <= lastDay ? activeDate : null;
+  const scopedRows = selectedDate ? rows.filter(row => row.day === selectedDate) : rows;
   const distributed = categories.map(category => ({
-    category, amount: rows.filter(row => row.category === category).reduce((sum, row) => sum + row.amount, 0),
+    category, amount: scopedRows.filter(row => row.category === category).reduce((sum, row) => sum + row.amount, 0),
   })).filter(item => item.amount);
-  const spending = Object.entries(rows.reduce<Record<string, number>>((sum, row) => {
+  const selectedCategory = distributed.some(item => item.category === activeCategory) ? activeCategory : null;
+  const dayMs = (day: string) => Date.parse(day + "T12:00:00Z");
+  const shift = (day: string, days: number) => new Date(dayMs(day) + days * 86_400_000).toISOString().slice(0,10);
+  const sumRows = (items: Expense[]) => items.reduce((sum, row) => sum + row.amount, 0);
+  const dayTotals = rows.reduce<Record<string, number>>((sum, row) => {
     sum[row.day] = (sum[row.day] ?? 0) + row.amount; return sum;
-  }, {})).sort(([a], [b]) => a.localeCompare(b));
-  const todayMs = Date.parse(budgets.today + "T12:00:00Z");
-  const week = new Date(todayMs - 6*86_400_000).toISOString().slice(0,10);
-  const weekly = expenses.filter(row=>row.day >= week && row.day <= budgets.today).reduce((sum,row)=>sum+row.amount,0);
-  const elapsed = budget ? Math.max(1, Math.floor((todayMs-Date.parse(budget.starts+"T12:00:00Z"))/86_400_000)+1) : 1;
-  const spendRate = budget?.days && budget.spent > 0 ? Math.round(budget.spent/elapsed) : 0;
-  const projected = spendRate && budget ? Math.ceil(Math.max(0,budget.remaining)/spendRate) : null;
+  }, {});
+  // Include days without expenses. A selected earlier date anchors an older
+  // ten-day window, so any recorded or empty date can be reviewed.
+  const trendEnd = selectedDate && selectedDate < shift(lastDay,-9) ? selectedDate : lastDay;
+  const trendStart = budget && budget.starts > shift(trendEnd,-9) ? budget.starts : shift(trendEnd,-9);
+  const trendCount = budget ? Math.max(0, Math.round((dayMs(trendEnd)-dayMs(trendStart))/86_400_000)+1) : 0;
+  const spending = Array.from({length:trendCount}, (_, i) => {
+    const date = shift(trendStart,i);
+    return [date, dayTotals[date] ?? 0] as const;
+  });
+  const selectedTotal = selectedDate ? (dayTotals[selectedDate] ?? 0) : 0;
+  const selectedCount = selectedDate ? scopedRows.length : 0;
+  // A historical figure reflects confirmed spending through that date using
+  // the current allocation/cap; it is not a stored historical budget version.
+  const spentThroughDate = selectedDate ? sumRows(rows.filter(row=>row.day<=selectedDate)) : 0;
+  const daysAtDate = selectedDate && budget ? Math.round((dayMs(budget.ends)-dayMs(selectedDate))/86_400_000)+1 : 0;
+  const beforeDate = budget ? budget.allocated - spentThroughDate + selectedTotal : 0;
+  const flexibleAtDate = daysAtDate ? Math.floor(Math.max(0,beforeDate) / daysAtDate) : 0;
+  const dailyAtDate = budget?.daily_limit != null ? Math.min(flexibleAtDate,budget.daily_limit) : flexibleAtDate;
+  const dailyLeftAtDate = Math.max(0,dailyAtDate-selectedTotal);
+  const scopedBudget = budget && selectedDate ? {
+    ...budget, spent:spentThroughDate, remaining:budget.allocated-spentThroughDate,
+    spent_today:selectedTotal, days:daysAtDate, allowance:flexibleAtDate, daily_left:dailyLeftAtDate,
+  } : budget;
+  const referenceDay = selectedDate ?? budgets.today;
+  const week = shift(referenceDay,-6);
+  const weekly = sumRows((selectedDate ? rows : expenses).filter(row=>row.day >= week && row.day <= referenceDay));
+  const elapsed = budget ? Math.max(1,Math.floor((dayMs(referenceDay)-dayMs(budget.starts))/86_400_000)+1) : 1;
+  const spendRate = scopedBudget?.days && scopedBudget.spent > 0 ? Math.round(scopedBudget.spent/elapsed) : 0;
+  const projected = spendRate && scopedBudget ? Math.ceil(Math.max(0,scopedBudget.remaining)/spendRate) : null;
   const maximum = Math.max(1, ...spending.map(([, amount]) => amount));
   const total = distributed.reduce((sum, item) => sum + item.amount, 0);
-  const highlighted = distributed.find(item => item.category === activeCategory);
-  const chartRows = rows.filter(row => (!activeCategory || row.category === activeCategory) && (!activeDate || row.day === activeDate));
+  const highlighted = distributed.find(item => item.category === selectedCategory);
+  const chartRows = scopedRows.filter(row => !selectedCategory || row.category === selectedCategory);
   const categoryIcons = [ShoppingBasket, Coffee, Store, CookingPot, Truck, CircleDollarSign];
   return <>
     <div className="page-actions">
@@ -86,53 +116,74 @@ export function BudgetPage({ budgets, expenses, onBudget, onExpense, onEdit, onD
       <div className="form-actions"><button className="button secondary" onClick={onBudget}><Wallet size={17} />{budgets.active ? "Manage budget" : "Set budget"}</button>
         <button className="button primary" onClick={onExpense}><Plus size={18} /> Add expense</button></div>
     </div>
-    {budget ? <>
+    {budget && scopedBudget ? <>
+      {budget.starts <= lastDay && <div className={chartStyles.budgetDateBar}>
+        <div><strong>{selectedDate ? "Reviewing " + dateLabel(selectedDate, {day:"numeric",month:"long",year:"numeric"}) : "Reviewing entire budget period"}</strong>
+          <small className="muted">{selectedDate ? "Charts and transactions reflect this date." : "Choose any date, including days with no spending."}</small></div>
+        <label><span>Spending date</span><input type="date" aria-label="Spending date" min={budget.starts} max={lastDay} value={selectedDate ?? ""}
+          onChange={event=>{setDate(event.target.value || null);setCategory(null);}} /></label>
+        {selectedDate && <button className="button secondary" type="button" onClick={()=>{setDate(null);setCategory(null);}}>Whole period</button>}
+      </div>}
       <div className="finance-overview">
-        <section className="finance-total"><p>Remaining food budget</p><strong>{cash(budget.remaining)}</strong>
-          <span>{cash(budget.allocated)} allocated for this period</span><BudgetMeter budget={budget} /></section>
-        <section className="surface finance-side"><h2>Daily spending room</h2>
-          <dl><div><dt>Available today</dt><dd>{cash(budget.daily_left)}</dd></div>
-            <div><dt>Flexible daily average</dt><dd>{cash(budget.allowance)}</dd></div>
-            <div><dt>Days remaining</dt><dd>{budget.days}</dd></div>
-            {budget.daily_limit && <div><dt>Personal daily cap</dt><dd>{cash(budget.daily_limit)}</dd></div>}</dl>
-          {budget.days > 0 && budget.spent_today > 0 && <p className="muted">
-            At today’s recorded pace: {Math.floor(Math.max(0, budget.remaining) / budget.spent_today)} more days of spending.
-          </p>}
-          {budget.days > 0 && budget.daily_left < 2500 && <p className="spend-warning"><CircleAlert size={16} />
-            {budget.remaining < 0 ? "You’ve overspent this food budget." : "Today’s available allowance is below ₹25."}</p>}
+        <section className="finance-total" aria-label="Budget balance">
+          <p>{selectedDate ? "Budget remaining after " + dateLabel(selectedDate) : "Remaining food budget"}</p><strong data-testid="view-budget-balance">{cash(scopedBudget.remaining)}</strong>
+          <span>{cash(budget.allocated)} allocated for this period</span><BudgetMeter budget={scopedBudget} />
+          {selectedDate && <div className={chartStyles.periodBalance}><span>Current period balance</span><strong data-testid="current-period-balance">{cash(budget.remaining)}</strong></div>}
+          {selectedDate && <small>Calculated from confirmed expenses through this date, using current budget settings.</small>}
+        </section>
+        <section className="surface finance-side" aria-label="Daily spending room"><h2>{selectedDate ? "Spending room · " + dateLabel(selectedDate) : "Daily spending room"}</h2>
+          {selectedDate ? <>
+            <dl><div><dt>Confirmed spending that day</dt><dd>{cash(selectedTotal)}</dd></div>
+              <div><dt>{selectedDate === budgets.today ? "Available today" : "Estimated allowance left that day"}</dt><dd>{cash(selectedDate === budgets.today ? budget.daily_left : dailyLeftAtDate)}</dd></div>
+              <div><dt>Estimated daily allowance</dt><dd>{cash(dailyAtDate)}</dd></div>
+              <div><dt>Days left including this day</dt><dd>{daysAtDate}</dd></div>
+              {budget.daily_limit != null && <div><dt>Personal daily cap</dt><dd>{cash(budget.daily_limit)}</dd></div>}</dl>
+            <p className="muted">{selectedCount} {selectedCount === 1 ? "transaction" : "transactions"} · historical allowances are estimates using your current allocation and cap.</p>
+          </> : <>
+            <dl><div><dt>Available today</dt><dd>{budget.days ? cash(budget.daily_left) : "Not current"}</dd></div>
+              <div><dt>Flexible daily average</dt><dd>{budget.days ? cash(budget.allowance) : "—"}</dd></div>
+              <div><dt>Days remaining</dt><dd>{budget.days}</dd></div>
+              {budget.daily_limit != null && <div><dt>Personal daily cap</dt><dd>{cash(budget.daily_limit)}</dd></div>}</dl>
+            {budget.days > 0 && budget.spent_today > 0 && <p className="muted">
+              At today’s recorded pace: {Math.floor(Math.max(0, budget.remaining) / budget.spent_today)} more days of spending.
+            </p>}
+            {budget.days > 0 && budget.daily_left < 2500 && <p className="spend-warning"><CircleAlert size={16} />
+              {budget.remaining < 0 ? "You’ve overspent this food budget." : "Today’s available allowance is below ₹25."}</p>}
+          </>}
         </section>
       </div>
       <section className="surface">
-        <h2>Spending pace</h2><dl className="acquisition-facts">
+        <h2>Spending pace{selectedDate ? " through " + dateLabel(selectedDate) : ""}</h2><dl className="acquisition-facts">
           <div><dt>Confirmed over 7 days</dt><dd>{cash(weekly)}</dd></div>
-          <div><dt>Daily average this period</dt><dd>{spendRate ? cash(spendRate) : "—"}</dd></div>
-          <div><dt>Projected to run out</dt><dd>{projected !== null && projected < budget.days ? projected+" days" : "—"}</dd></div>
+          <div><dt>{selectedDate ? "Daily average through date" : "Daily average this period"}</dt><dd>{spendRate ? cash(spendRate) : "—"}</dd></div>
+          <div><dt>Projected to run out</dt><dd>{!selectedDate && projected !== null && projected < budget.days ? projected+" days" : "—"}</dd></div>
         </dl>
-        {projected !== null && projected < budget.days && <p className="muted">Projection assumes the current spending pace.</p>}
+        {!selectedDate && projected !== null && projected < budget.days && <p className="muted">Projection assumes the current spending pace.</p>}
       </section>
       <div className="analytics-grid">
-        <section className="surface"><h2>Spending by category</h2>
-          {!distributed.length ? <p className="muted">Categories appear after your first expense.</p> :
+        <section className="surface" aria-label="Spending by category"><h2>Spending by category</h2><p className="muted">{selectedDate ? dateLabel(selectedDate, {day:"numeric",month:"long"}) + " · confirmed expenses" : "Entire budget period"}</p>
+          {!distributed.length ? <p className="muted">{selectedDate ? "No spending recorded for this date." : "Categories appear after your first expense."}</p> :
             <div className={chartStyles.categoryLayout}>
-              <InsightRing segments={distributed.map(({amount,category}) => ({value:amount,color:insightColors[categories.indexOf(category)],muted:!!activeCategory && category !== activeCategory}))}
+              <InsightRing segments={distributed.map(({amount,category}) => ({value:amount,color:insightColors[categories.indexOf(category)],muted:!!selectedCategory && category !== selectedCategory}))}
                 total={total} label={`Spending by category: ${distributed.map(item => item.category + " " + cash(item.amount)).join(", ")}`}>
                 <strong>{cash(highlighted?.amount ?? total)}</strong><small>{highlighted?.category ?? "Total spent"}</small>
               </InsightRing>
               <div className={chartStyles.categoryList} aria-label="Filter transactions by category">{distributed.map(({category,amount}) => {
                 const index = categories.indexOf(category); const Icon = categoryIcons[index];
-                return <button type="button" aria-pressed={activeCategory === category} onClick={() => {setCategory(activeCategory === category ? null : category);setDate(null);}} key={category}>
+                return <button type="button" aria-pressed={selectedCategory === category} onClick={() => setCategory(selectedCategory === category ? null : category)} key={category}>
                   <span className={chartStyles.categoryIcon} style={{color:insightColors[index]}}><Icon size={17} /></span>
                   <span>{category}<small>{Math.round(amount / total * 100)}%</small></span><strong>{cash(amount)}</strong>
                 </button>;
               })}</div>
             </div>}
         </section>
-        <section className="surface"><h2><ChartNoAxesCombined size={19} /> Spending trend</h2>
-          {!spending.length ? <p className="muted">Daily totals appear once you record spending.</p> :
-            <><p className={chartStyles.chartHint}>Tap a day to see its expenses.</p>
-              <div className={chartStyles.trendChart} aria-label="Daily spending in chronological order">{spending.slice(-10).map(([day, amount]) => <button type="button" key={day}
-                aria-label={`${dateLabel(day)}: ${cash(amount)}`} aria-pressed={activeDate === day}
-                onClick={() => {setDate(activeDate === day ? null : day);setCategory(null);}}>
+        <section className="surface" aria-label="Spending trend"><h2><ChartNoAxesCombined size={19} /> Spending trend</h2>
+          {!spending.length ? <p className="muted">This budget period has not started.</p> :
+            <><p className={chartStyles.chartHint}>{dateLabel(trendStart)} – {dateLabel(trendEnd)} · tap any day to review it.</p>
+              {selectedDate && <p className={chartStyles.dayTotal} role="status"><strong>{cash(selectedTotal)}</strong><span>{dateLabel(selectedDate)} · {selectedCount} {selectedCount === 1 ? "transaction" : "transactions"}</span></p>}
+              <div className={chartStyles.trendChart} aria-label="Daily spending in chronological order">{spending.map(([day, amount]) => <button type="button" key={day}
+                aria-label={`${dateLabel(day)}: ${cash(amount)}`} aria-pressed={selectedDate === day}
+                onClick={() => {setDate(selectedDate === day ? null : day);setCategory(null);}}>
                 <span className={chartStyles.barValue}>{cash(amount)}</span>
                 <span className={chartStyles.barTrack}><span style={{height:amount / maximum * 100 + "%"}} /></span>
                 <time dateTime={day}>{dateLabel(day, {day:"numeric",month:"short"})}</time>
@@ -141,7 +192,7 @@ export function BudgetPage({ budgets, expenses, onBudget, onExpense, onEdit, onD
       </div>
     </> : <Blank title="Give your food spending a home">Set a monthly budget or choose a custom period.</Blank>}
     <section className="surface"><div className="section-heading"><h2>Transactions</h2><span className="muted">{chartRows.length} recorded</span></div>
-      {(activeCategory || activeDate) && <div className={chartStyles.filterBar}><span>{activeCategory ?? dateLabel(activeDate!)}</span><button type="button" className="text-button" onClick={() => {setCategory(null);setDate(null);}}>Clear chart filter</button></div>}
+      {(selectedCategory || selectedDate) && <div className={chartStyles.filterBar}><span>{[selectedDate && dateLabel(selectedDate),selectedCategory].filter(Boolean).join(" · ")}</span><button type="button" className="text-button" onClick={() => {setCategory(null);setDate(null);}}>Clear chart filter</button></div>}
       <ExpenseRows expenses={chartRows} onEdit={onEdit} onDelete={onDelete} /></section>
   </>;
 }

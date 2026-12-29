@@ -73,3 +73,18 @@
 .ringModes button[aria-pressed="true"] {background:var(--cravo-pink);color:#fff;border-color:var(--cravo-pink);}
 .ringModes button:hover:not([aria-pressed="true"]) {background:var(--cravo-rose);}
 :global(.finance-total) .ringModes button {border-color:var(--cravo-outline);}
+
+.budgetDateBar {display:flex;align-items:center;gap:12px;flex-wrap:wrap;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:12px 16px;margin:10px 0;}
+.budgetDateBar > div {display:grid;gap:3px;flex:1;min-width:160px;}
+.budgetDateBar > div small {font-size:.79rem;}
+.budgetDateBar label {display:grid;gap:4px;font-size:.76rem;font-weight:650;}
+.budgetDateBar label input {min-height:40px;border:1px solid var(--line);padding:6px 10px;border-radius:8px;background:var(--surface);color:var(--ink);}
+.periodBalance {display:flex;align-items:center;justify-content:space-between;gap:8px;border-top:1px solid currentColor;padding-top:10px;margin-top:4px;}
+.periodBalance span {font-size:.8rem;}
+.periodBalance strong {font-variant-numeric:tabular-nums;font-size:1rem;}
+.dayTotal {display:grid;gap:2px;background:var(--sage);border-radius:8px;padding:8px 12px;margin-top:8px;color:var(--teal);}
+.dayTotal strong {font-size:1.15rem;font-variant-numeric:tabular-nums;}
+.dayTotal span {font-size:.78rem;color:var(--muted);}
+.trendChart {overflow-x:auto;scrollbar-width:thin;}
+.trendChart button {min-width:36px;min-height:44px;}
+@media(max-width:480px){.budgetDateBar{padding:10px;gap:8px;}.budgetDateBar > div{flex-basis:100%;}.budgetDateBar label{flex:1;min-width:0;}.budgetDateBar label input{width:100%;}}
