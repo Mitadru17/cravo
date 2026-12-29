@@ -20,10 +20,12 @@ type Item = {
   ingredient_id?: string | null; barcode?: string | null; quantity?: number | null; unit?: Unit | null;
   amount?: number | null; expires_on?: string | null; image?: string | null; match?: string | null;
   confidence?: "matched" | "review" | "unmatched"; category?: string; costInput?: string;
+  amount_candidates?: number[]; review_quantity?: boolean;
 };
 type Preview = {
   items: Item[]; retailer: string; order_id: string; purchased_on: string | null;
-  totals: Record<string, number>; existing_import: boolean; unconfirmed_status: boolean;
+  totals: Record<string, number>; total_candidates?: Record<string,number[]>; warnings?: string[];
+  existing_import: boolean; unconfirmed_status: boolean;
 };
 
 const methods = [
@@ -91,7 +93,7 @@ function CameraBarcode({ onCode }: { onCode: (code: string) => void }) {
 }
 
 function ScanInput({ method, onPreview, onManual }: {
-  method: "order" | "receipt" | "photo"; onPreview: (draft: Preview, images: string[]) => void; onManual: () => void;
+  method: "order" | "receipt" | "photo"; onPreview: (draft: Preview, images: string[], originals?: File[]) => void; onManual: () => void;
 }) {
   const photo = method === "photo";
   const [files, setFiles] = useState<File[]>([]);
@@ -142,10 +144,10 @@ function ScanInput({ method, onPreview, onManual }: {
       onPreview({ items, retailer: "", order_id: "", purchased_on: null, totals: {},
         existing_import: false, unconfirmed_status: false }, hashes);
     } else {
-      const pages = pasted ? [pasted] : await readReceipts(scan, form.has("hindi"), setProgress);
+      const pages = pasted ? [pasted] : await readReceipts(scan, form.has("hindi"), setProgress, method === "order");
       dadiCue("", "thinking", false);
       const draft = await api<Preview>("food/inventory/preview", "POST", { method, pages, images: hashes });
-      onPreview(draft, hashes);
+      onPreview(draft, hashes, scan);
     }
   }}>{busy => <>
     <div className="import-drop"
@@ -203,7 +205,8 @@ function ReviewRow({ item, index, onChange, onRemove }: {
     <header>
       <FoodImage food={{ ...item, category: item.category }} ingredient />
       <div><strong>{label}</strong><small>{item.match || (item.classification === "nonfood" ? "Household item" : "Check the name and quantity")}
-        {item.confidence === "review" && item.match ? " · suggested match" : ""}</small></div>
+        {item.confidence === "review" && item.match ? " · suggested match" : ""}</small>
+        {item.review_quantity && <small role="status">Pack size or number of packs needs review.</small>}</div>
       <label className="toggle-row"><input checked={item.included} type="checkbox"
         aria-label={"Include " + label} onChange={event => onChange({ ...item, included: event.target.checked })} /> Include</label>
     </header>
@@ -214,15 +217,20 @@ function ReviewRow({ item, index, onChange, onRemove }: {
         onChange({ ...item, classification, included: classification === "food" });
       }}><option value="food">Food</option><option value="nonfood">Non-food</option><option value="unknown">Needs review</option></select></label>
       <label>Quantity<input type="number" min={1} max={100000} step={1} value={item.quantity ?? ""}
-        onChange={event => onChange({ ...item, quantity: event.target.value ? Number(event.target.value) : null })} /></label>
+        onChange={event => onChange({ ...item, quantity: event.target.value ? Number(event.target.value) : null, review_quantity:false })} /></label>
       <label>Unit<select value={item.unit ?? "g"} onChange={event => onChange({ ...item, unit: event.target.value as Unit })}>
         <option value="g">g</option><option value="ml">ml</option><option value="each">items</option>
       </select></label>
       <label>Line total (₹)<input type="number" inputMode="decimal" min={0} max={100000} step=".01"
         value={item.costInput ?? (item.amount == null ? "" : item.amount / 100)}
-        onChange={event => onChange({ ...item, costInput: event.target.value })} /></label>
+        onChange={event => onChange({ ...item, costInput: event.target.value, amount_candidates: [] })} /></label>
       <label>Expiry date<input type="date" value={item.expires_on ?? ""} onChange={event => onChange({ ...item, expires_on: event.target.value })} /></label>
     </div>
+    {!!item.amount_candidates?.length && <div className="provider-note">
+      <strong>Check scanned line price</strong><p className="muted">The currency symbol was unclear. Choose the exact amount from the receipt, or enter it above.</p>
+      <div className="form-actions">{item.amount_candidates.map(value => <button key={value} type="button" className="button secondary"
+        onClick={() => onChange({...item, costInput:String(value/100), amount_candidates:[]})}>Use {cash(value)}</button>)}</div>
+    </div>}
     <div className="form-actions">
       <button type="button" className="text-button" onClick={() => setMatching(!matching)}>{matching ? "Close search" : item.ingredient_id || item.barcode ? "Change match" : "Match a food"}</button>
       <button type="button" className="text-button danger" onClick={onRemove}>Remove row</button>
@@ -245,6 +253,8 @@ export function PantryImportPage({ onSaved }: { onSaved: () => void }) {
   const [items, setItems] = useState<Item[]>([]);
   const [hashes, setHashes] = useState<string[]>([]);
   const [draft, setDraft] = useState<Preview>();
+  const [originals,setOriginals] = useState<File[]>([]);
+  const [sourceUrls,setSourceUrls] = useState<string[]>([]);
   const [retailer, setRetailer] = useState("");
   const [order, setOrder] = useState("");
   const [date, setDate] = useState("");
@@ -264,6 +274,12 @@ export function PantryImportPage({ onSaved }: { onSaved: () => void }) {
 
   useEffect(() => { heading.current?.focus(); }, [phase]);
   useEffect(() => {
+    const urls = originals.map(file => URL.createObjectURL(file));
+    // Source images remain local to this page and are released on leaving.
+    const id = requestAnimationFrame(() => setSourceUrls(urls));
+    return () => {cancelAnimationFrame(id); urls.forEach(url => URL.revokeObjectURL(url));};
+  }, [originals]);
+  useEffect(() => {
     if (phase !== 3) return;
     const stop = new AbortController();
     api<Expense[]>("expenses", "GET", undefined, stop.signal).then(setExpenses).catch(() => {});
@@ -277,11 +293,11 @@ export function PantryImportPage({ onSaved }: { onSaved: () => void }) {
     setItems(rows => rows.length >= 50 ? rows : [...rows, item]);
   }
   function selectMethod(next: Method) {
-    if (next !== method) { setItems([]); setDraft(undefined); setHashes([]); setBarcode(""); setProduct(undefined); }
+    if (next !== method) { setItems([]); setDraft(undefined); setHashes([]); setOriginals([]); setBarcode(""); setProduct(undefined); }
     setMethod(next); setPhase(1); setError("");
   }
-  function inspect(result: Preview, images: string[]) {
-    setDraft(result); setHashes(images); setItems(result.items);
+  function inspect(result: Preview, images: string[], sources: File[] = []) {
+    setDraft(result); setOriginals(sources); setHashes(images); setItems(result.items);
     setRetailer(result.retailer); setOrder(result.order_id); setDate(result.purchased_on ?? ""); setPhase(2);
   }
   async function lookup(code: string) {
@@ -290,6 +306,14 @@ export function PantryImportPage({ onSaved }: { onSaved: () => void }) {
     catch (failure) { setError(failure instanceof Error ? failure.message : "Could not look up that barcode."); }
     finally { setBusy(false); }
   }
+  const reviewedLineAmounts = items.map(item => {
+    try {return lineAmount(item);} catch {return null;}
+  });
+  const completeLineTotal = items.length && reviewedLineAmounts.every(value => value != null)
+    ? reviewedLineAmounts.reduce<number>((total,value) => total+(value ?? 0),0) : null;
+  const itemTotal = draft?.totals["item total"] ?? draft?.totals["items total"] ?? draft?.totals.subtotal ?? draft?.totals["sub total"];
+  const mismatched = completeLineTotal !== null && itemTotal !== undefined && completeLineTotal !== itemTotal;
+
   function review() {
     try {
       if (!chosen.length) throw new Error("Include at least one food item.");
@@ -336,9 +360,25 @@ export function PantryImportPage({ onSaved }: { onSaved: () => void }) {
       {phase === 2 && <>
         {draft?.existing_import && <Alert>This receipt or order has already been imported.</Alert>}
         {draft?.unconfirmed_status && <Alert>The scan may include a cart, return or cancellation. Include only food you purchased and kept.</Alert>}
+        {!!sourceUrls.length && <details><summary>View receipt while reviewing</summary>
+          <div className="form-actions">{sourceUrls.map((url,index) => <a key={url} href={url} target="_blank" rel="noreferrer" className="button secondary">Open original image {index+1}</a>)}</div>
+        </details>}
+        {(draft?.warnings ?? []).filter(warning => !warning.includes("does not match the sum")).map(warning => <Alert key={warning}>{warning}</Alert>)}
         {!!draft && Object.keys(draft.totals).length > 0 && <dl className="receipt-totals">
           {Object.entries(draft.totals).map(([name, value]) => <div key={name}><dt>{name}</dt><dd>{cash(value)}</dd></div>)}
         </dl>}
+        {!!draft?.total_candidates && Object.entries(draft.total_candidates).map(([name, candidates]) => <div className="provider-note" key={name}>
+          <strong>Check scanned {name}</strong>
+          <div className="form-actions">{candidates.map(value => <button type="button" key={value} className="button secondary" onClick={() => {
+            setDraft(current => {
+              if (!current) return current;
+              const remaining = {...current.total_candidates};
+              delete remaining[name];
+              return {...current, totals:{...current.totals,[name]:value}, total_candidates:remaining};
+            });
+          }}>Use {cash(value)}</button>)}</div>
+        </div>)}
+        {mismatched && <Alert>Reviewed item amounts {cash(completeLineTotal!)} do not match the scanned item total {cash(itemTotal!)}. Check the original; no difference is added automatically.</Alert>}
         <p className="muted">Check suggested matches and confirm the amount you actually own. Excluded items stay off the pantry and grocery expense.</p>
         {!items.length && <p role="status">No usable lines were recognized. Add items below or try a clearer image.</p>}
         <div className="review-rows">{items.map((item, index) => <ReviewRow key={index} index={index} item={item}
@@ -354,6 +394,9 @@ export function PantryImportPage({ onSaved }: { onSaved: () => void }) {
         const addStock = expense !== "expense";
         if (addStock && chosen.some(item => !Number.isInteger(item.quantity) || (item.quantity ?? 0) < 1)) {
           throw new Error("Go back and confirm positive quantities for all foods added to your pantry.");
+        }
+        if ((expense === "both" || expense === "expense") && chosen.some(item => lineAmount(item) === null)) {
+          throw new Error("Go back and confirm a price for every included food (enter zero only if it really was free).");
         }
         key.current ||= crypto.randomUUID();
         await api("food/inventory/confirm", "POST", {
@@ -376,6 +419,7 @@ export function PantryImportPage({ onSaved }: { onSaved: () => void }) {
         <div className="import-summary"><PackageCheck size={28} strokeWidth={1.6} />
           <div><strong>{chosen.length} reviewed {chosen.length === 1 ? "food" : "foods"}</strong>
             <p>Food line totals · {cash(foodTotal)}</p></div></div>
+        {purchase && mismatched && <Alert>Reviewed line amounts and scanned item total differ. Only your reviewed food lines are used for an expense.</Alert>}
         {purchase && <><div className="fields">
           <label>Retailer or shop<input value={retailer} onChange={event => setRetailer(event.target.value)} maxLength={80} /></label>
           <label>Invoice or order ID<input value={order} onChange={event => setOrder(event.target.value)} maxLength={80} /></label>

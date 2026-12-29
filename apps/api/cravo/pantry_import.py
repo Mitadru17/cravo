@@ -51,8 +51,8 @@ PRICE = re.compile(
 )
 PRICE_SEPARATE = re.compile(r"(?:₹|\b(?:rs\.?|inr)\s*)|\d+\.\d{2}$|\s{2,}\d+$", re.I)
 SUMMARY = re.compile(
-    r"^(?:sub\s*total|total|grand total|order total|amount paid|amount due|items total|discount|"
-    r"delivery fee|delivery charge|handling fee|packing fee|tax|gst|round off)\b",
+    r"^(?:sub\s*total|grand total|order total|total bill|total|amount paid|amount due|items? total|discount|"
+    r"delivery fee|delivery charge|rain fee|handling fee|packing fee|tax|gst|round off)\b",
     re.I,
 )
 EXCLUDE_TEXT = re.compile(
@@ -199,6 +199,160 @@ def receipt_line(db, line):
     )
 
 
+# A delivered-order screen puts the title/current line price on one row and
+# the pack size/count on the next; an old (struck-through) price can be repeated
+# underneath. Parse that layout separately from traditional printed receipts.
+ORDER_SECTION = re.compile(r"\b\d+\s+items?\s+in\s+order\b", re.I)
+ORDER_BILL = re.compile(r"\b(?:bill summary|order details|download invoice|order again)\b", re.I)
+ORDER_LAYOUT = re.compile(r"\b(?:items? in order|bill summary|total bill)\b", re.I)
+ORDER_MONEY = re.compile(
+    r"(?<![\w.])(?P<currency>₹|Rs\.?|INR|\$|[FfTt])?\s*(?P<number>\d{1,7}(?:,\d{2,3})*(?:\.\d{2})?)\s*$",
+    re.I,
+)
+PACK_COUNT = re.compile(r"(?<!\w)(\d{1,2})\s*(?:units?|packs?)\b", re.I)
+PACK_COUNT_UNCERTAIN = re.compile(r"(?<!\w)[ZzOoSIsl©]\s*units?\b", re.I)
+UNIT_OCR = re.compile(r"(?<=\d)\s*(?:pes|pecs|pce|pcs?\.)\b", re.I)
+PRODUCE_LABEL = re.compile(r"\b(?:mosambi|mausambi|mousambi|sweet lime|pomegranate|anar)\b", re.I)
+
+
+def order_price(text):
+    """Return an explicit amount or alternatives when OCR joined currency and digits.
+
+    Never automatically interpret 2128 as 128: a real price of Rs 2,128 also
+    exists. A user must pick a candidate or type the checked source figure.
+    """
+    match = ORDER_MONEY.search(text.strip())
+    if not match:
+        return None, [], None
+    literal = match["number"].replace(",", "")
+    raw = amount(literal)
+    if raw is None:
+        return None, [], match.start()
+    # India-specific order screenshots often read the rupee sign as a leading 2.
+    if (
+        not match["currency"]
+        and (literal.startswith("2") or len(literal.split(".")[0]) >= 4)
+        and len(literal.split(".")[0]) >= 2
+        and "," not in match["number"]
+    ):
+        alternate = amount(literal[1:])
+        return None, list(dict.fromkeys([alternate, raw])) if alternate is not None else [raw], match.start()
+    # A dollar/F-like glyph is not a verified INR symbol. It is a visible OCR
+    # candidate in the Indian order layout, not a confirmed numerical value.
+    if match["currency"] in {"$", "F", "f", "T", "t"}:
+        return None, [raw], match.start()
+    return raw, [], match.start()
+
+
+def order_pack(text):
+    clean = UNIT_OCR.sub(" pcs", re.sub(r"\([^)]*\)", " ", text))
+    qty, unit = food_graph.weight(clean)
+    if qty is None:
+        return None, None
+    # A tiny gram weight alongside a multi-piece fruit pack may be a
+    # dropped 'k' in kg; require review rather than changing the unit.
+    if unit == "g" and qty < 10 and re.search(r"\(\s*\d+\s*[-–]\s*\d+\s*(?:pcs?|pes|pieces?)", text, re.I):
+        return None, None
+    suffix = PACK_COUNT.search(clean)
+    explicit = re.search(r"[x×]\s*(\d{1,2})\s*(?:units?|packs?)?\b", clean, re.I)
+    if not suffix and not explicit and PACK_COUNT_UNCERTAIN.search(clean):
+        return None, None
+    # For order screenshots, a pack count is often shown beside the pack size.
+    # If 'units' exists without a reliable preceding number, don't assume one.
+    if re.search(r"\bunits?\b", clean, re.I) and not (suffix or explicit):
+        return None, None
+    count = int((suffix or explicit)[1]) if suffix or explicit else 1
+    return (qty * count, unit) if 0 < qty * count <= 100_000 else (None, None)
+
+
+def order_label(text):
+    # Remove thumbnail OCR artefacts and ordinal prefixes, not real words.
+    name = re.sub(r"^[^\w]+", "", text.strip()).strip()
+    name = re.sub(r"^\d{1,2}[.)]\s+", "", name)
+    if PRODUCE_LABEL.search(name):
+        name = re.sub(r"^[A-Za-z]{1,2}\s+(?=(?:mosambi|mausambi|mousambi|sweet lime|pomegranate|anar)\b)", "", name, flags=re.I)
+    return name.strip(" -·.:")[:150]
+
+
+def order_item(db, title, pack, price, candidates):
+    label = order_label(title)
+    if not label or not any(c.isalpha() for c in label) or EXCLUDE_TEXT.search(label) or KNOWN_STORES.fullmatch(label):
+        return None
+    qty, unit = order_pack(pack)
+    matched, confidence = food_graph.ingredient_match(db, label, fuzzy=True)
+    # The indexed USDA raw pomegranate record has useful nutrition; avoid
+    # substituting orange or lemon for a distinct fruit like unindexed mosambi.
+    if not matched and re.fullmatch(r"(?:pomegranates?|anar)(?:\s+regular)?", label, re.I):
+        matched = db.get(Ingredient, "fdc-169134")
+        confidence = "review" if matched else None
+    state = "nonfood" if food_graph.NONFOOD.search(label) else (
+        "food" if matched or PRODUCE_LABEL.search(label) else "unknown"
+    )
+    # Do not extract bare headings/miscellaneous notes as food.
+    if price is None and not candidates and qty is None and not matched and not PRODUCE_LABEL.search(label):
+        return None
+    return dict(
+        name=label,
+        classification=state,
+        included=state == "food",
+        ingredient_id=matched.id if matched else None,
+        image=image_for(matched.id) if matched else None,
+        match=matched.name if matched else None,
+        confidence=confidence or ("review" if state == "food" else "unmatched"),
+        quantity=qty,
+        unit=unit if qty else None,
+        amount=price,
+        amount_candidates=candidates,
+        review_quantity=bool(pack and qty is None),
+    )
+
+
+def order_page(db, page):
+    rows = [line.strip() for line in page.splitlines() if line.strip()]
+    start = next((i + 1 for i, line in enumerate(rows) if ORDER_SECTION.search(line)), 0)
+    entries = []
+    pending = None
+
+    def finish():
+        nonlocal pending
+        if pending and (entry := order_item(db, *pending)):
+            entries.append(entry)
+        pending = None
+
+    for line in rows[start:]:
+        if ORDER_BILL.search(line) or SUMMARY.search(line):
+            break
+        if EXCLUDE_TEXT.search(line) or ORDER.search(line):
+            continue
+        # A quantity row also contains a prior/list price in this layout.
+        # Never treat that secondary amount as the current line total.
+        cleaned = UNIT_OCR.sub(" pcs", line)
+        has_pack = bool(food_graph.UNIT.search(cleaned) or re.search(r"\bunits?\b", cleaned, re.I))
+        if has_pack and pending:
+            title, old_pack, price, candidates = pending
+            pending = (title, (old_pack + " " + line).strip(), price, candidates)
+            continue
+        if has_pack and not pending:
+            # Preserve printed single-line layouts when a title and its
+            # quantity appear together and the title has no preceding row.
+            if entry := receipt_line(db, cleaned):
+                entries.append(entry)
+            continue
+        price, candidates, cut = order_price(line)
+        name = order_label(line[:cut] if cut is not None else line)
+        if not name or not re.search(r"[A-Za-z\u0900-\u097f\u0980-\u09ff]{3}", name):
+            # A price shown in a separate OCR line can fill a pending item.
+            if pending and (price is not None or candidates) and pending[2] is None and not pending[3]:
+                pending = (pending[0], pending[1], price, candidates)
+            continue
+        if KNOWN_STORES.fullmatch(name) or re.search(r"\b(?:items? in order|bill summary|invoice|receipt)\b", name, re.I):
+            continue
+        finish()
+        pending = (name, "", price, candidates)
+    finish()
+    return entries
+
+
 def fingerprints(user, method, hashes, retailer="", order_id=""):
     values = {"image:" + key for key in hashes}
     if method in {"order", "receipt"} and retailer and order_id:
@@ -244,15 +398,25 @@ def preview(body: PreviewInput, db: DB, user: Account):
     order_id = reference[1] if reference else ""
     day = purchased_date(text)
     totals = {}
+    total_candidates = {}
     extracted = []
+    order_layout = body.method == "order" and bool(ORDER_LAYOUT.search(text))
     for page in body.pages:
-        part = []
+        part = order_page(db, page) if order_layout else []
         for line in page.splitlines():
             if summary := SUMMARY.search(line.strip()):
-                val = amount(line)
+                key = food_graph.words(summary[0])
+                # Receipt totals are independent evidence, not a target to
+                # silently change line amounts to match.
+                if order_layout:
+                    val, candidates, _ = order_price(line)
+                    if candidates:
+                        total_candidates[key] = candidates
+                else:
+                    val = amount(line)
                 if val is not None:
-                    totals[food_graph.words(summary[0])] = val
-            elif entry := receipt_line(db, line):
+                    totals[key] = val
+            elif not order_layout and (entry := receipt_line(db, line)):
                 part.append(entry)
         # Consecutive screenshots can repeat the last rows of a single purchase.
         if reference:
@@ -266,6 +430,16 @@ def preview(body: PreviewInput, db: DB, user: Account):
             )
             part = part[overlap:]
         extracted.extend(part)
+    warnings = []
+    if any(row.get("amount_candidates") for row in extracted) or total_candidates:
+        warnings.append("Some currency symbols were unclear. Select the matching amount or type it from the receipt.")
+    if any(row.get("review_quantity") for row in extracted):
+        warnings.append("Some pack sizes or counts were unclear. Check the quantity and units before adding stock.")
+    item_total = next((totals[key] for key in ("item total", "items total", "subtotal", "sub total") if key in totals), None)
+    if order_layout and item_total is not None and extracted and all(row["amount"] is not None for row in extracted):
+        line_total = sum(row["amount"] for row in extracted)
+        if item_total != line_total:
+            warnings.append("The scanned item total does not match the sum of the item amounts. Check the original receipt; no difference is added automatically.")
     marked = bool(NOT_PURCHASED.search(text))
     if marked:
         for row in extracted:
@@ -276,6 +450,8 @@ def preview(body: PreviewInput, db: DB, user: Account):
         order_id=order_id,
         purchased_on=day,
         totals=totals,
+        total_candidates=total_candidates,
+        warnings=warnings,
         needs_purchase_confirmation=True,
         unconfirmed_status=marked,
         existing_import=duplicate(
@@ -310,6 +486,8 @@ def confirm(body: ConfirmInput, db: DB, user: Account):
     total = sum(row.amount or 0 for row in chosen)
     if body.update_pantry and any(row.quantity is None for row in chosen):
         raise HTTPException(422, "Confirm a quantity and unit for each food added to your pantry.")
+    if body.record_expense and any(row.amount is None for row in chosen):
+        raise HTTPException(422, "Review a price (or confirm zero) for every included food before recording spending.")
     if body.record_expense and body.expense_amount > total:
         raise HTTPException(
             422, "The expense exceeds reviewed food subtotals. Correct individual food prices first."
