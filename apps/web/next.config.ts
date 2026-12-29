@@ -3,7 +3,10 @@ import type { NextConfig } from "next";
 const config: NextConfig = {
   poweredByHeader: false,
   devIndicators: false,
-  images: { remotePatterns: [{ protocol: "https", hostname: "www.themealdb.com", pathname: "/images/**" },
+  // Cravo's local assets are pre-sized WebP files. Vercel Services' catch-all
+  // rewrite can serve the web document instead of /_next/image; direct asset
+  // requests are served correctly, so avoid that extra runtime dependency.
+  images: { unoptimized: true, remotePatterns: [{ protocol: "https", hostname: "www.themealdb.com", pathname: "/images/**" },
     { protocol: "https", hostname: "themealdb.com", pathname: "/images/**" },
     { protocol: "https", hostname: "i.ytimg.com", pathname: "/vi/**" },
     { protocol: "https", hostname: "images.openfoodfacts.org", pathname: "/images/products/**" },
