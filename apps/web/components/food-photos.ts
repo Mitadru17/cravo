@@ -1,3 +1,13 @@
+import illustrations from "../../api/cravo/data/recipe-illustrations.json";
+
+const illustratedKeys = new Set(Object.keys(illustrations));
+const illustrationLabel = "Serving illustration";
+
+export function recipeIllustrationLabel(src?: string | null) {
+  const key = src?.match(/^\/food\/([a-z0-9-]+)\.webp$/)?.[1];
+  return key && illustratedKeys.has(key) ? illustrationLabel : null;
+}
+
 const categories: Record<string,string> = {
   grains:"rice", pulses:"lentils", fruit:"apple", dairy:"milk", eggs:"egg",
   meat:"chicken-breast", fish:"fdc-175119", oils:"mustard-oil", spices:"cumin",
@@ -53,7 +63,7 @@ const dishes: [RegExp,string][] = [
   [/\b(?:poha|chivda)\b/i,"kanda-poha"], [/\bupma\b/i,"semolina-vegetable-upma"],
   [/\b(?:parotta|paratha|parantha)\b/i,"kerala-parotta"], [/\b(?:roti|rotti|thepla)\b/i,"akki-rotti"],
   [/\b(?:payesh|kheer)\b/i,"payesh"], [/\b(?:curd|yogurt)\b.*\b(?:bowl|fruit)\b/i,"apple-curd-bowl"],
-  [/\b(?:pulao|pilaf)\b/i,"pea-cumin-pulao"], [/\b(?:fried rice)\b/i,"chicken-fried-rice"],
+  [/\b(?:pulao|pilaf)\b/i,"pea-cumin-pulao"], [/\b(?:chicken fried rice)\b/i,"chicken-fried-rice"], [/\b(?:vegetable|veg)\s+fried rice\b/i,"vegetable-biryani"],
   [/\b(?:noodles|thukpa)\b/i,"thukpa"], [/\b(?:rasam)\b/i,"tomato-rasam"],
   [/\b(?:gobi|cauliflower)\b/i,"aloo-gobi"], [/\b(?:matar paneer)\b/i,"matar-paneer"],
   [/\b(?:paneer bhurji|paneer scramble)\b/i,"paneer-bhurji"], [/\bpaneer\b/i,"kadai-paneer"],
@@ -73,7 +83,9 @@ export function foodPhoto(name: string, category?: string | null, ingredient = f
     if (key) return {src:"/ingredients/" + key + ".webp", label:"Ingredient reference photo"};
     if (category && categories[category]) return {src:"/ingredients/" + categories[category] + ".webp", label:"Category photo"};
   }
+  const normalized = name.toLowerCase().trim().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+  if (!ingredient && illustratedKeys.has(normalized)) return {src:"/food/" + normalized + ".webp", label:illustrationLabel};
   const dish = ingredient ? null : dishes.find(([pattern]) => pattern.test(name))?.[1];
   return {src:"/food/" + (dish ?? (ingredient ? "lemon-chana-chaat" : "thali")) + ".webp",
-    label:ingredient ? "Food category photo" : dish ? "Serving example" : "Dish category photo"};
+    label:ingredient ? "Food category photo" : dish ? "Similar dish reference" : "Dish category photo"};
 }

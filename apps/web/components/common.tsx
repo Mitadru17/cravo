@@ -6,7 +6,7 @@ import { ArrowRight, CircleAlert, Leaf, X } from "lucide-react";
 import Image from "next/image";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { cash, type ImageCredit, type Meal } from "./data";
-import { foodPhoto } from "./food-photos";
+import { foodPhoto, recipeIllustrationLabel } from "./food-photos";
 
 export function Alert({ children }: { children: ReactNode }) {
   return <div className="alert" role="alert"><CircleAlert size={18} /> <span>{children}</span></div>;
@@ -74,9 +74,10 @@ export function MealImage({ meal }: { meal: Meal }) {
   const [failed,setFailed]=useState<string|null>(null);
   const exact = !allowedImage(meal.image) || meal.image === failed ? null : meal.image;
   const fallback = exact ? null : foodPhoto(meal.name);
+  const label = fallback?.label ?? recipeIllustrationLabel(exact);
   return <span className="meal-photo"><Image className="meal-image" src={exact ?? fallback!.src} alt="" width={480} height={350}
     sizes="(max-width: 600px) 45vw, 240px" onError={()=>setFailed(meal.image)} />
-    {fallback && <small className="photo-reference">{fallback.label}</small>}</span>;
+    {label && <small className="photo-reference" title={label}>{label}</small>}</span>;
 }
 
 export function PhotoCredit({ credit }: {credit?:ImageCredit|null}) {

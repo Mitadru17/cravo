@@ -42,3 +42,16 @@ test("pre-sized static photos avoid optimizer routing on landing and signed-in s
   expect(model.ok()).toBe(true);
   expect(model.headers()["content-type"]).not.toContain("text/html");
 });
+
+test("oat recipes use visibly distinct recipe-specific serving illustrations", async ({ page }) => {
+  expect((await page.request.post("/api/auth/demo")).ok()).toBe(true);
+  await page.goto("/recipes?q=oats");
+  const variants = [["Banana kettle oats","banana-kettle-oats"],["Date and banana oats","date-and-banana-oats"],["Peanut banana oats","peanut-banana-oats"],["Apple curd oats","apple-curd-oats"],["Carrot cumin oats","carrot-cumin-oats"]];
+  for (const [name,key] of variants) {
+    const card = page.locator(".catalog-card-main").filter({ has: page.getByText(name, { exact:true }) }).first();
+    await expect(card).toBeVisible({ timeout:20000 });
+    await expect(card.locator("img")).toHaveAttribute("src", "/food/" + key + ".webp");
+    await expect(card.getByText("Serving illustration",{exact:true})).toBeVisible();
+    await expectLocalPicture(card.locator("img"));
+  }
+});

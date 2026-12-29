@@ -6,7 +6,7 @@ from sqlalchemy import and_, func, select
 
 from .config import today
 from .inventory import totals as inventory_totals
-from .media import local_image
+from .media import RECIPE_ILLUSTRATIONS, local_image
 from .models import Feedback, MealLog, Price, Recipe
 from .schemas import CheckInInput
 
@@ -115,7 +115,7 @@ IMAGES = {
     "banana-and-date-curd",
     "lemon-couscous-and-chickpeas",
     "tomato-egg-bhurji",
-}
+} | set(RECIPE_ILLUSTRATIONS)
 SUBSTITUTIONS = {
     "cucumber-curd-rice": "carrot-curd-rice",
     "carrot-curd-rice": "cucumber-curd-rice",

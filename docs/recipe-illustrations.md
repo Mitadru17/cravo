@@ -1,0 +1,5 @@
+# Quick-meal recipe imagery
+
+Twelve original generated serving illustrations were created as individual recipe-specific images, then inspected and cropped from a 4×3 generated sheet. The tiles correspond to the recipe ingredients, including distinct plain banana, date-and-banana, peanut-and-banana, apple-curd, and savoury carrot-cumin oats. Other illustrated meals: chana curd bowl, rajma and corn salad, beet and chickpea salad, moong cucumber bowl, egg cucumber salad, tomato cucumber sandwich, and apple and peanut curd.
+
+These WebP assets are illustrative visualizations, not photographs of actual prepared servings. They are marked as such in the UI and in the recipe-illustrations.json manifest; no Wikimedia or stock photo attribution is asserted. They are bundled locally for disconnected use. Generic unmatched recipes can still show a clearly labeled similar-dish or category reference instead; no claim of complete recipe photo coverage is made. Existing licensed Commons photographs and their attribution are unchanged.
