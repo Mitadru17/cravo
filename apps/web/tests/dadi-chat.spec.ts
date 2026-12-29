@@ -13,8 +13,8 @@ test("Dadi chat keeps the draft, saves real history and confirms clearing it", a
   expect(await portrait?.evaluate(node=>node.isConnected)).toBe(true);
   const shortcut=chat.getByRole("button",{name:"How many calories today?"});
   await expect(shortcut).toBeVisible();
-  await expect(shortcut).toHaveCSS("color","rgb(25, 71, 51)");
-  await expect(shortcut).toHaveCSS("background-color","rgb(242, 247, 242)");
+  await expect(shortcut).toHaveCSS("color","rgb(81, 39, 62)");
+  await expect(shortcut).toHaveCSS("background-color","rgb(251, 226, 234)");
   const panel=await chat.boundingBox();
   expect(panel!.x+panel!.width).toBeLessThanOrEqual(390);
   expect(panel!.y+panel!.height).toBeLessThanOrEqual(844);
