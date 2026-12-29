@@ -406,7 +406,7 @@ function DiscoverView({ direct, media, cook, onMeal, identity }: Props & {
     {error && <div className="retry"><Alert>{error}</Alert><button className="button secondary" onClick={() => setRefresh(refresh + 1)}>Try again</button></div>}
     {local && local.total > 0 && <p className="catalog-count" role="status">{local.total} {panel === "ingredients" ? "ingredients" : "catalogue recipes"} · Page {page} of {Math.ceil(local.total/pageSize)}</p>}
     {combined.length > 0 && <div className="catalog-grid">{combined.map(row => "status" in row ?
-      <RecipeCard key={row.id} meal={row} onOpen={() => select({ type: "recipe", id: row.id })} /> :
+      <RecipeCard key={row.id} meal={row} onOpen={() => row.status === "catalogued" ? onMeal({ ...row, openMedia: media, openCooking: cook }) : select({ type: "recipe", id: row.id })} /> :
       <article className="catalog-card" key={row.id}><button className="catalog-card-main" type="button"
         onClick={() => select({ type: "ingredient", id: row.id })}>
         <FoodImage food={row} ingredient />
