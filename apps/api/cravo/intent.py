@@ -1,4 +1,5 @@
 import re
+from itertools import permutations
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, HTTPException
@@ -417,7 +418,7 @@ def decide(body: IntentInput, db: DB, user: Account):
         if meal_focused and not named
         else choices[:3]
     )
-    explanation_source = explain_verified_choices(choices, use_model=not user.demo)
+    explanation_source = explain_eligible_choices(choices, meal_focused=meal_focused and not named)
     notice = None
     if not choices:
         notice = (
@@ -444,42 +445,85 @@ def decide(body: IntentInput, db: DB, user: Account):
     )
 
 
-def explain_verified_choices(choices, *, use_model):
-    """Explain only the already-selected feasible acquisition options.
+def explain_eligible_choices(choices, *, meal_focused=False):
+    """Optional model ranking over already-vetted candidates, not a safety gate.
 
-    Keep the user's message, location, prices, profile, and plan out of provider
-    requests. Providers receive public recipe IDs and the valid reason labels;
-    the complete explanation is written locally and cannot invent facts.
+    Public recipe identifiers and safe reason/ordering tags are the only prompt
+    data. Conditional ingredient estimates remain conditional; a model cannot
+    invent a meal, quote, availability, prep time or verified status.
     """
     reasons = {}
     defaults = {}
     for choice in choices:
         option = choice["recommended"]
-        if not option or not option.get("feasible"):
-            continue
         meal_id = choice["meal"]["id"]
-        labels = {
-            "checkout": "This option fits the meal's checkout allowance.",
-            "time": "This option fits the available time.",
-        }
-        if (
-            option.get("channel") == "home"
-            and option.get("checkout") == 0
-            and option.get("confidence") == "pantry"
-        ):
-            labels["pantry"] = "Your pantry covers the ingredients without an extra checkout cost."
+        if option and option.get("feasible"):
+            labels = {
+                "checkout": "This option fits the meal's checkout allowance.",
+                "time": "This option fits the available time.",
+            }
+            if (
+                option.get("channel") == "home"
+                and option.get("checkout") == 0
+                and option.get("confidence") == "pantry"
+            ):
+                labels["pantry"] = "Your pantry covers the ingredients without an extra checkout cost."
+            defaults[meal_id] = "pantry" if "pantry" in labels else "checkout"
+        elif choice["conditional"]:
+            labels = {
+                "ingredient_estimate": "The estimated ingredient cost fits your limit; actual shop price and availability need confirmation.",
+                "prep_estimate": "The cooking prep fits your time limit; shopping and total acquisition time are unverified.",
+            }
+            defaults[meal_id] = "ingredient_estimate"
+        else:
+            # Named but unsuitable meals remain visible for review ONLY. A
+            # provider cannot rank or endorse them as eligible.
+            continue
         reasons[meal_id] = labels
-        defaults[meal_id] = "pantry" if "pantry" in labels else "checkout"
+
+    allowed = dict(reasons)
+    ordering_key = "__order"
+    # A maximum of three already-diversified choices yields at most six
+    # permutations. Preserve their evidence/meal tier at every position.
+    if len(choices) == len(reasons) and 1 < len(choices) <= 3:
+
+        def tier(choice):
+            return (quick_meal_tier(choice["meal"]) if meal_focused else 0, choice["sort"])
+
+        original_tiers = tuple(tier(choice) for choice in choices)
+        orderings = {
+            "|".join(choice["meal"]["id"] for choice in order): "Allowed candidate order"
+            for order in permutations(choices)
+            if tuple(tier(choice) for choice in order) == original_tiers
+        }
+        if len(orderings) > 1:
+            allowed[ordering_key] = orderings
+
     labels, source = {}, "template"
-    if reasons and use_model:
-        public_rows = "\n".join(f"{meal}: " + ", ".join(options) for meal, options in reasons.items())
+    if allowed:
+        public_rows = "\n".join(f"{meal}: " + ", ".join(options) for meal, options in allowed.items())
         prompt = (
-            "Pick one available reason label for each public recipe ID. "
-            "Prefer pantry if present, otherwise checkout or time. "
-            'Return only JSON mapping every recipe ID to one allowed label, e.g. {"pasta":"time"}. '
+            "Rank the already-eligible, diverse public recipe IDs for useful meal variety, then "
+            "choose one reason label per recipe. Every recipe is already checked by the app. "
+            "Do not invent factual information or change any selection, limits, or evidence. "
+            "A conditional estimate is not a verified checkout or full travel time. "
+            "Return only a JSON object mapping every listed recipe ID to one exact allowed label. "
+            "If __order is listed, choose one complete allowed ordering string for it. "
+            "Prefer pantry when allowed, otherwise the most useful listed reason.\n"
             "Approved labels by recipe:\n" + public_rows
         )
-        labels, source = ai.approved_choices(prompt, reasons)
+        candidate, provider = ai.approved_choices(prompt, allowed)
+        if (
+            provider != "template"
+            and isinstance(candidate, dict)
+            and set(candidate) == set(allowed)
+            and all(isinstance(value, str) and value in allowed[key] for key, value in candidate.items())
+        ):
+            labels, source = candidate, provider
+            if ordering_key in labels:
+                by_id = {choice["meal"]["id"]: choice for choice in choices}
+                choices[:] = [by_id[key] for key in labels[ordering_key].split("|")]
+
     for choice in choices:
         meal_id = choice["meal"]["id"]
         if meal_id in reasons:

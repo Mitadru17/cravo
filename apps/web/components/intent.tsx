@@ -147,8 +147,8 @@ function MealIntentForm({ onMeal, onExpense, initial }: { onMeal: (meal: Meal) =
         </div>}
         {result.choices.some(choice => choice.reason) && <p className="muted">
           {result.explanation_source && result.explanation_source !== "template"
-            ? "AI-assisted explanations · meal choices and prices checked against available data"
-            : "Rule-based explanations · meal choices and prices checked against available data"}
+            ? "AI-assisted ranking & explanations · verified constraints and clearly marked estimates"
+            : "Rule-based ranking & explanations · verified constraints and clearly marked estimates"}
         </p>}
         {!!result.choices.length && <div className="catalog-grid">{result.choices.map(choice => {
           const home = choice.comparison.options[0];

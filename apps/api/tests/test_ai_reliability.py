@@ -89,3 +89,78 @@ def test_dadi_nutrition_does_not_guess_or_change_logs(client):
     assert first["email"] != client.get("/me").json()["email"]
     reply = client.post("/assistant", json={"message": "How many calories today?"}).raise_for_status().json()
     assert "haven't logged" in reply["message"]
+
+
+def test_conditional_and_demo_meals_use_model_only_on_approved_ids_and_order(client, monkeypatch):
+    import json
+
+    account(client, diet="omnivore", equipment=["stove", "kettle"], minutes=10, exclusions=[])
+    budget(client, amount=600_000, daily_limit=30_000)
+    captured = []
+    monkeypatch.setenv("GEMINI_API_KEY", "test-fixture-only")
+    monkeypatch.setenv("GEMINI_MODEL", "gemma-4-26b-a4b-it")
+    monkeypatch.setattr(ai, "cooldown", {})
+
+    def model(provider, model_name, _key, prompt, schema):
+        assert provider == "gemini" and model_name == "gemma-4-26b-a4b-it"
+        properties = schema["properties"]
+        choices = {key: definition["enum"][-1] for key, definition in properties.items()}
+        captured.append((prompt, choices))
+        return json.dumps(choices)
+
+    monkeypatch.setattr(ai, "request_choices", model)
+    request = {
+        "message": "Something quick and easy",
+        "mode": "cook",
+        "preference": "convenience",
+        "diet": "omnivore",
+        "hunger": "hungry",
+        "mood": "energized",
+        "minutes": 10,
+        "cap": 30_000,
+    }
+    first = client.post("/food/decide", json=request).raise_for_status().json()
+    assert first["explanation_source"] == "gemini"
+    assert len(first["choices"]) == 3 and first["cap"] == 30_000 and first["minutes"] == 10
+    assert all(choice["conditional"] and choice["recommended"] is None for choice in first["choices"])
+    assert all("unverified" in choice["reason"] for choice in first["choices"])
+    prompt, labels = captured[0]
+    assert request["message"] not in prompt and "30000" not in prompt and "Bengaluru" not in prompt
+    assert [choice["meal"]["id"] for choice in first["choices"]] == labels["__order"].split("|")
+
+    client.post("/auth/demo?persona=nonveg").raise_for_status()
+    second = client.post("/food/decide", json=request).raise_for_status().json()
+    assert second["explanation_source"] == "gemini"
+    assert len(captured) == 2
+
+    monkeypatch.setattr(ai, "request_choices", lambda *_: '{"invented-recipe":"made-up"}')
+    failed = client.post("/food/decide", json=request).raise_for_status().json()
+    assert failed["explanation_source"] == "template"
+    assert {choice["meal"]["id"] for choice in failed["choices"]} == {
+        choice["meal"]["id"] for choice in second["choices"]
+    }
+    assert all(
+        "estimated" in choice["reason"] or choice["recommended"] is not None
+        for choice in failed["choices"]
+    )
+
+
+def test_payment_required_skips_other_gemini_model_but_allows_configured_free_router(monkeypatch):
+    monkeypatch.setattr(ai, "providers", lambda: [
+        ("gemini", "gemma-4-26b-a4b-it", "test"),
+        ("gemini", "gemma-4-31b-it", "test"),
+        ("openrouter", "openrouter/free", "test"),
+    ])
+    monkeypatch.setattr(ai,"cooldown",{})
+    called=[]
+
+    def request(provider, model, *_):
+        called.append((provider,model))
+        if provider=="gemini":
+            req=httpx.Request("POST","https://generativelanguage.googleapis.com/")
+            raise httpx.HTTPStatusError("private error body",request=req,response=httpx.Response(402,request=req))
+        return '{"meal":"time"}'
+
+    monkeypatch.setattr(ai,"request_choices",request)
+    assert ai.approved_choices("Public label",{"meal":{"time":"approved"}})==({"meal":"time"},"openrouter")
+    assert called==[("gemini","gemma-4-26b-a4b-it"),("openrouter","openrouter/free")]
