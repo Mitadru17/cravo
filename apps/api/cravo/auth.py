@@ -5,11 +5,11 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pwdlib import PasswordHash
-from sqlalchemy import delete, select
+from sqlalchemy import delete, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from .config import PRODUCTION, SessionLocal, today
+from .config import ALLOW_DEMO, PRODUCTION, SessionLocal, today
 from .ledger import month
 from .models import (
     Budget,
@@ -28,6 +28,7 @@ from .schemas import Credentials
 router = APIRouter(prefix="/auth")
 COOKIE = "cravo_session"
 LIFETIME = timedelta(days=7)
+DEMO_LIFETIME = timedelta(hours=24)
 password_hash = PasswordHash.recommended()
 DUMMY_HASH = password_hash.hash(secrets.token_urlsafe(32))
 
@@ -51,7 +52,11 @@ def current_user(request: Request, db: DB):
         user = db.scalar(
             select(User)
             .join(SessionToken)
-            .where(SessionToken.digest == digest(token), SessionToken.expires > now())
+            .where(
+                SessionToken.digest == digest(token),
+                SessionToken.expires > now(),
+                or_(User.demo.is_(False), User.created_at > now() - DEMO_LIFETIME),
+            )
         )
     if not user:
         raise HTTPException(401, "Sign in to continue.")
@@ -69,12 +74,13 @@ def session_response(db, user, request, response):
     db.execute(
         delete(SessionToken).where(SessionToken.user_id == user.id, SessionToken.expires <= now())
     )
-    db.add(SessionToken(digest=digest(token), user_id=user.id, expires=now() + LIFETIME))
+    lifetime = DEMO_LIFETIME if user.demo else LIFETIME
+    db.add(SessionToken(digest=digest(token), user_id=user.id, expires=now() + lifetime))
     db.commit()
     response.set_cookie(
         COOKIE,
         token,
-        max_age=int(LIFETIME.total_seconds()),
+        max_age=int(lifetime.total_seconds()),
         httponly=True,
         secure=PRODUCTION,
         samesite="lax",
@@ -117,8 +123,21 @@ def logout(request: Request, response: Response, db: DB):
 
 @router.post("/demo", status_code=201)
 def demo(request: Request, response: Response, db: DB):
+    if not ALLOW_DEMO:
+        raise HTTPException(404, "Demo accounts are not enabled.")
+    persona = request.query_params.get("persona", "student")
+    if persona not in {"student", "hostel", "protein"}:
+        raise HTTPException(422, "Choose student, hostel or protein.")
     if PRODUCTION:
-        raise HTTPException(404, "Demo accounts are available in local mode.")
+        # A demo is a fresh isolated account, never a shared sign-in. Reclaim
+        # expired synthetic demo data only; real accounts are never matched.
+        expired_demo_ids = (
+            select(User.id)
+            .where(User.demo.is_(True), User.created_at <= now() - DEMO_LIFETIME)
+            .order_by(User.id)
+            .limit(100)
+        )
+        db.execute(delete(User).where(User.id.in_(expired_demo_ids), User.demo.is_(True)))
     user = User(
         email=f"demo-{secrets.token_hex(12)}@cravo.example",
         password_hash=password_hash.hash(secrets.token_urlsafe(32)),
@@ -126,9 +145,6 @@ def demo(request: Request, response: Response, db: DB):
     )
     db.add(user)
     db.flush()
-    persona = request.query_params.get("persona", "student")
-    if persona not in {"student", "hostel", "protein"}:
-        raise HTTPException(422, "Choose student, hostel or protein.")
     db.add(
         Profile(
             user_id=user.id,
