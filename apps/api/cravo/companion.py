@@ -9,7 +9,16 @@ from . import acquisition
 from .config import today
 from .models import Ingredient, MealLog, PantryBatch, PersonalRecipe, Recipe, RecipeSource
 from .phase3_schema import CompareInput
-from .recommend import SUBSTITUTIONS, catalog, diet_matches, parse_request, recipe_view, recommend
+from .recommend import (
+    SUBSTITUTIONS,
+    catalog,
+    diet_matches,
+    nutrition,
+    nutrition_complete,
+    parse_request,
+    recipe_view,
+    recommend,
+)
 
 DESTINATIONS = {
     "budget": "/budget",
@@ -76,6 +85,126 @@ def shopping_action(message):
                 f"Compare {product} by pack size, retailer and source pincode.",
                 actions=[navigation("comparison", "Compare grocery prices", q=product)],
             )
+    return None
+
+
+def named_recipe(db, text):
+    """Find an explicit curated title without loading the whole priced catalogue."""
+    matches = [
+        (key, name)
+        for key, name in db.execute(select(Recipe.id, Recipe.name))
+        if re.search(rf"\b{re.escape(name.casefold())}\b", text)
+    ]
+    return db.get(Recipe, max(matches, key=lambda match: len(match[1]))[0]) if matches else None
+
+
+def named_ingredient(db, text):
+    candidates = []
+    for key, name in db.execute(select(Ingredient.id, Ingredient.name)):
+        slug = key.replace("-", " ").casefold()
+        forms = {slug, name.casefold(), name.split(" (")[0].casefold()}
+        for form in forms:
+            if re.search(rf"\b{re.escape(form)}\b", text):
+                candidates.append((len(form), form == slug, key))
+    if not candidates:
+        return None
+    if re.search(r"\band\b", text) and len({key for _, _, key in candidates}) > 1:
+        return None
+    best = max((length, exact) for length, exact, _ in candidates)
+    keys = {key for length, exact, key in candidates if (length, exact) == best}
+    # A short name can name multiple food forms; don't assume which one.
+    return db.get(Ingredient, next(iter(keys))) if len(keys) == 1 else None
+
+
+def nutrient_summary(values, multiplier=1):
+    labels = (
+        ("calories", "kcal"),
+        ("protein", "g protein"),
+        ("carbs", "g carbs"),
+        ("fat", "g fat"),
+        ("fibre", "g fibre"),
+    )
+    return ", ".join(
+        f"{values[key] * multiplier:.1f}".removesuffix(".0") + f" {unit}"
+        for key, unit in labels
+        if values.get(key) is not None
+    )
+
+
+def food_facts(db, text):
+    nutrients = re.search(
+        r"\b(?:calories|kcal|protein|carbs|carbohydrates|fat|fibre|fiber|nutrition|nutrients)\b", text
+    )
+    question = re.search(
+        r"\b(?:how (?:many|much)|what (?:is|are|s)|contains?|nutritional value|nutrition facts)\b", text
+    )
+    nutrient_lookup = (
+        nutrients
+        and (question or text.startswith(("calories ", "protein ", "nutrition ")))
+        and re.search(r"\b(?:in|of|does|for|contain|contains|has)\b", text)
+    )
+    cooking = re.search(
+        r"\b(?:how (?:do i|can i|to|should i) (?:cook|make|prepare)|steps (?:for|to make)|recipe for)\b",
+        text,
+    )
+    if not nutrient_lookup and not cooking:
+        return None
+    recipe = named_recipe(db, text)
+    if recipe and nutrient_lookup:
+        values = nutrition(recipe)
+        complete = nutrition_complete(recipe)
+        servings = re.search(r"\b(\d{1,2})\s+servings?\b", text)
+        if servings and not 1 <= int(servings[1]) <= 20:
+            return response("How many servings would you like to check? Enter a number from 1 to 20.")
+        count = int(servings[1]) if servings else 1
+        facts = nutrient_summary(values, count)
+        label = f"{count} serving{'s' if count != 1 else ''}"
+        detail = f"{recipe.name}, {label}: {facts}. These are ingredient-based estimates."
+        if not complete:
+            detail += " Some nutrient records are incomplete, so this is a partial estimate."
+        return response(
+            detail, actions=[navigation("recipes", "View recipe and nutrition", recipe=recipe.id)]
+        )
+    if nutrient_lookup:
+        part = named_ingredient(db, text)
+        if part:
+            grams = re.search(r"\b(\d{1,4})\s*(?:g|grams?)\b", text)
+            if grams and not 1 <= int(grams[1]) <= 1000:
+                return response("Enter an amount between 1 and 1000 grams to check this food.")
+            amount = int(grams[1]) if grams else 100
+            facts = nutrient_summary(part.nutrients, amount / 100)
+            detail = (
+                f"{part.name}, {amount} g: {facts}. Composition values are estimates."
+                if facts
+                else f"Cravo has no verified nutrition values for {part.name}."
+            )
+            return response(
+                detail, actions=[navigation("recipes", "View ingredient", ingredient=part.id)]
+            )
+        return response(
+            "I couldn't identify a single food from your question. Which ingredient or recipe do you mean?",
+            actions=[navigation("recipes", "Explore food catalogue")],
+        )
+    if recipe and cooking:
+        instructions = [step for step in recipe.instructions if isinstance(step, str) and step.strip()]
+        if instructions:
+            preview = " ".join(f"{index + 1}. {step}" for index, step in enumerate(instructions[:3]))
+            detail = f"{recipe.name} takes about {recipe.minutes} minutes. {preview}"
+            if len(instructions) > 3:
+                detail += " Open the recipe for the full method."
+        else:
+            detail = f"Cravo lists {recipe.name}, but no verified preparation steps are available."
+        return response(
+            detail + " Review its ingredients and your restrictions before cooking.",
+            actions=[navigation("recipes", "Open full recipe", recipe=recipe.id)],
+        )
+    if cooking and not re.search(
+        r"\b(?:with|using|without|quick|cheap|budget|pantry|something)\b", text
+    ):
+        return response(
+            "I couldn't find that exact recipe in our catalogue. Search for the dish or tell me a specific recipe name.",
+            actions=[navigation("recipes", "Find recipes")],
+        )
     return None
 
 
@@ -185,7 +314,12 @@ def evaluate(db, user, profile, balance, message, previous=None, *, active_recip
             else "Open activity to see your recorded food expenses.",
             actions=[navigation("budget", "View food budget")],
         )
-    if re.fullmatch(
+    if (
+        re.search(r"\b(?:calories|kcal|protein|nutrition)\b", text)
+        and re.search(r"\b(?:today|so far)\b", text)
+        and re.search(r"\b(?:i|my|logged|consumed|eaten|intake|left|remaining)\b", text)
+        and not re.search(r"\b(?:suggest|recommend|meal ideas|recipe ideas|what can i eat)\b", text)
+    ) or re.fullmatch(
         r"(?:please )?(?:(?:how many|what are|what is|show(?: me)?|check) )?"
         r"(?:my )?(?:logged |total )?(?:calories|kcal|nutrition)"
         r"(?: (?:have i |i )?(?:eaten|consumed|logged))?(?: (?:for )?today)[?.!]*",
@@ -215,7 +349,50 @@ def evaluate(db, user, profile, balance, message, previous=None, *, active_recip
                 )
         return response(message, actions=[navigation("history", "View nutrition history")])
 
-    if re.search(r"\b(?:prices?|nutri(?:ents|tion)|protein|fibre|fiber|calories)\b", text):
+    if re.search(r"\b(?:cure|diagnose|treat|medication|medicine|medical advice)\b", text):
+        return response(
+            "I can show food ingredients and estimated nutrition, but I can't diagnose or treat a health condition. Ask a qualified clinician for medical guidance."
+        )
+    if re.search(r"\b(?:calories|kcal|protein)\b", text) and re.search(
+        r"\b(?:should i (?:eat|consume)|do i need|recommended intake|daily requirement)\b", text
+    ):
+        target = profile.get("daily_calorie_target")
+        return response(
+            (f"Your chosen calorie target is {target:g} kcal per day. " if target is not None else "")
+            + "Nutrition needs vary, and Cravo does not prescribe a personal calorie or protein target. "
+            "I can show recorded intake and estimated food composition.",
+            actions=[navigation("history", "View nutrition history")],
+        )
+    facts = food_facts(db, text)
+    if facts is not None:
+        return facts
+    if (
+        re.search(r"\b(?:budget|money|allowance|rupees?|spending)\b", text)
+        and re.search(r"\b(?:left|remaining|balance|spent|available|how much)\b", text)
+        and not re.search(r"\b(?:suggest|recommend|cook|order|recipe|meal ideas)\b", text)
+    ):
+        if (
+            balance
+            and re.search(r"\b(?:spent|spending)\b", text)
+            and not re.search(r"\b(?:left|remaining|balance|available)\b", text)
+        ):
+            message = (
+                f"You have recorded {rupees(balance['spent'])} in food spending this budget period."
+            )
+        else:
+            message = (
+                f"You have {rupees(balance['remaining'])} left in your current food budget, and "
+                f"{rupees(balance['daily_left'])} available today against your set limits."
+                if balance
+                else "You don't have a food budget covering today. Set one to track your balance."
+            )
+        return response(message, actions=[navigation("budget", "Open food budget")])
+    if re.search(
+        r"\b(?:prices?|nutri(?:ents|tion)|protein|fibre|fiber|calories)\b", text
+    ) and not re.search(
+        r"\b(?:suggest|recommend|high[ -]protein|high[ -]fibre|high[ -]fiber|meal ideas|what can i eat)\b",
+        text,
+    ):
         parts = list(db.scalars(select(Ingredient).order_by(Ingredient.name)))
         part = next(
             (
@@ -231,7 +408,30 @@ def evaluate(db, user, profile, balance, message, previous=None, *, active_recip
                 actions=[navigation("recipes", "View ingredient", ingredient=part.id)],
             )
     pantry = acquisition.available_pantry(db, user.id, today())
-    if re.search(r"\b(?:what.s|what is|what do i have)\b.*\b(?:kitchen|pantry)\b", text):
+    if re.search(
+        r"\b(?:do i have|how much .+ (?:do i have|is left)|is .+ in my pantry)\b", text
+    ) and not re.search(
+        r"\b(?:cook|recipe|make|what do i have|money|budget|time|ingredients|food|stock)\b", text
+    ):
+        part = named_ingredient(db, text)
+        if part:
+            quantity = pantry.get(part.id, 0)
+            message = (
+                f"Your recorded usable stock includes {quantity:g} g of {part.name}."
+                if quantity
+                else f"You have no usable quantity in grams recorded for {part.name}."
+            )
+            return response(
+                message + " Check Pantry for other units and expiry dates.",
+                actions=[navigation("pantry", "Open pantry")],
+            )
+    if (
+        re.search(
+            r"\b(?:what.s|what is|what do i have|what ingredients do i have|show my)\b.*\b(?:kitchen|pantry|stock|ingredients)\b",
+            text,
+        )
+        or text == "what ingredients do i have"
+    ):
         names = list(
             db.scalars(
                 select(Ingredient.name)
@@ -415,7 +615,10 @@ def evaluate(db, user, profile, balance, message, previous=None, *, active_recip
         understood = True
 
     food_requested = bool(
-        re.search(r"\b(?:hungry|cook|eat|meal|dinner|lunch|breakfast|khana|bhook)\b", text)
+        re.search(
+            r"\b(?:hungry|starving|craving|cook|eat|meal|food|dish|recipe|snack|supper|dinner|lunch|breakfast|khana|bhook)\b",
+            text,
+        )
     )
     budget_requested = any(word in text for word in ("budget", "allowance", "spend", "days"))
     if not (
@@ -426,7 +629,7 @@ def evaluate(db, user, profile, balance, message, previous=None, *, active_recip
         and re.search(r"\b(?:another|cheaper)\b", text)
     ):
         return response(
-            "What should I prioritize? Tell me your budget, prep time, equipment, or what you feel like eating.",
+            "I can help with meals, ingredients, cooking steps, pantry, grocery prices and your food budget. Could you tell me which dish, ingredient or account detail you mean?",
         )
 
     if previous and re.search(r"\b(?:another|cheaper)\b", text) and context.cap is None:
