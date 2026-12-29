@@ -37,6 +37,7 @@ class Profile(Base):
     goal: Mapped[str] = mapped_column(String(20))
     minutes: Mapped[int]
     reminder: Mapped[bool] = mapped_column(default=True)
+    daily_calorie_target: Mapped[int | None]
 
 
 class Restriction(Base):
@@ -139,6 +140,8 @@ class MealLog(Base):
     servings: Mapped[int]
     day: Mapped[date]
     nutrition: Mapped[dict] = mapped_column(JSON)
+    # Null marks logs recorded before ingredient completeness was saved.
+    nutrition_complete: Mapped[bool | None]
     request_key: Mapped[str] = mapped_column(String(36))
     recipe: Mapped[Recipe] = relationship(lazy="joined")
 

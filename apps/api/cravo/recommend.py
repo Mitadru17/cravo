@@ -113,6 +113,13 @@ def nutrition(recipe, servings=1):
     }
 
 
+def nutrition_complete(recipe):
+    return bool(recipe.ingredients) and all(
+        all(part.ingredient.nutrients.get(key) is not None for key in KEYS)
+        for part in recipe.ingredients
+    )
+
+
 def recipe_view(recipe, prices, day):
     parts = []
     for part in recipe.ingredients:
@@ -149,10 +156,7 @@ def recipe_view(recipe, prices, day):
         equipment=sorted(tool.id for tool in recipe.equipment),
         ingredients=parts,
         nutrition=nutrition(recipe),
-        nutrition_complete=all(
-            all(part.ingredient.nutrients.get(key) is not None for key in KEYS)
-            for part in recipe.ingredients
-        ),
+        nutrition_complete=nutrition_complete(recipe),
         instructions=recipe.instructions,
         image=local_image("food", recipe.id, IMAGES),
         tags=recipe.tags,

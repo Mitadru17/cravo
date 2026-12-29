@@ -3,7 +3,8 @@
 import { ArrowDownLeft, CalendarDays, ChartNoAxesCombined, CircleAlert, Pencil, Plus, Trash2, Wallet } from "lucide-react";
 import { useState } from "react";
 import { Blank } from "./common";
-import { cash, categories, dateLabel, type Budget, type Budgets, type Expense, type History, type Nutrients } from "./data";
+import { cash, categories, dateLabel, type Budget, type Budgets, type Expense, type History } from "./data";
+import { NutritionSummary, nutritionForDate } from "./nutrition";
 
 export function BudgetMeter({ budget }: { budget: Budget }) {
   const percent = Math.round(budget.spent / budget.allocated * 100);
@@ -104,24 +105,17 @@ export function BudgetPage({ budgets, expenses, onBudget, onExpense, onEdit, onD
   </>;
 }
 
-const units: Record<keyof Nutrients, [string, string]> = {
-  calories: ["Energy", "kcal"], protein: ["Protein", "g"], fibre: ["Fibre", "g"], carbs: ["Carbs", "g"], fat: ["Fat", "g"],
-};
-
-export function HistoryPage({ history, expenses, today }: { history: History; expenses: Expense[]; today: string }) {
-  const [day, setDay] = useState(today);
-  const daily = history.daily.find(row => row.day === day);
+export function HistoryPage({ history, expenses, today, target }: { history: History; expenses: Expense[]; today: string; target: number | null }) {
+  const [selectedDay, setDay] = useState<string | null>(null);
+  const day = selectedDay ?? today;
+  const daily = nutritionForDate(history, day);
   const meals = history.logs.filter(log => log.day === day);
   return <>
     <section className="surface nutrition-panel">
       <div className="section-heading"><div><h2>Nutrition from logged meals</h2><p className="muted">Estimated from the portions you recorded.</p></div>
         <label className="day-filter"><span className="sr-only">Nutrition date</span>
           <input type="date" max={today} value={day} onChange={event => setDay(event.target.value || today)} /></label></div>
-      <div className="nutrition-grid">{(Object.keys(units) as (keyof Nutrients)[]).map(key => {
-        const [label, unit] = units[key];
-        const amount = daily?.[key] ?? Math.round(meals.reduce((sum, meal) => sum + meal.nutrition[key], 0) * 10) / 10;
-        return <div key={key}><small>{label}</small><strong>{amount} <span>{unit}</span></strong></div>;
-      })}</div>
+      <NutritionSummary summary={daily} target={day === today ? target : null} showTarget={day === today} />
       <div className="nutrition-days" aria-label="Meals logged in the last seven days">{history.daily.map(row =>
         <button className={day === row.day ? "selected" : ""} key={row.day} onClick={() => setDay(row.day)}
           aria-pressed={day === row.day}>
@@ -132,7 +126,7 @@ export function HistoryPage({ history, expenses, today }: { history: History; ex
     <section className="surface"><div className="section-heading"><h2>Meals you logged</h2><span className="muted">{meals.length} meals</span></div>
       {!meals.length ? <Blank title="No meals logged for this date">Find a recipe and record what you ate.</Blank> : <ul className="ledger-rows">{meals.map(meal => <li key={meal.id}>
         <span className="expense-copy"><strong>{meal.meal}</strong><small>{meal.servings} {meal.servings === 1 ? "serving" : "servings"}</small></span>
-        <span>{meal.nutrition.calories} kcal</span></li>)}</ul>}
+        <span>{meal.nutrition_complete === true ? `${meal.nutrition.calories} kcal` : `${meal.nutrition.calories} kcal (uncertain)`}</span></li>)}</ul>}
     </section>
     <section className="surface"><h2>Spending that day</h2><ExpenseRows expenses={expenses.filter(expense => expense.day === day)} /></section>
   </>;

@@ -15,6 +15,7 @@ def profile_view(db, user_id):
         goal=profile.goal,
         minutes=profile.minutes,
         reminder=profile.reminder,
+        daily_calorie_target=profile.daily_calorie_target,
         equipment=list(
             db.scalars(select(UserEquipment.equipment_id).where(UserEquipment.user_id == user_id))
         ),

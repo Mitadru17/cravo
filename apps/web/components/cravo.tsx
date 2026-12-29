@@ -13,6 +13,8 @@ import { Brand } from "./brand";
 import { Access, BudgetForm, ExpenseForm, Onboarding, ProfileForm } from "./forms";
 import { BudgetMeter, BudgetPage, ExpenseRows, HistoryPage } from "./ledger";
 import { KitchenNav, useNoticeRefresh } from "./kitchen";
+import { NutritionSummary, nutritionForDate } from "./nutrition";
+import nutritionStyles from "./nutrition.module.css";
 import { MealIntent } from "./intent";
 import { LocationButton, ShoppingLocationProvider } from "./shopping-location";
 import { dadiCue } from "./dadi-settings";
@@ -78,14 +80,14 @@ function Today({ profile, data, result, featured, onMeal, onBudget, onExpense, a
   const last = data.history.last_checkin;
   const checkedInToday = last && dateLabel(last, { year: "numeric", month: "numeric", day: "numeric" }) ===
     dateLabel(today, { year: "numeric", month: "numeric", day: "numeric" });
-  const todayNutrition = data.history.daily.at(-1);
+  const todayNutrition = nutritionForDate(data.history, today);
   return <>
     <div className="page-head today-heading">
       <div><h1>Hi, {profile.name.split(" ")[0]}<span>.</span></h1><p>Find a meal that fits the day you’re having.</p></div>
       <button className="button secondary" onClick={() => onExpense()}><Plus size={17} /> Log expense</button>
     </div>
     <MealIntent onMeal={onMeal} onExpense={onExpense} />
-    <div className="after-intent">
+    <div className={`after-intent ${nutritionStyles.overview}`}>
       <section className="today-budget">
         <div className="section-heading"><h2><Wallet size={20} /> Food budget</h2><Link href="/budget" className="icon-button" aria-label="Open food budget"><ArrowUpRight size={21} /></Link></div>
         {budget ? <>
@@ -95,6 +97,11 @@ function Today({ profile, data, result, featured, onMeal, onBudget, onExpense, a
           <div className="today-allowance"><span><CalendarDays size={16} /> Available today</span><strong>{cash(budget.daily_left)}</strong></div>
         </> : <div className="budget-empty"><p>Set a budget to see what you can spend on food today.</p>
           <button className="button secondary" onClick={onBudget}>Set food budget <ArrowRight size={17} /></button></div>}
+      </section>
+      <section className="surface">
+        <div className="section-heading"><h2>Nutrition today</h2><Link href="/history" className="icon-button" aria-label="Open nutrition history"><ArrowUpRight size={21} /></Link></div>
+        <NutritionSummary summary={todayNutrition} target={profile.daily_calorie_target} />
+        {profile.reminder && !checkedInToday && <Link className="check-reminder" href="/check-in"><Leaf size={17} /> Do a daily check-in <ArrowDownRight size={16} /></Link>}
       </section>
     </div>
     <div className="today-tools"><KitchenNav /><Link href="/check-in" className="text-button">Detailed check-in <ArrowUpRight size={16} /></Link></div>
@@ -111,17 +118,12 @@ function Today({ profile, data, result, featured, onMeal, onBudget, onExpense, a
           <span className="feature-sub"><Clock3 size={14} /> {meal.minutes} min <span>{meal.cost == null ? "Cost unavailable" : `${cash(meal.cost)} ${meal.pricing === "stale" ? "old est." : "est."}`}</span></span>
         </button>)}</div>
       </section>}
-    <div className="analytics-grid today-bottom">
+    <div className="today-bottom">
       <section className="surface">
         <div className="section-heading"><h2>Recent expenses</h2><Link href="/budget" className="text-button">View all <ArrowUpRight size={15} /></Link></div>
         <ExpenseRows expenses={data.expenses.slice(0, 3)} />
       </section>
-      <section className="surface">
-        <div className="section-heading"><h2>Nutrition today</h2><Link href="/history" className="icon-button" aria-label="Open nutrition history"><ArrowUpRight size={17} /></Link></div>
-        {todayNutrition?.count ? <p>{todayNutrition.calories} kcal · {todayNutrition.protein} g protein · {todayNutrition.fibre} g fibre</p> :
-          <p className="muted">Your logged meals will add up here.</p>}
-        {profile.reminder && !checkedInToday && <Link className="check-reminder" href="/check-in"><Leaf size={17} /> Do a daily check-in <ArrowDownRight size={16} /></Link>}
-      </section>
+
     </div>
   </>;
 }
@@ -180,6 +182,21 @@ export function Cravo() {
       } });
     return () => stop.abort();
   }, [profile, revision, needsLedger]);
+
+  // Refresh the current day's ledger when a long-lived tab crosses midnight in India.
+  const loadedDay = data?.budgets.today;
+  useEffect(() => {
+    if (!profile || !loadedDay || !needsLedger) return;
+    const refreshDay = () => {
+      if (indiaToday() !== loadedDay) setRevision(value => value + 1);
+    };
+    const timer = window.setInterval(refreshDay, 60_000);
+    window.addEventListener("focus", refreshDay);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener("focus", refreshDay);
+    };
+  }, [profile, loadedDay, needsLedger]);
 
   const city = profile?.city;
   const onToday = pathname === "/today" || pathname === "/";
@@ -285,7 +302,7 @@ export function Cravo() {
           onEdit={expense => setDialog({kind:"edit",expense})} onDelete={expense => setDialog({kind:"delete",expense})} />}
         {view === "/history" && <div className="activity-actions"><Link className="button secondary" href="/budget"><Wallet size={16} /> Food budget</Link>
           <button className="button secondary" onClick={() => setDialog({kind:"expense"})}><Plus size={16} /> Log expense</button></div>}
-        {view === "/history" && data && <HistoryPage history={data.history} expenses={data.expenses} today={today} />}
+        {view === "/history" && data && <HistoryPage history={data.history} expenses={data.expenses} today={today} target={profile.daily_calorie_target} />}
       </main>
     </div>
     <nav className="mobile-tabs" aria-label="Mobile navigation">{navigation.filter(item => ["/today","/recipes","/compare","/plan","/pantry"].includes(item.path)).map(({path,label,icon:Icon}) =>

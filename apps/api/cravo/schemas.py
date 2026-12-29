@@ -43,6 +43,7 @@ class ProfileInput(Input):
     exclusions: list[Word] = Field(default_factory=list, max_length=25)
     equipment: list[Tool] = Field(default_factory=list, max_length=4)
     reminder: bool = True
+    daily_calorie_target: int | None = Field(default=None, strict=True, ge=1, le=20_000)
 
 
 class BudgetInput(Input):

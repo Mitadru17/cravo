@@ -13,7 +13,7 @@ import { api, cash, categories, cities, diets, goals, indiaToday, monthDates, pa
 
 const initial: Profile = {
   name: "", city: "Bengaluru", diet: "vegetarian", goal: "balanced", minutes: 25, exclusions: [],
-  equipment: [], reminder: true,
+  equipment: [], reminder: true, daily_calorie_target: null,
 };
 
 export function Access({ mode, onAccess }: { mode: "login" | "register" | "demo"; onAccess: () => Promise<void> }) {
@@ -58,6 +58,9 @@ function readProfile(data: FormData, base: Profile) {
     exclusions: data.has("exclusions") ? values(data.get("exclusions")) : base.exclusions,
     equipment: data.has("tools_present") ? data.getAll("equipment") as Tool[] : base.equipment,
     reminder: data.has("reminder_present") ? data.has("reminder") : base.reminder,
+    daily_calorie_target: data.has("daily_calorie_target")
+      ? String(data.get("daily_calorie_target") ?? "").trim() ? Number(data.get("daily_calorie_target")) : null
+      : base.daily_calorie_target ?? null,
   };
 }
 
@@ -74,6 +77,10 @@ function FoodFields({ profile }: { profile: Profile }) {
       <label>Diet<select name="diet" defaultValue={profile.diet}>{Object.entries(diets).map(([id, name]) => <option key={id} value={id}>{name}</option>)}</select></label>
       <label>Nutrition goal<select name="goal" defaultValue={profile.goal}>{Object.entries(goals).map(([id, name]) => <option key={id} value={id}>{name}</option>)}</select></label>
     </div>
+    <label>Daily calorie target (kcal) <small>Optional. Enter your own target for tracking; leave blank for no target.</small>
+      <input name="daily_calorie_target" type="number" inputMode="numeric" min={1} max={20000} step={1}
+        defaultValue={profile.daily_calorie_target ?? ""} />
+    </label>
     <label>Allergies and ingredients to avoid <small>Optional. Separate individual ingredients with commas.</small>
       <input name="exclusions" defaultValue={profile.exclusions.join(", ")} placeholder="Peanut, dairy, onion…" maxLength={550} />
     </label>

@@ -46,7 +46,7 @@ from .models import (
 )
 from .phase3 import router as food_router
 from .profile import profile_view, require_profile
-from .recommend import KEYS, catalog, normalize, nutrition, recommend
+from .recommend import KEYS, catalog, normalize, nutrition, nutrition_complete, recommend
 from .schemas import (
     BudgetInput,
     ChatInput,
@@ -203,7 +203,11 @@ def save_profile(body: ProfileInput, db: DB, user: Account):
     existing = db.get(Profile, user.id)
     if existing and existing.city != body.city and (settings := db.get(FoodSettings, user.id)):
         settings.area, settings.pincode, settings.location = "", "", None
-    profile = db.merge(Profile(user_id=user.id, **body.model_dump(exclude={"exclusions", "equipment"})))
+    fields = body.model_dump(exclude={"exclusions", "equipment"})
+    # Older clients may omit the new optional setting. Only explicit null clears it.
+    if existing and "daily_calorie_target" not in body.model_fields_set:
+        fields["daily_calorie_target"] = existing.daily_calorie_target
+    profile = db.merge(Profile(user_id=user.id, **fields))
     db.flush()
     db.execute(delete(Restriction).where(Restriction.user_id == user.id))
     db.execute(delete(UserEquipment).where(UserEquipment.user_id == user.id))
@@ -426,6 +430,7 @@ def log_view(log):
         servings=log.servings,
         day=log.day,
         nutrition=log.nutrition,
+        nutrition_complete=log.nutrition_complete,
     )
 
 
@@ -443,7 +448,8 @@ def history(db: DB, user: Account):
             {
                 "day": current,
                 "count": len(logs),
-                **{key: round(sum(log.nutrition[key] for log in logs), 1) for key in KEYS},
+                "incomplete_count": sum(log.nutrition_complete is not True for log in logs),
+                **{key: round(sum(log.nutrition.get(key) or 0 for log in logs), 1) for key in KEYS},
             }
         )
     last = db.scalar(
@@ -473,6 +479,7 @@ def create_log(body: LogInput, db: DB, user: Account):
         servings=body.servings,
         day=day,
         nutrition=nutrition(recipe, body.servings),
+        nutrition_complete=nutrition_complete(recipe),
         request_key=key,
     )
     db.add(log)

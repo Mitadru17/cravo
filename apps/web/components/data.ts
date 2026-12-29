@@ -13,7 +13,7 @@ export type Category = typeof categories[number];
 export type Nutrients = { calories: number; protein: number; carbs: number; fat: number; fibre: number };
 export type Profile = {
   name: string; city: typeof cities[number]; diet: Diet; goal: Goal; minutes: number;
-  exclusions: string[]; equipment: Tool[]; reminder: boolean;
+  exclusions: string[]; equipment: Tool[]; reminder: boolean; daily_calorie_target: number | null;
 };
 export type Viewer = { email: string; demo: boolean; profile: Profile | null };
 export type Budget = {
@@ -38,12 +38,12 @@ export type Meal = {
 };
 export type Result = {
   meals: Meal[]; cap: number | null; notice: string | null; unavailable: string[];
-  rejected: Record<string, number>; city: string; explanation_source: "template" | "gemini" | "ollama";
+  rejected: Record<string, number>; city: string; explanation_source: "template" | "gemini" | "ollama" | "openrouter";
 };
 export type ImageCredit = {author:string; license:string; source:string; license_url:string};
 export type History = {
-  logs: { id: number; recipe_id: string; meal: string; servings: number; day: string; nutrition: Nutrients }[];
-  daily: ({ day: string; count: number } & Nutrients)[];
+  logs: { id: number; recipe_id: string; meal: string; servings: number; day: string; nutrition: Nutrients; nutrition_complete: boolean | null }[];
+  daily: ({ day: string; count: number; incomplete_count: number } & Nutrients)[];
   last_checkin: string | null;
 };
 export type DashboardData = { budgets: Budgets; expenses: Expense[]; history: History };
