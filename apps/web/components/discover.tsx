@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowLeft, ArrowRight, ArrowUpRight, Bookmark, Check, Clock3, Flame, Leaf, Plus, SlidersHorizontal, Utensils } from "lucide-react";
+import { ArrowLeft, ArrowRight, ArrowUpRight, Beef, Bookmark, Check, Clock3, Flame, Leaf, Plus, SlidersHorizontal, Utensils } from "lucide-react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -387,13 +387,16 @@ function DiscoverView({ direct, media, cook, onMeal, identity }: Props & {
         <div className={styles.quickFilters} aria-label="Quick recipe filters">
           <button type="button" aria-pressed={minutes === "15"} onClick={() => filter("minutes",minutes === "15" ? "" : "15")}><Clock3 size={16} /> 15 min or less</button>
           <button type="button" aria-pressed={diet === "vegetarian"} onClick={() => filter("diet",diet === "vegetarian" ? "" : "vegetarian")}><Leaf size={16} /> Vegetarian</button>
+          <button type="button" aria-pressed={diet === "omnivore"} onClick={() => filter("diet",diet === "omnivore" ? "" : "omnivore")}><Beef size={16} /> Non-vegetarian</button>
+          <button type="button" aria-pressed={diet === "jain"} onClick={() => filter("diet",diet === "jain" ? "" : "jain")}><Leaf size={16} /> Jain</button>
           <button type="button" aria-pressed={diet === "vegan"} onClick={() => filter("diet",diet === "vegan" ? "" : "vegan")}><Leaf size={16} /> Vegan</button>
           {activeFilters > 0 && <button type="button" onClick={clearFilters}><SlidersHorizontal size={16} /> Reset</button>}
         </div>
       </>}
+      {panel === "local" && diet === "jain" && <p className="muted">Jain recipes use vetted catalogue ingredients only; check preparation and packaged ingredients.</p>}
       {panel === "local" && <details className="catalog-filters"><summary><SlidersHorizontal size={16} /> Filters {activeFilters > 0 && <span className="filter-count">{activeFilters} active</span>}</summary>
         <div className="fields"><label>Diet<select value={diet} onChange={event => filter("diet",event.target.value)}>
-          <option value="">Any diet</option>{Object.entries(diets).filter(([id]) => id !== "omnivore").map(([id, name]) => <option key={id} value={id}>{name}</option>)}</select></label>
+          <option value="">Any diet</option>{Object.entries(diets).map(([id, name]) => <option key={id} value={id}>{name}</option>)}</select></label>
           <label>Equipment<select value={equipment} onChange={event => filter("equipment",event.target.value)}>
             <option value="">Any tool</option>{Object.entries(tools).map(([id, name]) => <option key={id} value={id}>{name}</option>)}</select></label>
           <label>Cuisine<select value={cuisine} onChange={event => filter("cuisine",event.target.value)}>

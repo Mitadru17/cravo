@@ -73,10 +73,11 @@ function IdentityFields({ profile, detected }: { profile: Profile; detected?:Sho
 }
 
 const dietOptions = [
-  {value: "omnivore", label: diets.omnivore, image: "/food/chicken-biryani.webp", icon: Beef},
+  {value: "omnivore", label: "Non-vegetarian", detail:"All foods", image: "/food/chicken-biryani.webp", icon: Beef},
   {value: "eggetarian", label: diets.eggetarian, image: "/food/tomato-egg-bhurji.webp", icon: Egg},
   {value: "vegetarian", label: diets.vegetarian, image: "/food/palak-paneer.webp", icon: Leaf},
   {value: "vegan", label: diets.vegan, image: "/food/kadala-curry.webp", icon: Sprout},
+  {value: "jain", label: "Jain", detail:"No onion, garlic or root veg", icon: Leaf},
 ];
 const goalOptions = [
   {value: "balanced", label: "Balanced meals", icon: Scale},

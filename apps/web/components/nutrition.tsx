@@ -1,4 +1,9 @@
+"use client";
+
 import Link from "next/link";
+import { useState } from "react";
+import { Flame, Dumbbell, Wheat, Droplets, Leaf } from "lucide-react";
+import { InsightRing, insightColors } from "./insight-chart";
 import { type History, type Nutrients } from "./data";
 import styles from "./nutrition.module.css";
 
@@ -28,31 +33,40 @@ export function NutritionSummary({ summary, target, showTarget = true }: {
   const hasTarget = showTarget && target != null && target > 0;
   const uncertain = summary.incomplete_count > 0;
   const percent = hasTarget ? Math.round(summary.calories / target * 100) : null;
+  const [selected, setSelected] = useState<keyof Nutrients>("protein");
+  const macroData = macros.map(([key, label], index) => ({key,label,value:summary[key],color:insightColors[index]}));
+  const macroTotal = macroData.slice(0,3).reduce((sum, item) => sum + item.value, 0);
+  const icons = [Dumbbell,Wheat,Droplets,Leaf];
+  const selectedMacro = macroData.find(item => item.key === selected)!;
   return <div className={styles.summary}>
     <div className={styles.energyRow}>
-      <div>
+      <InsightRing segments={hasTarget && !uncertain ? [{value:summary.calories,color:"#286a58"}] : []}
+        total={hasTarget ? target : 0} label={hasTarget && !uncertain ? "Daily calorie target progress" : `${number.format(summary.calories)} estimated kcal logged`}
+        progress={hasTarget && !uncertain ? {value:percent!,text:`${number.format(summary.calories)} of ${number.format(target)} kcal logged (${percent}%)`} : undefined}>
+        <Flame size={18} /><strong>{number.format(summary.calories)}</strong><small>kcal logged</small>
+      </InsightRing>
+      <div className={styles.energyCopy}>
         <small>{uncertain ? "Partial energy estimate" : "Energy logged"}</small>
-        <div className={styles.energy}><strong>{number.format(summary.calories)}</strong> <span>kcal</span></div>
+        <strong>{summary.count} {summary.count === 1 ? "meal" : "meals"} logged</strong>
+        {hasTarget && <div className={styles.target}><small>Daily target</small><strong>{number.format(target)} kcal</strong></div>}
+        {hasTarget && !uncertain && <div className={styles.targetRow}><strong>{summary.calories <= target
+          ? `${number.format(rounded(target - summary.calories))} kcal to target`
+          : `${number.format(rounded(summary.calories - target))} kcal above target`}</strong><span>{percent}% logged</span></div>}
       </div>
-      {hasTarget && <div className={styles.target}>
-        <small>Daily target</small><strong>{number.format(target)} kcal</strong>
-      </div>}
     </div>
-    {hasTarget && !uncertain && <>
-      <div className="meter-track" role="progressbar" aria-label="Daily calorie target progress"
-        aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.min(100, percent!)}
-        aria-valuetext={`${number.format(summary.calories)} of ${number.format(target)} kcal logged (${percent}%)`}>
-        <span style={{ width: Math.min(100, percent!) + "%" }} />
-      </div>
-      <div className={styles.targetRow}><strong>{summary.calories <= target
-        ? `${number.format(rounded(target - summary.calories))} kcal to target`
-        : `${number.format(rounded(summary.calories - target))} kcal above target`}</strong>
-        <span>{percent}% logged</span></div>
-    </>}
     {uncertain && <p className={styles.warning} role="note">{summary.incomplete_count} {summary.incomplete_count === 1 ? "meal has" : "meals have"} missing or unverified nutrition data. Totals may be incomplete.{hasTarget ? " Remaining calories cannot be estimated reliably." : ""}</p>}
-    <dl className={styles.macros}>
-      {macros.map(([key, label]) => <div key={key}><dt>{label}</dt><dd>{number.format(summary[key])} <span>g</span></dd></div>)}
-    </dl>
+    <div className={styles.composition}>
+      <div className={styles.macroTrack} role="img" aria-label={`Logged grams: ${macroData.slice(0,3).map(item => item.label + " " + number.format(item.value)).join(", ")}`}>
+        {macroData.slice(0,3).map(item => <span key={item.key} style={{width:macroTotal ? item.value / macroTotal * 100 + "%" : "0%",background:item.color}} />)}
+      </div>
+      <div className={styles.macros}>{macroData.map(({key,label,value,color},index) => {
+        const Icon = icons[index];
+        return <button key={key} type="button" aria-pressed={selected === key} onClick={() => setSelected(key)} style={{"--macro-color":color} as React.CSSProperties}>
+          <Icon size={17} /><span>{label}</span><strong>{number.format(value)} <small>g</small></strong>
+        </button>;
+      })}</div>
+      <p className={styles.macroDetail} aria-live="polite"><span style={{background:selectedMacro.color}} />{selectedMacro.label}: {number.format(selectedMacro.value)} g in logged portions{selected === "fibre" ? " · shown separately" : macroTotal ? ` · ${Math.round(selectedMacro.value / macroTotal * 100)}% of protein, carb and fat grams` : ""}</p>
+    </div>
     <div className={styles.footer}>
       <p className="muted">{summary.count === 0 ? "No meals logged for this date." : `${summary.count} ${summary.count === 1 ? "meal" : "meals"} logged · estimated nutrition.`}</p>
       {showTarget && <Link href="/settings" className="text-button">{hasTarget ? "Edit calorie target" : "Set calorie target"}</Link>}

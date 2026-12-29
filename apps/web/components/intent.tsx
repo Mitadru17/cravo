@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowRight, CircleCheck, Clock, Egg, GitCompareArrows, Leaf, Mic, Scale, SlidersHorizontal, Sparkles, Square, Utensils, Wallet, Zap, ChefHat, ShoppingBag, Coffee, BatteryLow, Smile, Flame, type LucideIcon } from "lucide-react";
+import { ArrowRight, CircleCheck, Clock, Beef, Egg, GitCompareArrows, Leaf, Mic, Scale, SlidersHorizontal, Sparkles, Square, Utensils, Wallet, Zap, ChefHat, ShoppingBag, Coffee, BatteryLow, Smile, Flame, type LucideIcon } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
@@ -98,7 +98,7 @@ function MealIntentForm({ onMeal, onExpense, initial }: { onMeal: (meal: Meal) =
                 {value:"",label:"My preference",icon:CircleCheck},{value:"balanced",label:"Balanced",icon:Scale},{value:"low-cost",label:"Low cost",icon:Wallet},{value:"convenience",label:"Convenience",icon:Zap}
               ]} />
               <ChoiceGroup name="diet" title="Diet" options={[
-                {value:"",label:"My profile",icon:CircleCheck}, ...Object.entries(diets).filter(([id]) => id !== "omnivore").map(([value,label])=>({value,label,icon:value==="eggetarian"? Egg: Leaf}))
+                {value:"",label:"My profile",icon:CircleCheck}, ...Object.entries(diets).map(([value,label])=>({value,label,icon:value==="omnivore"? Beef : value==="eggetarian"? Egg: Leaf}))
               ]} />
               <ChoiceGroup name="hunger" title="Hunger" options={[
                 {value:"",label:"From request",icon:CircleCheck},{value:"light",label:"Light",icon:Coffee},{value:"hungry",label:"Hungry",icon:Utensils},{value:"very hungry",label:"Very hungry",icon:Flame}

@@ -50,7 +50,7 @@ export function CheckIn({ profile, onResult, onMeal }: {
         <div className="fields"><label>Ingredients on hand <small>Separate with commas</small>
           <input name="pantry" placeholder="Cooked rice, cucumber…" maxLength={500} /></label>
           <label>Today’s diet<select name="diet" defaultValue="">
-            <option value="">Use profile diet</option>{Object.entries(diets).filter(([id]) => id !== "omnivore").map(([id, name]) => <option key={id} value={id}>{name}</option>)}
+            <option value="">Use profile diet</option>{Object.entries(diets).map(([id, name]) => <option key={id} value={id}>{name}</option>)}
           </select></label></div>
         <button className="button primary" disabled={busy}><Sparkles size={17} />{busy ? "Checking available meals…" : "Find my meals"}<ArrowRight size={17} /></button>
       </>}</AsyncForm>

@@ -1,17 +1,27 @@
 "use client";
 
-import { ArrowDownLeft, CalendarDays, ChartNoAxesCombined, CircleAlert, Pencil, Plus, Trash2, Wallet } from "lucide-react";
+import { ArrowDownLeft, CalendarDays, ChartNoAxesCombined, CircleAlert, Pencil, Plus, Trash2, Wallet, ChevronDown, Flame, Utensils, ArrowUpRight, ShoppingBasket, Store, CookingPot, Truck, Coffee, CircleDollarSign } from "lucide-react";
 import { useState } from "react";
+import Link from "next/link";
+import Image from "next/image";
+import { InsightRing, insightColors } from "./insight-chart";
+import { foodPhoto } from "./food-photos";
+import chartStyles from "./ledger-chart.module.css";
 import { Blank } from "./common";
 import { cash, categories, dateLabel, type Budget, type Budgets, type Expense, type History } from "./data";
 import { NutritionSummary, nutritionForDate } from "./nutrition";
 
 export function BudgetMeter({ budget }: { budget: Budget }) {
   const percent = Math.round(budget.spent / budget.allocated * 100);
-  return <div className="budget-meter">
-    <div className="meter-track" role="progressbar" aria-label="Food budget used" aria-valuenow={Math.min(100, percent)}
-      aria-valuetext={percent + "% used"}><span style={{ width: Math.min(100, percent) + "%" }} /></div>
-    <div className="meter-label"><span>{cash(budget.spent)} spent</span><span>{percent}% used</span></div>
+  return <div className={chartStyles.budgetMeter}>
+    <InsightRing segments={[{value:budget.spent,color:"var(--ring-accent, #286a58)"}]} total={budget.allocated}
+      label="Food budget used" progress={{value:percent,text:percent + "% used"}}>
+      <strong>{percent}%</strong><small>used</small>
+    </InsightRing>
+    <div className={chartStyles.budgetKey}>
+      <span><i style={{background:"var(--ring-accent, #286a58)"}} />Spent <strong>{cash(budget.spent)}</strong></span>
+      <span><i />{budget.remaining >= 0 ? "Remaining" : "Overspent"} <strong>{cash(Math.abs(budget.remaining))}</strong></span>
+    </div>
   </div>;
 }
 
@@ -35,6 +45,8 @@ export function BudgetPage({ budgets, expenses, onBudget, onExpense, onEdit, onD
   onEdit: (expense: Expense) => void; onDelete: (expense: Expense) => void;
 }) {
   const [selection, setSelection] = useState<number | null>(null);
+  const [activeCategory, setCategory] = useState<string | null>(null);
+  const [activeDate, setDate] = useState<string | null>(null);
   const budget = budgets.periods.find(period => period.id === selection) ?? budgets.active ?? budgets.periods[0];
   const rows = expenses.filter(expense => expense.budget_id === budget?.id);
   const distributed = categories.map(category => ({
@@ -50,10 +62,14 @@ export function BudgetPage({ budgets, expenses, onBudget, onExpense, onEdit, onD
   const spendRate = budget?.days && budget.spent > 0 ? Math.round(budget.spent/elapsed) : 0;
   const projected = spendRate && budget ? Math.ceil(Math.max(0,budget.remaining)/spendRate) : null;
   const maximum = Math.max(1, ...spending.map(([, amount]) => amount));
+  const total = distributed.reduce((sum, item) => sum + item.amount, 0);
+  const highlighted = distributed.find(item => item.category === activeCategory);
+  const chartRows = rows.filter(row => (!activeCategory || row.category === activeCategory) && (!activeDate || row.day === activeDate));
+  const categoryIcons = [ShoppingBasket, Coffee, Store, CookingPot, Truck, CircleDollarSign];
   return <>
     <div className="page-actions">
       <label className="period-filter"><CalendarDays size={17} /><span className="sr-only">Budget period</span>
-        <select value={budget?.id ?? ""} onChange={event => setSelection(Number(event.target.value))}>
+        <select value={budget?.id ?? ""} onChange={event => {setSelection(Number(event.target.value));setCategory(null);setDate(null);}}>
           {!budget && <option value="">No periods yet</option>}{budgets.periods.map(period =>
             <option key={period.id} value={period.id}>{dateLabel(period.starts)} – {dateLabel(period.ends, {day:"numeric",month:"short",year:"numeric"})}</option>)}
         </select></label>
@@ -87,21 +103,36 @@ export function BudgetPage({ budgets, expenses, onBudget, onExpense, onEdit, onD
       <div className="analytics-grid">
         <section className="surface"><h2>Spending by category</h2>
           {!distributed.length ? <p className="muted">Categories appear after your first expense.</p> :
-            <ul className="category-chart">{distributed.map(({category, amount}) => <li key={category}>
-              <div><span>{category}</span><strong>{cash(amount)}</strong></div>
-              <div className="meter-track" aria-hidden="true"><span style={{width: amount / budget.spent * 100 + "%"}} /></div></li>)}</ul>}
+            <div className={chartStyles.categoryLayout}>
+              <InsightRing segments={distributed.map(({amount,category}) => ({value:amount,color:insightColors[categories.indexOf(category)],muted:!!activeCategory && category !== activeCategory}))}
+                total={total} label={`Spending by category: ${distributed.map(item => item.category + " " + cash(item.amount)).join(", ")}`}>
+                <strong>{cash(highlighted?.amount ?? total)}</strong><small>{highlighted?.category ?? "Total spent"}</small>
+              </InsightRing>
+              <div className={chartStyles.categoryList} aria-label="Filter transactions by category">{distributed.map(({category,amount}) => {
+                const index = categories.indexOf(category); const Icon = categoryIcons[index];
+                return <button type="button" aria-pressed={activeCategory === category} onClick={() => {setCategory(activeCategory === category ? null : category);setDate(null);}} key={category}>
+                  <span className={chartStyles.categoryIcon} style={{color:insightColors[index]}}><Icon size={17} /></span>
+                  <span>{category}<small>{Math.round(amount / total * 100)}%</small></span><strong>{cash(amount)}</strong>
+                </button>;
+              })}</div>
+            </div>}
         </section>
         <section className="surface"><h2><ChartNoAxesCombined size={19} /> Spending trend</h2>
           {!spending.length ? <p className="muted">Daily totals appear once you record spending.</p> :
-            <ul className="trend-chart" aria-label="Daily spending in chronological order">{spending.slice(-10).map(([day, amount]) => <li key={day}>
-              <div className="bar-track" title={cash(amount)}><div style={{height: amount / maximum * 100 + "%"}} /></div>
-              <time dateTime={day}>{dateLabel(day, {day:"numeric"})}</time><span className="sr-only">{cash(amount)}</span>
-            </li>)}</ul>}
+            <><p className={chartStyles.chartHint}>Tap a day to see its expenses.</p>
+              <div className={chartStyles.trendChart} aria-label="Daily spending in chronological order">{spending.slice(-10).map(([day, amount]) => <button type="button" key={day}
+                aria-label={`${dateLabel(day)}: ${cash(amount)}`} aria-pressed={activeDate === day}
+                onClick={() => {setDate(activeDate === day ? null : day);setCategory(null);}}>
+                <span className={chartStyles.barValue}>{cash(amount)}</span>
+                <span className={chartStyles.barTrack}><span style={{height:amount / maximum * 100 + "%"}} /></span>
+                <time dateTime={day}>{dateLabel(day, {day:"numeric",month:"short"})}</time>
+              </button>)}</div></>}
         </section>
       </div>
     </> : <Blank title="Give your food spending a home">Set a monthly budget or choose a custom period.</Blank>}
-    <section className="surface"><div className="section-heading"><h2>Transactions</h2><span className="muted">{rows.length} recorded</span></div>
-      <ExpenseRows expenses={rows} onEdit={onEdit} onDelete={onDelete} /></section>
+    <section className="surface"><div className="section-heading"><h2>Transactions</h2><span className="muted">{chartRows.length} recorded</span></div>
+      {(activeCategory || activeDate) && <div className={chartStyles.filterBar}><span>{activeCategory ?? dateLabel(activeDate!)}</span><button type="button" className="text-button" onClick={() => {setCategory(null);setDate(null);}}>Clear chart filter</button></div>}
+      <ExpenseRows expenses={chartRows} onEdit={onEdit} onDelete={onDelete} /></section>
   </>;
 }
 
@@ -110,23 +141,40 @@ export function HistoryPage({ history, expenses, today, target }: { history: His
   const day = selectedDay ?? today;
   const daily = nutritionForDate(history, day);
   const meals = history.logs.filter(log => log.day === day);
+  const maxCalories = Math.max(1, ...history.daily.map(row => row.calories));
+  const [expanded, setExpanded] = useState<number | null>(null);
   return <>
     <section className="surface nutrition-panel">
       <div className="section-heading"><div><h2>Nutrition from logged meals</h2><p className="muted">Estimated from the portions you recorded.</p></div>
         <label className="day-filter"><span className="sr-only">Nutrition date</span>
-          <input type="date" max={today} value={day} onChange={event => setDay(event.target.value || today)} /></label></div>
+          <input type="date" max={today} value={day} onChange={event => {setDay(event.target.value || today);setExpanded(null);}} /></label></div>
       <NutritionSummary summary={daily} target={day === today ? target : null} showTarget={day === today} />
-      <div className="nutrition-days" aria-label="Meals logged in the last seven days">{history.daily.map(row =>
-        <button className={day === row.day ? "selected" : ""} key={row.day} onClick={() => setDay(row.day)}
-          aria-pressed={day === row.day}>
-          <span>{dateLabel(row.day, {weekday:"short"})} </span><strong>{row.count}</strong>
-          <span className="sr-only"> {row.count === 1 ? "meal" : "meals"} logged on {dateLabel(row.day)}</span>
+      <div className={chartStyles.historyHeader}><h3>Last 7 days · energy</h3><small>Tap a day</small></div>
+      <div className={chartStyles.historyChart} aria-label="Calories logged in the last seven days">{history.daily.map(row =>
+        <button key={row.day} onClick={() => {setDay(row.day);setExpanded(null);}} aria-label={`${dateLabel(row.day)} · ${row.calories} kcal · ${row.count} meals`} aria-pressed={day === row.day}>
+          <strong>{Math.round(row.calories)}</strong><span className={chartStyles.barTrack}><span style={{height:row.calories / maxCalories * 100 + "%"}} /></span>
+          <span>{dateLabel(row.day,{weekday:"short"})}</span><small>{row.count} meals</small>
         </button>)}</div>
     </section>
-    <section className="surface"><div className="section-heading"><h2>Meals you logged</h2><span className="muted">{meals.length} meals</span></div>
-      {!meals.length ? <Blank title="No meals logged for this date">Find a recipe and record what you ate.</Blank> : <ul className="ledger-rows">{meals.map(meal => <li key={meal.id}>
-        <span className="expense-copy"><strong>{meal.meal}</strong><small>{meal.servings} {meal.servings === 1 ? "serving" : "servings"}</small></span>
-        <span>{meal.nutrition_complete === true ? `${meal.nutrition.calories} kcal` : `${meal.nutrition.calories} kcal (uncertain)`}</span></li>)}</ul>}
+    <section className="surface"><div className="section-heading"><div><h2>Meals you logged</h2><span className="muted">{meals.length} meals · {dateLabel(day)}</span></div>
+      <Link href="/recipes" className="button secondary"><Plus size={16} /> Log a meal</Link></div>
+      {!meals.length ? <Blank title="No meals logged for this date">Find a recipe and record what you ate.</Blank> :
+        <div className={chartStyles.mealLog}>{meals.map(meal => {
+          const photo = foodPhoto(meal.meal);
+          return <article key={meal.id} className={chartStyles.mealRecord}>
+            <button type="button" className={chartStyles.mealButton} aria-expanded={expanded === meal.id} aria-controls={`meal-log-${meal.id}`} onClick={() => setExpanded(expanded === meal.id ? null : meal.id)}>
+              <span className={chartStyles.mealPhoto}><Image src={photo.src} alt="" fill sizes="88px" unoptimized /></span>
+              <span className={chartStyles.mealName}><strong>{meal.meal}</strong><small>{meal.servings} {meal.servings === 1 ? "serving" : "servings"} · {photo.label}</small></span>
+              <span className={chartStyles.mealEnergy}><Flame size={16} /><strong>{Math.round(meal.nutrition.calories)} kcal</strong>{meal.nutrition_complete !== true && <small>Estimate incomplete</small>}</span>
+              <ChevronDown size={18} className={chartStyles.disclosure} />
+            </button>
+            <div id={`meal-log-${meal.id}`} hidden={expanded !== meal.id} className={chartStyles.mealDetails}>
+              <dl>{(["protein","carbs","fat","fibre"] as const).map((key,index)=><div key={key}><dt><i style={{background:insightColors[index]}} />{key}</dt><dd>{meal.nutrition[key]} g</dd></div>)}</dl>
+              <span className="muted"><Utensils size={14} /> Nutrition from confirmed portions{meal.nutrition_complete !== true ? " (partial data)" : ""}.</span>
+              <Link href="/recipes" className="text-button">Find another meal <ArrowUpRight size={15} /></Link>
+            </div>
+          </article>;
+        })}</div>}
     </section>
     <section className="surface"><h2>Spending that day</h2><ExpenseRows expenses={expenses.filter(expense => expense.day === day)} /></section>
   </>;
