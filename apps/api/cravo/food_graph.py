@@ -448,10 +448,13 @@ def search(
     offset: Annotated[int, Query(ge=0, le=5000)] = 0,
 ):
     term = words(q)
-    day, city, prices, pantry = profile_context(db, user.id)
     statement, matches = ingredient_search(db, q)
     total = db.scalar(select(func.count()).select_from(statement.order_by(None).subquery()))
     rows = db.scalars(statement.offset(offset).limit(12)).all()
+    ingredients = []
+    if rows:
+        day, city, prices, pantry = profile_context(db, user.id, [row.id for row in rows])
+        ingredients = [ingredient_card(row, prices, pantry, day, city) for row in rows]
     products = select(GroceryVariant).join(GroceryProduct)
     if term:
         products = products.where(
@@ -467,7 +470,7 @@ def search(
         else []
     )
     return dict(
-        ingredients=[ingredient_card(row, prices, pantry, day, city) for row in rows[:12]],
+        ingredients=ingredients,
         products=[product_card(row) for row in variants],
         next_offset=offset + 12 if offset + 12 < total else None,
         total=total,

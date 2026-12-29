@@ -2,7 +2,7 @@ import re
 from collections import Counter
 from datetime import timedelta
 
-from sqlalchemy import select
+from sqlalchemy import and_, func, select
 
 from .config import today
 from .inventory import totals as inventory_totals
@@ -94,9 +94,28 @@ def normalize(value):
     return ALIASES.get(value, value)
 
 
-def regional_prices(db, city, day):
+def regional_prices(db, city, day, ingredient_ids=None):
+    # A recipe needs the latest quote per ingredient, not the accumulated
+    # historical snapshots. Keep the non-future and regional filters in SQL.
+    latest = select(Price.ingredient_id, func.max(Price.observed_on).label("observed_on")).where(
+        Price.city == city, Price.observed_on <= day
+    )
+    if ingredient_ids is not None:
+        keys = tuple(ingredient_ids)
+        if not keys:
+            return {}
+        latest = latest.where(Price.ingredient_id.in_(keys))
+    latest = latest.group_by(Price.ingredient_id).subquery()
     prices = db.scalars(
-        select(Price).where(Price.city == city, Price.observed_on <= day).order_by(Price.observed_on)
+        select(Price)
+        .join(
+            latest,
+            and_(
+                Price.ingredient_id == latest.c.ingredient_id,
+                Price.observed_on == latest.c.observed_on,
+            ),
+        )
+        .where(Price.city == city)
     ).all()
     result = {price.ingredient_id: price for price in prices}
     # Only use the documented India-wide retail benchmark for otherwise missing

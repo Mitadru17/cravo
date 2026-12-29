@@ -13,8 +13,16 @@ from . import acquisition, discovery
 from .auth import DB, Account
 from .config import today
 from .media import ASSETS, local_image
-from .models import Ingredient, PersonalRecipe, Recipe, RecipeIngredient, RecipeSource, SavedRecipe, now
-from .profile import profile_view
+from .models import (
+    Ingredient,
+    PersonalRecipe,
+    Profile,
+    Recipe,
+    RecipeIngredient,
+    RecipeSource,
+    SavedRecipe,
+    now,
+)
 from .recommend import DIET_ORDER, PRICE_LIFETIME, normalize, recipe_view, regional_prices
 from .schemas import Diet, Input, Minutes, Tool
 
@@ -157,7 +165,7 @@ def personal_view(row, saved):
 
 
 def ingredient_lookup(db):
-    ingredients = db.scalars(select(Ingredient)).all()
+    ingredients = db.execute(select(Ingredient.id, Ingredient.name)).all()
     names = {normalize(item.name): item for item in ingredients}
     safe_aliases = {"apple", "banana", "carrot", "cucumber", "onion", "paneer", "spinach", "tomato"}
     names.update({item.id: item for item in ingredients if item.id in safe_aliases})
@@ -297,11 +305,35 @@ def get_source(db, key):
     return db.get(RecipeSource, key, populate_existing=True)
 
 
-def profile_context(db, user_id):
+def profile_context(db, user_id, ingredient_ids=None):
     day = today()
-    profile = profile_view(db, user_id)
-    city = profile["city"] if profile else "Bengaluru"
-    return day, city, regional_prices(db, city, day), acquisition.available_pantry(db, user_id, day)
+    # The catalogue never uses the profile's equipment/restriction lists here.
+    city = db.scalar(select(Profile.city).where(Profile.user_id == user_id)) or "Bengaluru"
+    return (
+        day,
+        city,
+        regional_prices(db, city, day, ingredient_ids),
+        acquisition.available_pantry(db, user_id, day),
+    )
+
+
+def recipe_context(db, user_id, rows):
+    if not rows:
+        return today(), {}, {}
+    keys = {part.ingredient_id for row in rows for part in row.ingredients}
+    day, _, prices, pantry = profile_context(db, user_id, keys)
+    return day, prices, pantry
+
+
+def duplicate_signature(row):
+    """Only identity data is required to compare a sourced dish with local rows."""
+    return {
+        "id": row.id,
+        "name": row.name,
+        "ingredients": [{"name": part.ingredient.name} for part in row.ingredients],
+        "cuisine": next((tag[8:] for tag in row.tags if tag.startswith("cuisine:")), None),
+        "equipment": sorted(tool.id for tool in row.equipment),
+    }
 
 
 @router.get("/cuisines")
@@ -332,20 +364,22 @@ def catalogue(
     from .recommend import parse_request
 
     words = search_terms(q)
-    day, city, prices, pantry = profile_context(db, user.id)
     if scope == "ingredients":
         from .food_graph import ingredient_search
 
         statement, _ = ingredient_search(db, q)
         total = db.scalar(select(func.count()).select_from(statement.order_by(None).subquery()))
         rows = db.scalars(statement.offset(offset).limit(limit)).all()
+        items = []
+        if rows:
+            day, city, prices, pantry = profile_context(db, user.id, [row.id for row in rows])
+            items = [ingredient_view(item, prices, pantry, day, city) for item in rows]
         return dict(
-            items=[ingredient_view(item, prices, pantry, day, city) for item in rows[:limit]],
+            items=items,
             next_offset=offset + limit if offset + limit < total else None,
             total=total,
         )
 
-    saved = saved_keys(db, user.id)
     try:
         parsed, _ = parse_request(q)
     except ValueError:
@@ -358,6 +392,7 @@ def catalogue(
     if scope == "external":
         if not words or diet or equipment or minutes or parsed.cap is not None:
             return dict(items=[], next_offset=None, total=0, state="restricted" if words else "ready")
+        saved = saved_keys(db, user.id)
         state = "ready"
         rows = []
         term = " ".join(words)
@@ -392,8 +427,10 @@ def catalogue(
             statement.order_by(RecipeSource.title, RecipeSource.key).limit(240)
         ).all()
         ingredients = ingredient_lookup(db) if candidates else {}
-        local = db.scalars(select(Recipe).where(related_filter(words)).limit(24)).all()
-        known = [local_view(row, prices, pantry, saved, day) for row in local]
+        local = (
+            db.scalars(select(Recipe).where(related_filter(words)).limit(24)).all() if candidates else []
+        )
+        known = [duplicate_signature(row) for row in local]
         items = []
         for candidate in candidates:
             item = source_view(candidate, saved, ingredients)
@@ -406,6 +443,7 @@ def catalogue(
             state=state,
         )
 
+    saved = saved_keys(db, user.id)
     if scope == "saved":
         statement = select(SavedRecipe).where(SavedRecipe.user_id == user.id)
         if words:
@@ -414,21 +452,46 @@ def catalogue(
         rows = db.scalars(
             statement.order_by(SavedRecipe.name, SavedRecipe.key).offset(offset).limit(limit)
         ).all()
-        ingredients = (
-            ingredient_lookup(db)
-            if any(row.key.startswith(("mealdb--", "wikibooks--")) for row in rows)
+        keys = [row.key for row in rows]
+        # Fetch each source table once. Recipe's selectin relationships also
+        # load over the whole page rather than three queries per saved recipe.
+        local = (
+            {row.id: row for row in db.scalars(select(Recipe).where(Recipe.id.in_(keys))).all()}
+            if keys
             else {}
         )
+        unmatched = [key for key in keys if key not in local]
+        sources = (
+            {
+                row.key: row
+                for row in db.scalars(select(RecipeSource).where(RecipeSource.key.in_(unmatched)))
+            }
+            if unmatched
+            else {}
+        )
+        unmatched = [key for key in unmatched if key not in sources]
+        personal = (
+            {
+                row.key: row
+                for row in db.scalars(
+                    select(PersonalRecipe).where(
+                        PersonalRecipe.user_id == user.id, PersonalRecipe.key.in_(unmatched)
+                    )
+                )
+            }
+            if unmatched
+            else {}
+        )
+        ingredients = ingredient_lookup(db) if sources else {}
+        day, prices, pantry = recipe_context(db, user.id, list(local.values()))
         items = []
-        for row in rows[:limit]:
-            if (local := db.get(Recipe, row.key)) is not None:
-                items.append(local_view(local, prices, pantry, saved, day))
-            elif (source := db.get(RecipeSource, row.key)) is not None:
-                items.append(source_view(source, saved, ingredients))
-            elif (
-                personal := db.get(PersonalRecipe, row.key)
-            ) is not None and personal.user_id == user.id:
-                items.append(personal_view(personal, saved))
+        for row in rows:
+            if row.key in local:
+                items.append(local_view(local[row.key], prices, pantry, saved, day))
+            elif row.key in sources:
+                items.append(source_view(sources[row.key], saved, ingredients))
+            elif row.key in personal:
+                items.append(personal_view(personal[row.key], saved))
             else:
                 items.append(base_recipe(row.key, row.name, "source", saved))
         return dict(
@@ -487,6 +550,7 @@ def catalogue(
     if not ranked:
         statement = statement.offset(local_offset).limit(slots)
     rows = db.scalars(statement).all() if slots else []
+    day, prices, pantry = recipe_context(db, user.id, rows)
     items = [personal_view(row, saved) for row in personal_rows]
     items.extend(local_view(row, prices, pantry, saved, day) for row in rows)
     if parsed.cap is not None:
@@ -535,9 +599,14 @@ def ingredient(key: str, db: DB, user: Account):
     row = db.get(Ingredient, key)
     if not row:
         raise HTTPException(404, "Ingredient not found.")
-    day, city, prices, pantry = profile_context(db, user.id)
-    recipes = db.scalars(
-        select(Recipe).where(Recipe.ingredients.any(ingredient_id=key)).order_by(Recipe.name).limit(8)
+    day, city, prices, pantry = profile_context(db, user.id, [key])
+    # Recipe names/IDs suffice for ingredient links; loading Recipe objects
+    # would eagerly fetch all linked ingredients and cooking equipment.
+    recipes = db.execute(
+        select(Recipe.id, Recipe.name)
+        .where(Recipe.ingredients.any(ingredient_id=key))
+        .order_by(Recipe.name)
+        .limit(8)
     )
     return {
         **ingredient_view(row, prices, pantry, day, city),
@@ -556,7 +625,7 @@ def detail(key: str, db: DB, user: Account):
         if row and row.user_id == user.id:
             return personal_view(row, saved)
     elif row := db.get(Recipe, key):
-        day, _, prices, pantry = profile_context(db, user.id)
+        day, prices, pantry = recipe_context(db, user.id, [row])
         return local_view(row, prices, pantry, saved, day)
     raise HTTPException(404, "Recipe not found.")
 
