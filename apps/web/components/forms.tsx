@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowLeft, ArrowRight, Check, CookingPot, Mail, Wallet, Beef, Egg, Leaf, Sprout, Scale, Dumbbell, Wheat, Thermometer, Microwave, Coffee, Clock3, MapPin, UserRound, Utensils } from "lucide-react";
+import { ArrowLeft, ArrowRight, Check, CookingPot, Mail, Wallet, Beef, Egg, Leaf, Sprout, Scale, Dumbbell, Wheat, Thermometer, Microwave, Coffee, Clock3, MapPin, UserRound, Utensils, Eye, EyeOff } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
@@ -18,6 +18,7 @@ const initial: Profile = {
 };
 
 export function Access({ mode, onAccess }: { mode: "login" | "register" | "demo"; onAccess: () => Promise<void> }) {
+  const [showPassword, setShowPassword] = useState(false);
   return <main id="main" className="access-page">
     <Link href="/" className="access-logo" aria-label="Cravo home"><Brand /></Link>
     <div className="access-art"><Image src="/food/thali.webp" fill sizes="(max-width: 760px) 100vw, 50vw" alt="" priority /></div>
@@ -38,8 +39,11 @@ export function Access({ mode, onAccess }: { mode: "login" | "register" | "demo"
             <option value="protein">Kabir · high-protein eggetarian</option>
           </select></label> : <>
             <label>Email address<input name="email" type="email" autoComplete="email" maxLength={254} required placeholder="you@example.com" /></label>
-            <label>Password<input name="password" type="password" minLength={10} maxLength={128}
-              autoComplete={mode === "login" ? "current-password" : "new-password"} required placeholder="At least 10 characters" /></label>
+            <div className="access-password"><label htmlFor="access-password">Password</label>
+              <div className="access-password-field"><input id="access-password" name="password" type={showPassword ? "text" : "password"} minLength={10} maxLength={128}
+                autoComplete={mode === "login" ? "current-password" : "new-password"} required placeholder="At least 10 characters" />
+                <button type="button" className="icon-button" aria-label={showPassword ? "Hide password" : "Show password"} aria-controls="access-password"
+                  aria-pressed={showPassword} onClick={() => setShowPassword(value => !value)}>{showPassword ? <EyeOff size={20} /> : <Eye size={20} />}</button></div></div>
           </>}
           <button className="button primary" disabled={busy}>{busy ? "Opening Cravo…" :
             mode === "demo" ? "Open demo" : mode === "login" ? "Sign in" : "Create account"}<ArrowRight size={18} /></button>

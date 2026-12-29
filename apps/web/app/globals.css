@@ -1401,3 +1401,23 @@ input:focus-visible, select:focus-visible { outline-offset: 2px; }
 @media(max-width:1000px){.reminder-layout{grid-template-columns:1fr;}}
 @media(max-width:480px){.reminder-card{flex-wrap:wrap;}.reminder-card-actions{margin-left:auto;}.reminder-overview>div{align-items:flex-start;}.reminder-overview h2{font-size:1.25rem;}.reminder-overview .button{width:100%;}}
 @media(prefers-reduced-motion:no-preference){.reminder-card{animation:cravo-enter 220ms var(--ease) both;}.reminder-card:hover{background:var(--sage);}}
+
+
+/* Public landing account status and password visibility. */
+.landing-account-area .landing-account { position: relative; min-width: 0; }
+.landing-account summary { list-style: none; cursor: pointer; max-width: min(46vw, 250px); min-width: 0; gap: 8px; }
+.landing-account summary::-webkit-details-marker { display: none; }
+.landing-account-avatar { flex: 0 0 28px; width: 28px; height: 28px; display: grid; place-items: center; border-radius: 50%; background: var(--sage); color: var(--teal); font-weight: 700; }
+.landing-account-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.landing-account summary > svg { flex: 0 0 auto; }
+.landing-account-menu { position: absolute; z-index: 10; top: calc(100% + 8px); right: 0; width: min(260px, 88vw); border: 1px solid var(--line); border-radius: 12px; background: var(--paper); box-shadow: 0 12px 28px #162f2826; padding: 12px; display: grid; gap: 8px; overflow-wrap: anywhere; }
+.landing-account-menu small, .landing-account-check { color: var(--muted); font-size: .82rem; }
+.landing-account-menu .button { justify-content: flex-start; }
+.access-password { display: grid; gap: 6px; }
+.access-password-field { position: relative; min-width: 0; }
+.access-password-field input { padding-right: 52px; width: 100%; }
+.access-password-field .icon-button { position: absolute; right: 3px; top: 50%; transform: translateY(-50%); min-width: 44px; min-height: 44px; }
+
+.market-google-wrap { display: grid; gap: 8px; min-width: 0; }
+.market-google-map { display: block; width: 100%; border: 1px solid var(--line); min-width: 200px; }
+.market-google-wrap > p { font-size: .8rem; }
