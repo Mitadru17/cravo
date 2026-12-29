@@ -1646,3 +1646,27 @@ input[type="checkbox"],input[type="radio"] {accent-color:var(--cravo-pink);}
 .ingredient-buy-actions .ingredient-buy > svg:last-child {width:12px;height:12px;}
 .ingredient-buy-actions .ingredient-local {background:var(--cravo-lime-soft,var(--sage));}
 @media(max-width:380px){.ingredient-buy-actions .ingredient-buy{font-size:.71rem;gap:3px;}}
+
+/* One grocery retailer ticket, with each distinct pack variant still visible. */
+.retailer-groups {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,365px),1fr));gap:15px;align-items:start;min-width:0;}
+.retailer-pack-group {min-width:0;padding:0;overflow:hidden;border:1.4px solid var(--cravo-outline);box-shadow:2px 3px 0 var(--cravo-outline);}
+.retailer-pack-heading {display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding:13px 14px;border-bottom:1px solid var(--line);background:var(--cravo-rose,var(--sage));}
+.retailer-pack-heading h3 {font-size:1.18rem;font-weight:850;line-height:1.2;}
+.retailer-pack-heading p {font-size:.8rem;}
+.retailer-group-actions {display:flex;align-items:center;gap:5px;margin-left:auto;}
+.retailer-pack-list {padding:0;margin:0;list-style:none;display:grid;}
+.retailer-pack-variant {display:grid;grid-template-columns:64px minmax(0,1fr) auto;gap:8px 10px;align-items:start;padding:12px 14px;border-bottom:1px solid var(--line);min-width:0;}
+.retailer-pack-variant:last-child {border-bottom:0;}
+.retailer-pack-variant .pack-picture {width:64px;height:64px;min-width:0;border-radius:8px;}
+.retailer-pack-copy {min-width:0;display:grid;gap:4px;overflow-wrap:anywhere;}
+.retailer-pack-copy strong {font-weight:750;line-height:1.25;}
+.retailer-pack-size {font-size:.81rem;font-weight:700;color:var(--teal);}
+.retailer-pack-copy small,.retailer-pack-price small {display:block;font-size:.71rem;color:var(--muted);line-height:1.35;}
+.retailer-pack-copy small svg {display:inline-block;vertical-align:middle;margin-right:3px;}
+.retailer-pack-price {display:grid;justify-items:end;gap:3px;text-align:right;min-width:0;}
+.retailer-pack-price strong {font-size:1.1rem;color:var(--cravo-pink-hover,var(--teal));font-weight:850;line-height:1.15;font-variant-numeric:tabular-nums;}
+.retailer-pack-price del {color:var(--muted);font-size:.73rem;}
+.retailer-variant-actions {grid-column:2/-1;display:flex;gap:6px;flex-wrap:wrap;}
+.retailer-variant-actions .button {min-height:38px;padding:5px 11px;font-size:.77rem;}
+@media(max-width:520px){.retailer-groups{grid-template-columns:1fr;}.retailer-pack-variant{padding:10px;grid-template-columns:54px minmax(0,1fr) auto;gap:6px 8px;}.retailer-pack-variant .pack-picture{width:54px;height:54px;}.retailer-pack-price strong{font-size:1rem;}.retailer-pack-heading{padding:12px;}.retailer-variant-actions .button{min-height:42px;}}
+@media(max-width:350px){.retailer-pack-variant{grid-template-columns:43px minmax(0,1fr) auto;}.retailer-pack-variant .pack-picture{width:43px;height:43px;}.retailer-pack-price small{font-size:.65rem;}}

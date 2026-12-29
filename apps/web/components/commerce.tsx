@@ -172,11 +172,37 @@ function GrocerySearch({ query, amount, account }: {query: string;amount:number;
   const near = [...(result?.nearby?.items ?? []), ...checked.flatMap(check => check.result?.nearby?.items ?? [])];
   const rows = Array.from(new Map([...exact,...near].map(row => [row.pincode + ":" + row.id,row])).values());
   const onlyNearby = !exact.length && !!near.length;
-  const retailers = Array.from(new Set(rows.map(item => item.vendor)));
-  const activeStore = retailers.includes(store) ? store : "";
-  const offers = rows.filter(item => !activeStore || item.vendor === activeStore);
-  if (sort === "price") offers.sort((a,b) => (a.price ?? Infinity) - (b.price ?? Infinity));
-  if (sort === "latest") offers.sort((a,b) => b.observed_at.localeCompare(a.observed_at));
+  // Group by the actual retailer identity, not by product/pack. Every distinct
+  // observed or published pack remains a child row with its own price and provenance.
+  const retailerKey=(vendor:string)=>{
+    const name=vendor.trim().toLocaleLowerCase().replace(/\s+/g," ");
+    const compact=name.replace(/[^a-z0-9]/g,"");
+    // Normalize only known retailer aliases; unrelated stores retain their own names.
+    if(compact==="bigbasket")return "bigbasket";
+    if(compact==="instamart"||compact==="swiggyinstamart")return "swiggy instamart";
+    if(compact==="jiomart")return "jiomart";
+    if(compact==="flipkartminutes")return "flipkart minutes";
+    return name;
+  };
+  type RetailerGroup={key:string;vendor:string;observed:Offer[];published:PublicPack[]};
+  const retailerGroups=new Map<string,RetailerGroup>();
+  function getRetailer(vendor:string) {
+    const key=retailerKey(vendor);
+    const existing=retailerGroups.get(key);
+    if(existing)return existing;
+    const group:RetailerGroup={key,vendor,observed:[],published:[]};
+    retailerGroups.set(key,group);
+    return group;
+  }
+  for(const row of rows)getRetailer(row.vendor).observed.push(row);
+  for(const row of web ?? [])getRetailer(row.vendor).published.push(row);
+  const retailers=[...retailerGroups.values()];
+  const activeStore=retailerGroups.has(store)?store:"";
+  const groups=retailers.filter(group=>!activeStore||group.key===activeStore);
+  const minPrice=(group:RetailerGroup)=>Math.min(Infinity,...group.observed.map(row=>row.price ?? Infinity),...group.published.map(row=>row.price));
+  const latest=(group:RetailerGroup)=>[...group.observed.map(row=>row.observed_at),...group.published.map(row=>row.checked_at)].sort().at(-1) ?? "";
+  if(sort==="price")groups.sort((a,b)=>minPrice(a)-minPrice(b));
+  if(sort==="latest")groups.sort((a,b)=>latest(b).localeCompare(latest(a)));
   function startSearch(term: string) {
     setResponse(undefined); setFailure(undefined); setStore("");setChecks({});
     if (term === query) setRetry(value => value + 1);
@@ -192,10 +218,6 @@ function GrocerySearch({ query, amount, account }: {query: string;amount:number;
     } catch {
       setChecks(values => values[key]?.query === query ? {...values,[key]:{query,error:true}} : values);
     }
-  }
-  function showOffers(vendor: string) {
-    setStore(activeStore === vendor ? "" : vendor);
-    document.getElementById("grocery-offers")?.focus();
   }
   function add(offer: Offer) {
     const choices = [...new Set([offer.id, ...exact.filter(item =>
@@ -215,55 +237,70 @@ function GrocerySearch({ query, amount, account }: {query: string;amount:number;
       <GroceryFinder key={query} query={query} disabled={loading} onSearch={startSearch} />
       {amount > 0 && <p>Shopping list quantity · {amount} g still needed</p>}
     </section>
-    {!!web?.length && <section className="surface phase7-flow" aria-labelledby="public-grocery-prices">
-      <div><h2 id="public-grocery-prices">{otherPacks ? "Other published pack sizes" : "Published store prices"}</h2>
-        <p className="muted">{otherPacks ? "The exact requested pack was not found. These are alternatives, not the requested size. " : ""}Compare like-sized packs. Historical references are not current prices. Confirm stock, fees and delivery at your address on the retailer’s site.</p></div>
-      <ul className="grocery-published-grid">{web.map(row => <li key={row.id} className="grocery-published-card">
-        <OfferPicture title={row.title} image={row.image} />
-        <span><strong>{row.vendor}</strong><small>{row.title} · {row.pack}</small><small>{row.city ? row.city + " · " : ""}{webScope(row,row.near_pin)}</small></span>
-        <span><strong>{cash(row.price)}</strong>{row.pack_quantity && row.pack_unit !== "each" &&
-          <small>{cash(Math.round(row.price * 1000 / row.pack_quantity))}/{row.pack_unit === "g" ? "kg" : "L"}</small>}{row.min_grams && row.max_grams && <small>{cash(Math.round(row.price*1000/row.max_grams))}–{cash(Math.round(row.price*1000/row.min_grams))}/kg</small>}</span>
-        <a className="text-button" href={row.url} target="_blank" rel="noreferrer" aria-label={"View " + row.vendor + " source for " + row.title}>
-          View product <ArrowUpRight size={15} /></a>
-      </li>)}</ul>
-    </section>}
     {estimate && <QuantityEstimate key={query + estimate.city + estimate.ingredient_id + requestedGrams} estimate={estimate} amount={requestedGrams} />}
-    {query && (rows.some(row => row.price != null) || !!web?.length) && <section className="retailer-shortcuts" aria-label="Retailer prices">
-      <div className="section-heading"><div><h2>Check nearby retailers</h2><p className="muted">Open a store to confirm delivery to {location.pincode || "your address"}.</p></div>
-        <Link className="text-button" href="/markets"><MapIcon size={17} /> Find local shops</Link></div>
-      <ul>{groceryStores.filter(([,vendor]) => rows.some(row => row.vendor === vendor && row.price != null) || web?.some(row => row.vendor === vendor)).map(([key,vendor]) => {
-        const published = web?.find(row => row.vendor === vendor);
-        const local = exact.filter(row => row.vendor === vendor && row.price != null && row.available !== false);
-        const observed = near.filter(row => row.vendor === vendor && row.price != null);
-        const cheapest = (local.length ? local : published ? [] : observed)
-          .sort((a,b) => (a.available === false ? 1 : 0) - (b.available === false ? 1 : 0) ||
-            (a.price ?? Infinity) - (b.price ?? Infinity))[0];
-        const check = checks[key]?.query === query ? checks[key] : undefined;
-        const checking = !!check && !check.result && !check.error;
-        return <li key={vendor} className="retailer-price-tile">
-          <strong>{vendor}</strong>
-          {cheapest ? <><span className="retailer-amount">{cash(cheapest.price!)}</span>
-            <small>{[cheapest.pack,cheapest.pincode,cheapest.fresh ? "Observed" : dateLabel(cheapest.observed_at)].filter(Boolean).join(" · ")}</small></> :
-            published ? <><span className="retailer-amount">{cash(published.price)}</span>
-              <small>{published.pack} · {webScope(published,published.near_pin)}</small></> :
-            <small aria-live="polite">{checking || (!web && !result) ? "Checking prices…" : check?.error || check?.result?.state === "unavailable" || result?.state === "unavailable"
-              ? "Check price in store" : "No price published"}</small>}
-          <div className="retailer-tile-actions">
-            <button className="text-button" type="button" disabled={checking || loading || result?.state === "offline"}
-              onClick={() => cheapest ? showOffers(vendor) : void checkStore(key)}
-              aria-pressed={cheapest ? activeStore === vendor : undefined}
-              aria-label={(cheapest ? "Filter " : "Look up prices at ") + vendor}>{cheapest ? "Offers" : "Recheck"}</button>
-            <a className="icon-button" href={published?.url ?? retailerSearch(vendor,query) ?? undefined} target="_blank" rel="noreferrer"
-              aria-label={(published ? "Open product on " : "Search ") + vendor + " for " + query} title={"Open " + vendor + " to verify delivery and price"}><ArrowUpRight size={16} /></a>
-          </div>
-        </li>;
-      })}</ul>
+    {!!retailers.length && <section aria-labelledby="grocery-offers" className="phase7-flow grocery-offers">
+      <div className="section-heading"><div><h2 id="grocery-offers" tabIndex={-1}>{retailers.length} {retailers.length===1?"retailer":"retailers"} for {query}</h2>
+        <p className="muted">Compare matching packs by store. {otherPacks ? "Published alternatives are other sizes, not the exact requested pack. " : ""}Listed prices may be dated; confirm stock, fees and delivery at your address.{onlyNearby ? " Nearby observations are not at your delivery pincode." : ""}</p></div>
+        <div className="commerce-sorts"><label>Retailer<select value={activeStore} onChange={event=>setStore(event.target.value)}>
+          <option value="">All retailers</option>{retailers.map(group=><option key={group.key} value={group.key}>{group.vendor}</option>)}</select></label>
+          <label>Sort<select value={sort} onChange={event=>setSort(event.target.value)}><option value="match">Best match</option><option value="price">Pack price</option><option value="latest">Latest observation</option></select></label></div>
+      </div>
+      <div className="retailer-groups" aria-label="Retailer pack prices">{groups.map(group=>{
+        const supported=groceryStores.find(([,vendor])=>retailerKey(vendor)===group.key);
+        const check=supported && checks[supported[0]]?.query===query ? checks[supported[0]] : undefined;
+        const checking=!!check&&!check.result&&!check.error;
+        const storeLink=retailerSearch(supported?.[1]??group.vendor,query);
+        const variants=[
+          ...group.observed.map(offer=>({kind:"observed" as const,offer})),
+          ...group.published.map(offer=>({kind:"published" as const,offer})),
+        ];
+        if(sort==="price")variants.sort((a,b)=>(a.offer.price??Infinity)-(b.offer.price??Infinity));
+        if(sort==="latest")variants.sort((a,b)=>(b.kind==="observed"?b.offer.observed_at:b.offer.checked_at).localeCompare(a.kind==="observed"?a.offer.observed_at:a.offer.checked_at));
+        return <article className="surface retailer-pack-group" key={group.key}>
+          <header className="retailer-pack-heading"><div><h3>{group.vendor}</h3><p className="muted">{variants.length} {variants.length===1?"pack listing":"pack listings"}</p></div>
+            <div className="retailer-group-actions">
+              {supported && !OFFLINE && <button type="button" className="text-button" disabled={checking||loading||result?.state==="offline"} onClick={()=>void checkStore(supported[0])}>{checking?"Checking…":"Recheck prices"}</button>}
+              {storeLink && <a className="icon-button" href={storeLink} target="_blank" rel="noreferrer" aria-label={"Search "+group.vendor+" for "+query} title="Open retailer"><ArrowUpRight size={17}/></a>}
+            </div></header>
+          <ul className="retailer-pack-list">{variants.map(variant=>{
+            if(variant.kind==="published"){
+              const row=variant.offer;
+              return <li key={"published:"+row.id} className="retailer-pack-variant">
+                <OfferPicture title={row.title} image={row.image}/>
+                <div className="retailer-pack-copy"><strong>{row.title}</strong><span className="retailer-pack-size">{row.pack}</span>
+                  <small>{row.city?row.city+" · ":""}{webScope(row,row.near_pin)}</small></div>
+                <div className="retailer-pack-price"><strong>{cash(row.price)}</strong>
+                  {row.pack_quantity&&row.pack_unit!=="each"&&<small>{cash(Math.round(row.price*1000/row.pack_quantity))}/{row.pack_unit==="g"?"kg":"L"}</small>}
+                  {row.min_grams&&row.max_grams&&<small>{cash(Math.round(row.price*1000/row.max_grams))}–{cash(Math.round(row.price*1000/row.min_grams))}/kg</small>}</div>
+                <div className="retailer-variant-actions"><a className="button secondary" href={row.url} target="_blank" rel="noreferrer" aria-label={"View "+row.vendor+" source for "+row.title+" "+row.pack}>View product <ArrowUpRight size={15}/></a></div>
+              </li>;
+            }
+            const offer=variant.offer;
+            const nearby=offer.pincode!==location.pincode&&!!offer.pincode;
+            const target=offer.url??retailerSearch(offer.vendor,[offer.title,offer.pack].filter(Boolean).join(" "));
+            return <li key={"observed:"+offer.pincode+":"+offer.id} className="retailer-pack-variant">
+              <OfferPicture title={offer.title} image={offer.image}/>
+              <div className="retailer-pack-copy"><strong>{offer.title}</strong><span className="retailer-pack-size">{[offer.brand,offer.pack].filter(Boolean).join(" · ")}</span>
+                {nearby&&<small><MapPin size={13}/>{[offer.area,offer.pincode,offer.distance_km!=null&&`about ${offer.distance_km.toLocaleString("en-IN",{maximumFractionDigits:1})} km away`].filter(Boolean).join(" · ")}</small>}
+                <small>{offer.available===false?"Out of stock when observed":offer.available===true?"In stock when observed":"Stock unknown"} · {offer.fresh?"Observed ":"Older price · "}{dateLabel(offer.observed_at)}</small></div>
+              <div className="retailer-pack-price"><strong>{offer.price==null?"Unavailable":cash(offer.price)}</strong>
+                {offer.price!=null&&offer.mrp!=null&&offer.mrp>offer.price&&<del>{cash(offer.mrp)}</del>}
+                {offer.price!=null&&offer.pack_quantity&&<small>{cash(Math.ceil(offer.price*(offer.pack_unit==="each"?1:1000)/offer.pack_quantity))}/{offer.pack_unit==="g"?"kg":offer.pack_unit==="ml"?"L":"item"}</small>}</div>
+              <div className="retailer-variant-actions">
+                {target&&<a className="button secondary offer-link" href={target} target="_blank" rel="noreferrer" aria-label={(offer.url?"Open ":"Search for ")+offer.title+" "+offer.pack+" on "+offer.vendor}>{offer.url?"Open product":"Search product"} <ArrowUpRight size={15}/></a>}
+                {!nearby&&offer.available&&offer.price!=null&&offer.pack_quantity&&<button className="button secondary" disabled={lines.length>=8} onClick={()=>add(offer)} aria-label={"Add "+offer.title+" "+offer.pack+" from "+offer.vendor+" to basket"}><Plus size={15}/> Add to basket</button>}
+              </div>
+            </li>;
+          })}</ul>
+        </article>;
+      })}</div>
+      <Link className="text-button" href={{pathname:"/markets",query:{q:query,required_g:requestedGrams}}}><MapIcon size={17}/> Find local shops for {query} <ArrowUpRight size={15}/></Link>
     </section>}
     {webResponse?.error && <p role="status" className="provider-note">{webResponse.error}</p>}
     {query && location.pincode && !result && !error && <p role="status" className="surface">Looking up offers for {query} in {location.pincode}…</p>}
     {error && <div className="retry"><Alert>{error}</Alert><button type="button" className="button secondary" onClick={() => startSearch(query)}>Try again</button></div>}
-    {result && !rows.length && <section className="surface phase7-flow" aria-labelledby="grocery-offers">
-      <div role="status"><h2 id="grocery-offers">{result.state === "offline" ? "Offline price references" : result.state === "unavailable" ? "Live retailer feeds unavailable" : web?.length ? "No delivery-area observations" : "No matching listings for " + query}</h2>
+    {result && !rows.length && (!web?.length && !estimate || !!result.references?.length) && <section className="surface phase7-flow" aria-labelledby="grocery-reference-fallback">
+      <div role="status"><h2 id="grocery-reference-fallback">{result.state === "offline" ? "Offline price references" : result.state === "unavailable" ? "Live retailer feeds unavailable" : web?.length ? "No delivery-area observations" : "No matching listings for " + query}</h2>
         <p className="muted">{result.state === "unavailable" ? "Live shelf prices could not be retrieved. Use the published prices or regional planning estimate above when available, or open a store directly." : result.message}</p></div>
       {!!result.references?.length && <div><h3>Reference prices</h3>
         <p className="muted">Use these to estimate your budget. Check the retailer for stock and checkout prices.</p>
@@ -278,37 +315,6 @@ function GrocerySearch({ query, amount, account }: {query: string;amount:number;
       </div>
     </section>}
     {!!rows.length && result?.message && !exact.length && <p role="status" className="provider-note">{result.message}</p>}
-    {!!rows.length && <section aria-labelledby="grocery-offers" className="phase7-flow grocery-offers">
-      <div className="section-heading"><div><h2 id="grocery-offers" tabIndex={-1}>{onlyNearby ? `Nearby prices for ${query}` : `${rows.length} offers for ${query}`}</h2>
-        <p className="muted">{near.length
-          ? "Rewalto shelf observations. Confirm delivery and checkout prices on the retailer’s site."
-          : "Rewalto shelf observations · Delivery fees and checkout totals are unverified."}</p></div>
-        <div className="commerce-sorts"><label>Retailer<select value={activeStore} onChange={event => setStore(event.target.value)}>
-          <option value="">All retailers</option>{retailers.map(vendor => <option key={vendor}>{vendor}</option>)}</select></label>
-          <label>Sort<select value={sort} onChange={event => setSort(event.target.value)}><option value="match">Best match</option><option value="price">Pack price</option><option value="latest">Latest observation</option></select></label></div>
-      </div>
-      <div className="offer-grid">{offers.map((offer, index) => {
-        const nearby = offer.pincode !== location.pincode && !!offer.pincode;
-        const target = offer.url ?? retailerSearch(offer.vendor, [offer.title, offer.pack].filter(Boolean).join(" "));
-        return <article className="surface offer-card grocery-offer" key={offer.id + ":" + index}>
-        <div className="offer-top"><OfferPicture key={offer.image} title={offer.title} image={offer.image} /><div><p className="offer-vendor">{offer.vendor}</p><h3>{offer.title}</h3>
-          <p className="muted">{[offer.brand, offer.pack].filter(Boolean).join(" · ")}</p></div></div>
-        <div className="offer-price"><strong>{offer.price == null ? "Price unavailable" : cash(offer.price)}</strong>
-          {offer.price != null && offer.mrp != null && offer.mrp > offer.price && <del>{cash(offer.mrp)}</del>}
-          {offer.price != null && offer.pack_quantity && <small>{cash(Math.ceil(offer.price * (offer.pack_unit === "each" ? 1 : 1000) / offer.pack_quantity))}/{offer.pack_unit === "g" ? "kg" : offer.pack_unit === "ml" ? "L" : "item"}</small>}</div>
-        <div className="offer-evidence">
-          {nearby && <p><MapPin size={15} aria-hidden /> {[offer.area,offer.pincode,offer.distance_km != null &&
-            `about ${offer.distance_km.toLocaleString("en-IN", {maximumFractionDigits:1})} km away`].filter(Boolean).join(" · ")}</p>}
-          <p>{offer.available === false ? "Out of stock when observed" : offer.available === true ? "In stock when observed" : "Stock unknown"}
-            {" · "}{offer.fresh ? "Observed " : "Older price · "}{dateLabel(offer.observed_at)}</p>
-        </div>
-        <div className="offer-actions">{target && <a className="button secondary offer-link" href={target} target="_blank" rel="noreferrer"
-          aria-label={(offer.url ? "Open " : "Search for ") + offer.title + " on " + offer.vendor}>
-          {offer.url ? "Open product" : "Search this product"} <ArrowUpRight size={16} /></a>}
-          {!nearby && offer.available && offer.price != null && offer.pack_quantity && <button className="button secondary" disabled={lines.length >= 8}
-            onClick={() => add(offer)} aria-label={"Add " + offer.title + " from " + offer.vendor + " to basket"}><Plus size={15} /> Add to basket</button>}</div>
-      </article>})}</div>
-    </section>}
     {lines.length > 0 && <section className="surface phase7-flow" aria-labelledby="basket-heading">
       <div><h2 id="basket-heading">Compare your basket</h2><p className="muted">Enter how much you need. Cravo calculates the cost of buying whole packs.</p></div>
       <AsyncForm action={async () => {
