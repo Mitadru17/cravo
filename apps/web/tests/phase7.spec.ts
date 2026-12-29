@@ -85,25 +85,39 @@ test("Dadi selects an available voice and mute cancels without opening chat or a
   expect(after.microphones).toBe(0);
 });
 
-test("dish comparison keeps app prices visible and opens an illustrated search", async ({ page }) => {
+test("dish comparison unifies restaurant prices and retains the illustrated search and source details", async ({ page }) => {
   expect((await page.request.post("/api/auth/demo")).ok()).toBeTruthy();
   await page.route("**/api/food/commerce/food-web?*", route => route.fulfill({json:{items:[
     {title:"Chicken dum biryani",vendor:"Swiggy",price:17000,restaurant:"Shetty's Kitchen",area:"Sanjay Nagar",
-      url:"https://www.swiggy.com/",source:"indexed",checked_at:""},
+      url:"https://www.swiggy.com/",source:"indexed",checked_at:"2026-11-26"},
     {title:"Chicken biryani",vendor:"Zomato",price:19000,restaurant:"Kerala Brothers Restaurant",area:"Sanjay Nagar",
-      url:"https://www.zomato.com/",source:"indexed",checked_at:""},
+      url:"https://www.zomato.com/",source:"indexed",checked_at:"2026-11-26"},
     {title:"Chicken biryani",vendor:"Swiggy",price:23000,restaurant:"Papanna's Biryani",area:"Sanjay Nagar",
-      url:"https://www.swiggy.com/",source:"indexed",checked_at:""},
+      url:"https://www.swiggy.com/",source:"indexed",checked_at:"2026-11-26"},
   ]}}));
+  await page.route("**/api/food/commerce/prepared?*", route => route.fulfill({json:{items:[],swiggy_status:"approval_required"}}));
   await page.goto("/compare?mode=prepared&q=chicken+biriyani&cap=200");
-  const swiggy = page.getByRole("region",{name:"Swiggy prices",exact:true});
-  const zomato = page.getByRole("region",{name:"Zomato prices",exact:true});
-  await expect(swiggy.getByRole("article").first()).toContainText("₹170");
-  await expect(zomato.getByRole("article")).toContainText("₹190");
-  await swiggy.getByText("1 price above ₹200").click();
-  await expect(swiggy.getByText("₹230")).toBeVisible();
-  await page.getByRole("button",{name:"Zomato",exact:true}).click();
-  await expect(swiggy).toHaveCount(0);
+  await expect(page.getByRole("heading",{name:"Food prices",exact:true})).toBeVisible();
+  const restaurants = page.getByRole("region",{name:"Restaurant prices",exact:true});
+  const shetty = restaurants.getByRole("article").filter({hasText:"Shetty's Kitchen"});
+  const kerala = restaurants.getByRole("article").filter({hasText:"Kerala Brothers Restaurant"});
+  const papanna = restaurants.getByRole("article").filter({hasText:"Papanna's Biryani"});
+  await expect(shetty).toContainText("₹170");
+  await expect(kerala).toContainText("₹190");
+  await expect(shetty.getByRole("link",{name:"View source menu"})).toHaveCount(0);
+  await shetty.getByText("Price source details",{exact:true}).click();
+  await expect(shetty.getByText(/Swiggy · Published price snapshot/)).toBeVisible();
+  await expect(shetty.getByRole("link",{name:"View source menu"})).toHaveAttribute("href","https://www.swiggy.com/");
+  await kerala.getByText("Price source details",{exact:true}).click();
+  await expect(kerala.getByText(/Zomato · Published price snapshot/)).toBeVisible();
+  await expect(kerala.getByRole("link",{name:"View source menu"})).toHaveAttribute("href","https://www.zomato.com/");
+  await restaurants.getByText("1 prices above ₹200",{exact:true}).click();
+  await expect(papanna.getByText("₹230",{exact:true})).toBeVisible();
+  await expect(restaurants.getByRole("article")).toHaveCount(3);
+  await expect(page.getByRole("region",{name:"Swiggy prices",exact:true})).toHaveCount(0);
+  await expect(page.getByRole("region",{name:"Zomato prices",exact:true})).toHaveCount(0);
+  await expect(page.getByRole("button",{name:"Zomato",exact:true})).toHaveCount(0);
+  await expect(page.getByRole("group",{name:"Filter by delivery app"})).toHaveCount(0);
   await page.getByRole("button",{name:"Search dishes or restaurants"}).click();
   const picker = page.getByRole("dialog",{name:"Search dishes or restaurants"});
   await expect(picker.getByRole("searchbox")).toBeFocused();
@@ -111,5 +125,6 @@ test("dish comparison keeps app prices visible and opens an illustrated search",
   await expect.poll(() => image.evaluate((element:HTMLImageElement) => element.naturalWidth)).toBeGreaterThan(0);
   await page.keyboard.press("Escape");
   await expect(picker).toHaveCount(0);
-  await expect(zomato).toBeVisible();
+  await expect(restaurants).toBeVisible();
+  await expect(kerala).toBeVisible();
 });

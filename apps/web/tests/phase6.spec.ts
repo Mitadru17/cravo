@@ -27,10 +27,12 @@ test("a prepared-food screenshot becomes a private comparison quote after confir
   await page.getByRole("button",{name:"Confirm private quote"}).click();
   await expect(page.getByText("Private checkout quote saved.")).toBeVisible();
   await page.getByRole("button",{name:"Compare options"}).click();
-  const quote=page.locator(".acquisition-row").filter({hasText:"Zomato"});
+  const quote=page.locator(".acquisition-row").filter({has:page.getByRole("heading",{name:"Kitchen Table",exact:true})});
   await expect(quote).toContainText("Kitchen Table");
   await expect(quote).toContainText("₹90");
   await expect(quote).toContainText("Your confirmed checkout screenshot");
+  await quote.getByText("Price source details",{exact:true}).click();
+  await expect(quote.getByText(/Zomato · Your confirmed checkout screenshot/)).toBeVisible();
   expect(await (await page.request.get("/api/expenses")).json()).toEqual(before);
 });
 
