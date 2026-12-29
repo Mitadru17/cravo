@@ -89,3 +89,19 @@ an address-free reliably priced menu during review; their pricing is left
 unknown rather than invented. There is no expanded unauthorised Zomato or
 Swiggy integration. Every direct restaurant result is labeled citywide,
 and stock/delivery/fees/checkout are unverified.
+
+## Local offline mode
+
+When `CRAVO_OFFLINE=1` starts a local server, price lookup uses bundled
+snapshots and the same ingredient-cost model without fetching retailer pages,
+catalogues, Open Prices, or Swiggy. Stored menu and pack snapshots remain
+historical reference prices even if their original review date was recent.
+Review dates are displayed when recorded; legacy unknown dates stay unknown.
+These prices are not evidence of today's checkout, local availability or fees.
+
+The bundled index contains 61 grocery pack references (54 with recorded review
+dates; 49 tagged ingredient IDs) and 71 menu price rows (40 with recorded review
+dates). The numbers include previously bundled references and are not coverage
+of every retailer, dish, or pincode. No extra prices are synthesized for
+unmatched products. Where available, regional/national cost estimates remain
+planning-only, with their source and date shown separately.
