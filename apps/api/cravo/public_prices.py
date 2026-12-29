@@ -137,6 +137,11 @@ def matches(query, title):
         "onions": "onion",
         "potatoes": "potato",
         "bananas": "banana",
+        "alu": "aloo",
+        "aloo": "aloo",
+        "parantha": "paratha",
+        "parotha": "paratha",
+        "parota": "paratha",
     }
 
     def tokens(text):

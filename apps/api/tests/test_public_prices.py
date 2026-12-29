@@ -639,3 +639,17 @@ def test_directory_discovery_uses_canonical_area_and_multiple_distinct_venues(mo
     urls = public_prices.local_menus(selected, [])
     assert calls == ["https://magicpin.in/india/Bangalore/Rajarajeshwari-Nagar/Restaurant/"]
     assert len(urls) == 4 and "Faltu" not in " ".join(urls) and "Godavari" in " ".join(urls)
+
+
+def test_paratha_search_multiple_restaurants_and_common_spelling(monkeypatch):
+    monkeypatch.setattr(public_prices, "today", lambda: date(2026, 12, 29))
+    monkeypatch.setattr(public_prices, "web_page", lambda _: None)
+    selected = {"city": "Bengaluru", "area": "Rajarajeshwarinagar", "pincode": "560098"}
+    rows = public_prices.food_rows("alu parantha", selected)
+    prices = {
+        (row["restaurant"], row["title"]): row["price"] for row in rows if row["vendor"] == "Magicpin"
+    }
+    assert prices[("Chef Kitchen Food", "Aloo Paratha")] == 3900
+    assert prices[("Chai Chutney Chaat", "Aloo Paratha")] == 7500
+    assert prices[("Kaaranji", "Aloo Paratha")] == 9500
+    assert prices[("Chef Kitchen Food", "2 Aloo Paratha With Curd And Pickle")] == 10900
