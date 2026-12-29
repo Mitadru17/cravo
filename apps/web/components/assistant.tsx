@@ -188,7 +188,7 @@ function DadiChat({view,draft,setDraft,onClose,onMeal,onExpense}: {view:string;d
     const timeout = window.setTimeout(() => {
       if (!disposed) {setHistoryError(true);setRows([]);}
       stop.abort();
-    }, 10000);
+    }, 25000);
     api<Exchange[]>("assistant/history","GET",undefined,stop.signal).then(values => {
       if (!disposed && !stop.signal.aborted) setRows(values);
     }).catch(() => {if (!disposed && !stop.signal.aborted) {setHistoryError(true);setRows([]);}})
@@ -214,7 +214,7 @@ function DadiChat({view,draft,setDraft,onClose,onMeal,onExpense}: {view:string;d
       setError("Dadi didn’t respond in time. You can retry this question.");setRetryable(true);
       dadiCue("", "concern", false, true);
       stop.abort();
-    }, 20000);
+    }, 30000);
     try {
       const reply = await api<Reply>("assistant","POST",{message:question},stop.signal);
       if (stop.signal.aborted) return;
@@ -242,7 +242,7 @@ function DadiChat({view,draft,setDraft,onClose,onMeal,onExpense}: {view:string;d
       if (running.current !== stop || stop.signal.aborted) return;
       running.current = null;setClearing(false);setError("Could not confirm that history was cleared. Reload history to check.");
       stop.abort();
-    },10000);
+    },25000);
     try {
       await api("assistant/history","DELETE",undefined,stop.signal);
       if (!stop.signal.aborted) {setRows([]); setClearConfirm(false); setHistoryError(false);}
