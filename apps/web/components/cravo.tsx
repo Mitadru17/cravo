@@ -340,9 +340,10 @@ export function Cravo() {
 
   async function onAccess() {
     ledgerFlight.current?.controller.abort();ledgerFlight.current=null;ledgerCache.current=null;featuredCache.current=null;setDashboard(null); setResult(null); setFeaturedState(null); setFailure("");
-    // The auth redirect effect routes public pages; onboarding already lives
-    // inside the workspace. A second router.replace caused duplicate RSC loads.
-    await reloadViewer();
+    // The auth redirect effect owns public pages; only onboarding launched
+    // from another private destination needs its explicit "Go to Today" route.
+    const incoming=await reloadViewer();
+    if(incoming?.profile && !publicPath && pathname!=="/today" && pathname!=="/assistant") router.replace("/today");
   }
 
   function changed(message: string) {
