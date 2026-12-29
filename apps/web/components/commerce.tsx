@@ -56,11 +56,11 @@ function useWebPrices<T>(route:string, query:string, scope:string, cap?:number|n
   if (cap) params.set("cap",String(cap));
   const path = "food/commerce/" + route + "?" + params;
   const key = [path,scope,retry].join("|");
-  const [response,setResponse] = useState<{key:string;items:T[];error?:string;estimate?:GroceryEstimate|null}>();
+  const [response,setResponse] = useState<{key:string;items:T[];alternatives?:T[];error?:string;estimate?:GroceryEstimate|null}>();
   useEffect(() => {
     if (query.length < 2) return;
     const stop = new AbortController();
-    api<{items:T[];estimate?:GroceryEstimate|null}>(path,"GET",undefined,stop.signal).then(value => setResponse({key,items:value.items,estimate:value.estimate}))
+    api<{items:T[];alternatives?:T[];estimate?:GroceryEstimate|null}>(path,"GET",undefined,stop.signal).then(value => setResponse({key,items:value.items,alternatives:value.alternatives,estimate:value.estimate}))
       .catch(() => {if (!stop.signal.aborted) setResponse({key,items:[],error:"Public price lookup could not finish. Open the provider or record a reviewed quote."});});
     return () => stop.abort();
   }, [path,key,query]);
@@ -121,7 +121,8 @@ function GrocerySearch({ query, amount, account }: {query: string;amount:number;
   const error = failure?.query === query ? failure.message : "";
   const [retry, setRetry] = useState(0);
   const webResponse = useWebPrices<PublicPack>("grocery-web",loading ? "" : query,location.pincode,null,retry);
-  const web = webResponse?.items;
+  const otherPacks = !webResponse?.items.length && !!webResponse?.alternatives?.length;
+  const web = otherPacks ? webResponse?.alternatives : webResponse?.items;
   const estimate = result?.estimate ?? webResponse?.estimate;
   const quantityMatch = query.match(/\b(\d+(?:\.\d+)?)\s*(kg|g|grams?)\b/i);
   const requestedGrams = amount || (quantityMatch ? Math.min(50000,Math.round(Number(quantityMatch[1])*(quantityMatch[2].toLowerCase() === "kg" ? 1000 : 1))) : 500);
@@ -215,8 +216,8 @@ function GrocerySearch({ query, amount, account }: {query: string;amount:number;
     </section>
     {estimate && <QuantityEstimate key={query + estimate.city + estimate.ingredient_id + requestedGrams} estimate={estimate} amount={requestedGrams} />}
     {!!web?.length && <section className="surface phase7-flow" aria-labelledby="public-grocery-prices">
-      <div><h2 id="public-grocery-prices">Published store prices</h2>
-        <p className="muted">Compare like-sized packs. Historical references are not current prices. Confirm stock, fees and delivery at your address on the retailer’s site.</p></div>
+      <div><h2 id="public-grocery-prices">{otherPacks ? "Other published pack sizes" : "Published store prices"}</h2>
+        <p className="muted">{otherPacks ? "The exact requested pack was not found. These are alternatives, not the requested size. " : ""}Compare like-sized packs. Historical references are not current prices. Confirm stock, fees and delivery at your address on the retailer’s site.</p></div>
       <ul className="grocery-published-grid">{web.map(row => <li key={row.id} className="grocery-published-card">
         <OfferPicture title={row.title} image={row.image} />
         <span><strong>{row.vendor}</strong><small>{row.title} · {row.pack}</small><small>{row.city ? row.city + " · " : ""}{webScope(row,row.near_pin)}</small></span>

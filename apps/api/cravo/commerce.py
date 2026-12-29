@@ -12,7 +12,7 @@ from sqlalchemy import func, or_, select
 from . import acquisition, food_graph, grocery_provider, location, market_prices, public_prices, swiggy
 from .auth import DB, Account
 from .config import today
-from .models import Recipe, RetailObservation, ShopQuote, now
+from .models import Ingredient, Recipe, RetailObservation, ShopQuote, now
 from .recommend import PRICE_LIFETIME, regional_prices
 from .schemas import Input
 
@@ -210,9 +210,25 @@ def nearby_groceries(db, term, selected, live, retailer=None):
     return None
 
 
-def ingredient_estimate(db, city, term):
-    """Use the same dated planning model as recipe costs, never retailer quotes."""
+def grocery_ingredient(db, term):
+    """Resolve exact canonical catalogue names/IDs and unambiguous aliases only."""
     ingredient, _ = food_graph.ingredient_match(db, term)
+    if ingredient:
+        return ingredient
+    clean = food_graph.words(term)
+    exact, simple = [], []
+    for key, name in db.execute(select(Ingredient.id, Ingredient.name)):
+        if clean in {food_graph.words(key), food_graph.words(name)}:
+            exact.append(key)
+        elif clean == food_graph.words(name.split(" (", 1)[0]):
+            simple.append(key)
+    candidates = exact or simple
+    return db.get(Ingredient, candidates[0]) if len(candidates) == 1 else None
+
+
+def ingredient_estimate(db, city, term, ingredient=None):
+    """Use the same dated planning model as recipe costs, never retailer quotes."""
+    ingredient = ingredient or grocery_ingredient(db, term)
     if not ingredient:
         return None
     day = today()
@@ -242,13 +258,14 @@ def groceries(
     pin = selected["pincode"]
     term = search_term(q)
     size, unit = food_graph.weight(q)
+    ingredient = grocery_ingredient(db, term)
     if not pin:
         return {
             "items": [],
             "location": selected,
             "state": "needs_location",
             "message": "Set a delivery pincode to check grocery prices.",
-            "estimate": ingredient_estimate(db, selected["city"], term),
+            "estimate": ingredient_estimate(db, selected["city"], term, ingredient),
         }
     try:
         raw = retailer_prices(term, pin, retailer)
@@ -301,10 +318,15 @@ def groceries(
         "location": selected,
         "state": state,
         "message": message,
-        "estimate": ingredient_estimate(db, selected["city"], term),
+        "estimate": ingredient_estimate(db, selected["city"], term, ingredient),
         "references": []
         if shown
-        else market_prices.grocery_references(db, selected["city"], singular_ingredient(term)),
+        else market_prices.grocery_references(
+            db,
+            selected["city"],
+            ingredient.id if ingredient else singular_ingredient(term),
+            name=ingredient.name if ingredient else None,
+        ),
     }
 
 
@@ -315,9 +337,20 @@ def exact_product(row):
 @router.get("/grocery-web")
 def grocery_web(db: DB, user: Account, q: Search):
     selected = location.view(db, user.id)
+    term = search_term(q)
+    ingredient = grocery_ingredient(db, term)
+    ingredient_id = ingredient.id if ingredient else None
+    rows = public_prices.grocery_rows(q, selected, grocery_match, ingredient_id=ingredient_id)
+    size, unit = food_graph.weight(q)
+    alternatives = (
+        public_prices.grocery_rows(term, selected, grocery_match, ingredient_id=ingredient_id)
+        if not rows and size and unit
+        else []
+    )
     return {
-        "items": public_prices.grocery_rows(q, selected, grocery_match),
-        "estimate": ingredient_estimate(db, selected["city"], search_term(q)),
+        "items": rows,
+        "alternatives": alternatives,
+        "estimate": ingredient_estimate(db, selected["city"], term, ingredient),
     }
 
 

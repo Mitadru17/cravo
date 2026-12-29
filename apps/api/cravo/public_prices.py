@@ -1,6 +1,7 @@
 """Advisory prices from public storefronts, without customer sessions or checkout."""
 
 import json
+import os
 import re
 from collections import Counter
 from decimal import Decimal, InvalidOperation
@@ -12,7 +13,7 @@ import httpx
 from fastapi import HTTPException
 
 from . import discovery, food_graph, grocery_provider, location
-from .config import today
+from .config import PRODUCTION, today
 from .models import now
 
 SOURCES = json.loads(Path(__file__).with_name("data").joinpath("public-prices.json").read_text())
@@ -143,13 +144,17 @@ def matches(query, title):
 
 
 def catalog_sources(term, size, unit, acceptable):
-    # Rewalto's public catalog supplies SKUs. The local catalog prices come from the storefronts.
+    # Public catalogue access is not a grant to redistribute its data.
+    # A deployment must explicitly confirm provider permission first.
+    if PRODUCTION and os.getenv("REWALTO_PUBLIC_USE_CONFIRMED") != "1":
+        return []
+
     def lookup():
         discovery.reserve("rewalto-public-catalog", 60)
         base = "https://api.rewalto.com/v1/prices"
         products = discovery.get_json(base + "/search", {"q": term})["data"]["products"]
         sources = []
-        for product in products:
+        for product in products[:20]:
             title, pack, slug = product["name"], product.get("packSize"), product["slug"]
             if not pack or not matches(term, title) or not acceptable(term, title):
                 continue
@@ -184,9 +189,9 @@ def catalog_sources(term, size, unit, acceptable):
                             "url": path + str(sku) + ("/" if retailer == "bigbasket" else ""),
                         }
                     )
-            if sources:
-                return sources
-        return []
+            if len(sources) >= 6:
+                break
+        return sources[:6]
 
     # shortcut: look up one catalog product, extend when there is a paginated storefront search.
     try:
@@ -203,7 +208,7 @@ def snapshot_source(source):
     return "indexed" if today().isoformat() <= expiry else "historical"
 
 
-def grocery_rows(query, selected, acceptable):
+def grocery_rows(query, selected, acceptable, ingredient_id=None):
     term = food_graph.words(food_graph.UNIT.sub(" ", query))
     term = {
         "whole wheat flour": "atta",
@@ -217,6 +222,8 @@ def grocery_rows(query, selected, acceptable):
         for key, aliases in food_graph.ALIASES.items()
         if term == food_graph.words(key) or term in aliases
     }
+    if ingredient_id:
+        ingredient_keys = {ingredient_id}
     sources = []
     for source in SOURCES["groceries"]:
         title, pack = source["title"], source["pack"]
@@ -231,7 +238,14 @@ def grocery_rows(query, selected, acceptable):
                 continue
         sources.append(source)
     if not sources and len(term) >= 2:
+        # Query the confirmed provider when permitted. Exact catalogue aliases
+        # can broaden the search without pretending an unrelated product matches.
         sources = catalog_sources(term, size, unit, acceptable)
+        if not sources and ingredient_id:
+            aliases = food_graph.ALIASES.get(ingredient_id, ())
+            alternative = next((alias for alias in aliases if alias != term), None)
+            if alternative:
+                sources = catalog_sources(alternative, size, unit, acceptable)
     rows = []
     for source in sources:
         title, pack = source["title"], source["pack"]

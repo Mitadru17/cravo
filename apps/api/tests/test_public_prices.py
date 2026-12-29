@@ -353,3 +353,87 @@ def test_usal_and_vada_pav_have_complete_dated_planning_costs(client, monkeypatc
         assert home["checkout"] > 0
         assert home["per_serving"] > 0
         assert all(row["paise_per_kg"] is not None for row in home["rows"])
+
+
+def test_arbitrary_canonical_search_and_other_pack_sizes(client, monkeypatch):
+    from fastapi import HTTPException
+
+    from cravo import commerce
+
+    account(client)
+    client.put("/food/location", json={"city": "Bengaluru", "pincode": "560098"}).raise_for_status()
+    monkeypatch.setattr(public_prices, "today", lambda: date(2026, 12, 29))
+    monkeypatch.setattr(commerce, "today", lambda: date(2026, 12, 29))
+    monkeypatch.setattr(public_prices, "catalog_sources", lambda *_: [])
+    monkeypatch.setattr(public_prices, "web_page", lambda _: None)
+    monkeypatch.setattr(
+        commerce, "retailer_prices", lambda *_: (_ for _ in ()).throw(HTTPException(503, "Unavailable"))
+    )
+    monkeypatch.setattr(commerce, "nearby_groceries", lambda *args, **kwargs: None)
+    for term, key in [
+        ("Coconut meat (fresh)", "coconut"),
+        ("Red chilli (fresh)", "fdc-170106"),
+        ("Fresh curry leaves", "curry-leaves"),
+        ("Whole moong (dry)", "dry-moong"),
+        ("Ground mustard seed", "mustard-seed"),
+        ("Chickpea flour (besan)", "besan"),
+        ("Whole-wheat flour (atta)", "atta"),
+    ]:
+        result = client.get("/food/commerce/grocery-web", params={"q": term}).raise_for_status().json()
+        assert result["estimate"]["ingredient_id"] == key, term
+        assert result["items"], term
+        assert all(row["price"] > 0 and not row["near_pin"] for row in result["items"])
+    wrong = (
+        client.get("/food/commerce/grocery-web", params={"q": "Fresh curry leaves 10 g"})
+        .raise_for_status()
+        .json()
+    )
+    assert wrong["items"] == []
+    assert wrong["alternatives"] and all(row["pack_quantity"] != 10 for row in wrong["alternatives"])
+    unknown = (
+        client.get("/food/commerce/grocery-web", params={"q": "imaginary dragon berries"})
+        .raise_for_status()
+        .json()
+    )
+    assert unknown["estimate"] is None and not unknown["items"] and not unknown["alternatives"]
+
+
+def test_public_catalog_access_fails_closed_without_publish_permission(monkeypatch):
+    monkeypatch.setattr(public_prices, "PRODUCTION", True)
+    monkeypatch.delenv("REWALTO_PUBLIC_USE_CONFIRMED", raising=False)
+    monkeypatch.setattr(
+        public_prices.discovery,
+        "get_json",
+        lambda *_: (_ for _ in ()).throw(AssertionError("Unapproved request")),
+    )
+    assert public_prices.catalog_sources("some unfamiliar ingredient", None, None, lambda *_: True) == []
+
+
+def test_generic_cook_comparison_keeps_partial_prices_honest(client, monkeypatch):
+    from cravo import acquisition
+
+    account(client)
+    monkeypatch.setattr(acquisition, "today", lambda: date(2026, 12, 29))
+    for recipe in ("matar-paneer", "bengali-chicken-curry"):
+        result = (
+            client.post(
+                "/food/compare",
+                json={"recipe_id": recipe, "cap": 30000, "minutes": 90, "local_minutes": 10},
+            )
+            .raise_for_status()
+            .json()
+        )
+        home = next(option for option in result["options"] if option["channel"] == "home")
+        assert home["checkout"] > 0
+        assert home["confidence"] == "estimate"
+    result = (
+        client.post(
+            "/food/compare",
+            json={"recipe_id": "goan-prawn-curry", "cap": 30000, "minutes": 90, "local_minutes": 10},
+        )
+        .raise_for_status()
+        .json()
+    )
+    home = next(option for option in result["options"] if option["channel"] == "home")
+    assert home["checkout"] is None
+    assert home["subtotal"] > 0 and home["missing"] and not home["feasible"]

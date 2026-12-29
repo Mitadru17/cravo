@@ -232,11 +232,9 @@ BENCHMARK_INGREDIENTS = {
 }
 
 
-def grocery_references(db, city, ingredient):
-    key = BENCHMARK_INGREDIENTS.get(ingredient)
-    if not key:
-        return []
-    name = ingredient.title()
+def grocery_references(db, city, ingredient, name=None):
+    key = BENCHMARK_INGREDIENTS.get(ingredient, ingredient)
+    name = name or ingredient.title()
     regional = market_rows(db, city, [{"id": key, "name": name}])
     result = [
         {
