@@ -202,6 +202,10 @@ def catalog_sources(term, size, unit, acceptable):
 
 def snapshot_source(source):
     """Keep a dated public reference when live data disappears; never refresh its expiry."""
+    if source.get("checked_at") and source["checked_at"][:10] > today().isoformat():
+        return None
+    if source.get("historical_reference") is True:
+        return "historical"
     expiry = source.get("expires")
     if not expiry:
         return None
@@ -376,7 +380,11 @@ def food_rows(query, selected, cap=None):
     known = [menu for menu in SOURCES["menus"] if menu["city"] == selected["city"]]
     area = menu_area(selected, known).casefold()
     if area == "sanjay nagar":
-        known = [menu for menu in known if "sanjay nagar" in menu["area"].casefold()]
+        known = [
+            menu
+            for menu in known
+            if "sanjay nagar" in menu["area"].casefold() or menu["vendor"] == "Restaurant websites"
+        ]
     elif selected["city"] == "Bengaluru" and selected["pincode"] in {"560059", "560060", "560098"}:
         known = [menu for menu in known if "sanjay nagar" not in menu["area"].casefold()]
     for menu in known + [{"vendor": "Magicpin", "url": url} for url in local_menus(selected, known)]:
@@ -389,16 +397,25 @@ def food_rows(query, selected, cap=None):
                 except (ValueError, KeyError, AttributeError, TypeError):
                     pass
         if source := snapshot_source(menu):
+            # A restaurant-owned indicative menu is a citywide reference,
+            # never a pincode-specific delivery or checkout availability claim.
+            menu_area_label = menu["area"]
+            if menu["vendor"] == "Restaurant websites":
+                if menu.get("pincode"):
+                    menu_area_label += " · " + menu["pincode"]
+                menu_area_label += " · Citywide menu reference"
             rows.extend(
                 {
                     **item,
                     "restaurant": menu["restaurant"],
-                    "area": menu["area"],
+                    "area": menu_area_label,
                     "source": source,
+                    "delivery_verified": False,
+                    "source_pincode": menu.get("pincode"),
                     "vendor": menu["vendor"],
                     "url": menu["url"],
                     "checked_at": menu.get("checked_at", ""),
-                    "expires": menu["expires"],
+                    "expires": menu.get("expires"),
                 }
                 for item in menu["items"]
             )

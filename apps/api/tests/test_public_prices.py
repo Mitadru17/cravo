@@ -466,3 +466,47 @@ def test_home_time_minimum_without_pickup_and_complete_with_manual_pickup(client
     home = next(row for row in data["options"] if row["channel"] == "home")
     assert home["minutes_min"] == home["minutes"] == 49
     assert home["acquisition"] == 15
+
+
+def test_restaurant_owned_menu_refs_are_citywide_not_delivery_quotes(client, monkeypatch):
+    account(client)
+    client.put(
+        "/food/location", json={"city": "Bengaluru", "area": "Mylasandra", "pincode": "560098"}
+    ).raise_for_status()
+    monkeypatch.setattr(public_prices, "today", lambda: date(2026, 12, 29))
+    monkeypatch.setattr(public_prices, "web_page", lambda _: None)
+    monkeypatch.setattr(public_prices, "local_menus", lambda *_: [])
+    rows = (
+        client.get("/food/commerce/food-web", params={"q": "palak paneer"})
+        .raise_for_status()
+        .json()["items"]
+    )
+    cafe = next(row for row in rows if row["restaurant"] == "Shastry's Cafe")
+    assert cafe["price"] == 18000 and cafe["source"] == "indexed"
+    assert cafe["source_pincode"] == "560097"
+    assert "Citywide menu reference" in cafe["area"]
+    assert cafe["delivery_verified"] is False
+    assert cafe["checked_at"] == "2026-12-29"
+    assert cafe["url"] == "https://www.shastryscafe.com/menu/north-indian/palak-paneer"
+    for dish in ("matar paneer", "aloo gobi", "masala dosa", "veg fried rice", "jeera rice"):
+        results = (
+            client.get("/food/commerce/food-web", params={"q": dish}).raise_for_status().json()["items"]
+        )
+        assert any(row["restaurant"] == "Shastry's Cafe" and row["price"] > 0 for row in results), dish
+    rows = (
+        client.get("/food/commerce/food-web", params={"q": "chicken biryani"})
+        .raise_for_status()
+        .json()["items"]
+    )
+    paradise = [row for row in rows if row["restaurant"] == "Paradise Biryani"]
+    assert paradise and all(
+        row["source"] == "historical" and not row["delivery_verified"] for row in paradise
+    )
+    assert all(row["source_pincode"] is None and "BEL Road" in row["area"] for row in paradise)
+    monkeypatch.setattr(public_prices, "today", lambda: date(2026, 12, 28))
+    rows = (
+        client.get("/food/commerce/food-web", params={"q": "palak paneer"})
+        .raise_for_status()
+        .json()["items"]
+    )
+    assert not any(row["restaurant"] == "Shastry's Cafe" for row in rows)

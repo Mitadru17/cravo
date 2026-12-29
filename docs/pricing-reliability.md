@@ -68,3 +68,24 @@ query, alternate pack sizes and both complete and partial recipe cost totals.
   tomato, onion, cucumber, banana, garlic, ginger, carrot, coriander and eggs.
   Source page links and pack quantities are shown; the reviewed date is not a
   guarantee of location-specific stock, delivery, or the currently charged price.
+
+## Restaurant-owned menu references (29 December 2026)
+
+Reviewed a limited set of factual menu item names and indicative prices from
+[Shastry's Cafe](https://www.shastryscafe.com/menu/north-indian/palak-paneer)
+(Sahakar Nagar, Bengaluru 560097), including Palak Paneer ₹180 and selected
+curries, breakfast, rice and Indo-Chinese items. Links go to the relevant
+restaurant pages; no menu photography, descriptions, artwork or customer data
+have been copied. The cafe's website warns its published prices may vary.
+Reviewed 29 December is the observation/review date, not a guarantee of when
+the restaurant last changed prices.
+
+The [Paradise BEL Road published PDF](https://www.paradisefoodcourt.in/images/menu/bengaluru/bel/bel-Express-Menu.pdf#page=2)
+has an unknown original date and references older delivery services, so its
+selected factual prices are shown as historical references only, never counted
+as current budget or delivery options. No invented postal code or publication
+date. The official Empire RR Nagar / Rajathagiri Kengeri sites did not expose
+an address-free reliably priced menu during review; their pricing is left
+unknown rather than invented. There is no expanded unauthorised Zomato or
+Swiggy integration. Every direct restaurant result is labeled citywide,
+and stock/delivery/fees/checkout are unverified.

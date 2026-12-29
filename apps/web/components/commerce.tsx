@@ -68,7 +68,7 @@ function useWebPrices<T>(route:string, query:string, scope:string, cap?:number|n
 }
 
 function webScope(row: PublicPrice, pin?:string) {
-  if (row.source === "historical") return "Historical reference"+(row.expires ? " · expired "+dateLabel(row.expires,{day:"numeric",month:"short",year:"numeric"}) : "")+" · Not a live price";
+  if (row.source === "historical") return "Historical reference"+(row.expires ? " · expired "+dateLabel(row.expires,{day:"numeric",month:"short",year:"numeric"}) : row.checked_at ? " · reviewed "+dateLabel(row.checked_at,{day:"numeric",month:"short",year:"numeric"}) : "")+" · Not a live price";
   if (row.source === "indexed") return "Published price snapshot"+(row.checked_at ? " · "+dateLabel(row.checked_at) : "")+" · Delivery unverified";
   return (pin ? "Web check near " + pin : "Public web price · Delivery unverified") +
     (row.checked_at ? " · " + dateLabel(row.checked_at) : "");
@@ -432,7 +432,7 @@ function PreparedSearch({ query, cap }: {query: string; cap: string}) {
         id:[row.vendor,row.restaurant,row.title].join(":"), title:row.title, amount:row.price, provider,
         restaurant:row.restaurant, area:row.area, image:row.image, url:row.url,
         historical:row.source === "historical",
-        label:row.source === "historical" ? webScope(row) : row.source === "indexed" ? "Indexed public menu"+(row.checked_at ? " · "+dateLabel(row.checked_at) : "")+" · Delivery unverified" : "Public menu · " + dateLabel(row.checked_at),
+        label:row.source === "historical" ? webScope(row) : row.source === "indexed" ? (row.vendor === "Restaurant websites" ? "Restaurant published menu reference" : "Indexed public menu")+(row.checked_at ? " · reviewed "+dateLabel(row.checked_at) : "")+" · Delivery/fees unverified" : "Public menu · " + dateLabel(row.checked_at),
       })),
     ].sort((a,b) => a.amount-b.amount);
     return {provider,offers};
