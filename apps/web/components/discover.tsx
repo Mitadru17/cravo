@@ -96,7 +96,7 @@ export function RecipeIngredientCard({ part, servings, onLeave, price, observed 
 }) {
   const amount = part.grams == null ? part.measure : Math.round(part.grams * servings * 10) / 10 + " g";
   const needed = part.grams == null ? null : Math.round(part.grams * servings * 10) / 10;
-  const stock = part.pantry;
+  const stock = typeof part.pantry==="number" && Number.isFinite(part.pantry) ? part.pantry : undefined;
   const enough = stock !== undefined && needed != null && stock >= needed;
   const shortage = needed == null || stock === undefined ? null : Math.max(0, Math.round((needed - stock) * 10) / 10);
   const missingQuery = shortage !== null && shortage > 0 ? {q:part.name.split(" (")[0],required_g:Math.ceil(shortage)} : null;

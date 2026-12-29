@@ -70,9 +70,9 @@ function useWebPrices<T>(route:string, query:string, scope:string, cap?:number|n
 
 function webScope(row: PublicPrice, pin?:string) {
   if (row.source === "historical") return "Historical reference"+(row.checked_at ? " · reviewed "+dateLabel(row.checked_at,{day:"numeric",month:"short",year:"numeric"}) : " · Date not recorded")+" · Not a live price";
-  if (row.source === "indexed") return "Published price snapshot"+(row.checked_at ? " · "+dateLabel(row.checked_at) : "")+" · Delivery unverified";
+  if (row.source === "indexed") return "Published price snapshot"+(row.checked_at ? " · "+dateLabel(row.checked_at,{day:"numeric",month:"short",year:"numeric"}) : "")+" · Delivery unverified";
   return (pin ? "Web check near " + pin : "Public web price · Delivery unverified") +
-    (row.checked_at ? " · " + dateLabel(row.checked_at) : "");
+    (row.checked_at ? " · " + dateLabel(row.checked_at,{day:"numeric",month:"short",year:"numeric"}) : "");
 }
 
 function productKey(offer: Offer) {
@@ -245,7 +245,7 @@ function GrocerySearch({ query, amount, account }: {query: string;amount:number;
           <option value="">All retailers</option>{retailers.map(group=><option key={group.key} value={group.key}>{group.vendor}</option>)}</select></label>
           <label>Sort<select value={sort} onChange={event=>setSort(event.target.value)}><option value="match">Best match</option><option value="price">Pack price</option><option value="latest">Latest observation</option></select></label></div>
       </div>
-      <div className="retailer-groups" aria-label="Retailer pack prices">{groups.map(group=>{
+      <div className="retailer-groups" role="group" aria-label="Retailer pack prices">{groups.map(group=>{
         const supported=groceryStores.find(([,vendor])=>retailerKey(vendor)===group.key);
         const check=supported && checks[supported[0]]?.query===query ? checks[supported[0]] : undefined;
         const checking=!!check&&!check.result&&!check.error;
@@ -282,7 +282,7 @@ function GrocerySearch({ query, amount, account }: {query: string;amount:number;
               <OfferPicture title={offer.title} image={offer.image}/>
               <div className="retailer-pack-copy"><strong>{offer.title}</strong><span className="retailer-pack-size">{[offer.brand,offer.pack].filter(Boolean).join(" · ")}</span>
                 {nearby&&<small><MapPin size={13}/>{[offer.area,offer.pincode,offer.distance_km!=null&&`about ${offer.distance_km.toLocaleString("en-IN",{maximumFractionDigits:1})} km away`].filter(Boolean).join(" · ")}</small>}
-                <small>{offer.available===false?"Out of stock when observed":offer.available===true?"In stock when observed":"Stock unknown"} · {offer.fresh?"Observed ":"Older price · "}{dateLabel(offer.observed_at)}</small></div>
+                <small>{offer.available===false?"Out of stock when observed":offer.available===true?"In stock when observed":"Stock unknown"} · {offer.fresh?"Observed ":"Older price · "}{dateLabel(offer.observed_at,{day:"numeric",month:"short",year:"numeric"})}</small></div>
               <div className="retailer-pack-price"><strong>{offer.price==null?"Unavailable":cash(offer.price)}</strong>
                 {offer.price!=null&&offer.mrp!=null&&offer.mrp>offer.price&&<del>{cash(offer.mrp)}</del>}
                 {offer.price!=null&&offer.pack_quantity&&<small>{cash(Math.ceil(offer.price*(offer.pack_unit==="each"?1:1000)/offer.pack_quantity))}/{offer.pack_unit==="g"?"kg":offer.pack_unit==="ml"?"L":"item"}</small>}</div>
