@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowLeft, ArrowRight, ArrowUpRight, Beef, Bookmark, Check, Clock3, Flame, Leaf, Plus, SlidersHorizontal, Utensils, XCircle } from "lucide-react";
+import { ArrowLeft, ArrowRight, ArrowUpRight, Beef, Bookmark, Check, Clock3, Flame, Leaf, MapPin, Plus, ShoppingBasket, SlidersHorizontal, Utensils, XCircle } from "lucide-react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -99,19 +99,24 @@ export function RecipeIngredientCard({ part, servings, onLeave, price, observed 
   const stock = part.pantry;
   const enough = stock !== undefined && needed != null && stock >= needed;
   const shortage = needed == null || stock === undefined ? null : Math.max(0, Math.round((needed - stock) * 10) / 10);
+  const missingQuery = shortage !== null && shortage > 0 ? {q:part.name.split(" (")[0],required_g:Math.ceil(shortage)} : null;
   return <div className={"ingredient-card " + (shortage == null ? "" : enough ? styles.stockAvailable : styles.stockMissing)}>
     <FoodImage food={part} ingredient />
     <div>
       {part.id ? <Link href={"/recipes?ingredient=" + part.id} onClick={onLeave} className="text-button">{part.name} <ArrowUpRight size={13} /></Link> :
         <strong>{part.name}</strong>}
       {amount && <small>{amount}</small>}
-      {part.grams != null && part.pantry !== undefined && !enough && <Link className="text-button ingredient-buy" onClick={onLeave}
-        href={{pathname:"/compare",query:{q:part.name.split(" (")[0],required_g:Math.ceil(part.grams * servings - part.pantry)}}}>Compare packs <ArrowUpRight size={13} /></Link>}
       {shortage !== null && <span className={styles.stockBadge}>{enough ? <Check size={14} /> : <XCircle size={14} />}{enough ? "Available" : "Missing " + shortage + " g"}</span>}
       {stock !== undefined && <small>{stock} g in pantry{needed !== null ? ` · ${needed} g needed` : ""}</small>}
       {price != null && <small>{cash(price * servings)} est.{observed && " · " + dateLabel(observed)}</small>}
       {part.nutrients?.protein != null && <small>{part.nutrients.protein} g protein per 100 g</small>}
     </div>
+    {missingQuery && <div className="ingredient-buy-actions">
+      <Link className="button secondary ingredient-buy" onClick={onLeave} href={{pathname:"/compare",query:missingQuery}}>
+        <ShoppingBasket size={15} /> Compare online packs <ArrowUpRight size={13} /></Link>
+      <Link className="button secondary ingredient-buy ingredient-local" onClick={onLeave} href={{pathname:"/markets",query:missingQuery}}>
+        <MapPin size={15} /> Find nearby kirana <ArrowUpRight size={13} /></Link>
+    </div>}
   </div>;
 }
 
