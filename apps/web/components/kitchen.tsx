@@ -31,12 +31,13 @@ export function ContextSettings({ notices = false, onSaved }: { notices?: boolea
   const [message, setMessage] = useState("");
   useEffect(() => {
     const stop = new AbortController();
-    api<Context>("food/context", "GET", undefined, stop.signal).then(row => {setContext(row);setError("");})
-      .catch(failure => {if (!stop.signal.aborted) setError(failure.message);});
-    return () => stop.abort();
+    const timer=window.setTimeout(()=>{setError("Location and reminder preferences are taking longer than expected. Try again.");stop.abort();},15_000);
+    api<Context>("food/context", "GET", undefined, stop.signal).then(row => {if(!stop.signal.aborted){setContext(row);setError("");}})
+      .catch(failure => {if (!stop.signal.aborted) setError(failure.message);}).finally(()=>window.clearTimeout(timer));
+    return () => {window.clearTimeout(timer);stop.abort();};
   }, [attempt]);
   return <section className="surface context-settings"><h2>{notices ? "Delivery preferences" : "Local food preferences"}</h2>
-    {error ? <><Alert>{error}</Alert><button className="button secondary" onClick={() => setAttempt(attempt + 1)}>Try again</button></> :
+    {error ? <><Alert>{error}</Alert><button className="button secondary" onClick={() => {setError("");setAttempt(value=>value+1);}}>Try again</button></> :
       !context ? <p role="status">Loading preferences…</p> :
       <AsyncForm action={async form => {
         const updated = notices ? {...context,timezone:String(form.get("timezone")).trim(),

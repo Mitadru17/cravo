@@ -40,6 +40,18 @@ export function NutritionSummary({ summary, target, showTarget = true, onTarget,
   const macroTotal = macroData.slice(0,3).reduce((sum, item) => sum + item.value, 0);
   const icons = [Dumbbell,Wheat,Droplets,Leaf];
   const selectedMacro = macroData.find(item => item.key === selected)!;
+  // Fibre is part of total carbohydrate. Split its arc inside carbs so the
+  // complete ring remains protein + carbs + fat, never protein + carbs + fat + fibre.
+  const fibreArc = Math.min(Math.max(0,summary.fibre),Math.max(0,summary.carbs));
+  const macroSegments = [
+    {id:"protein",value:summary.protein,color:insightColors[0]},
+    {id:"carbs",value:Math.max(0,summary.carbs-fibreArc),color:insightColors[1]},
+    {id:"fibre",value:fibreArc,color:insightColors[3]},
+    {id:"fat",value:summary.fat,color:insightColors[2]},
+  ].map(item=>{
+    const active=selected===item.id || selected==="carbs" && item.id==="fibre";
+    return {...item,active,muted:!active};
+  });
   return <div className={styles.summary}>
     <div className={styles.energyRow}>
       <InsightRing segments={hasTarget && !uncertain ? [{value:summary.calories,color:"#286a58"}] : []}
@@ -59,13 +71,14 @@ export function NutritionSummary({ summary, target, showTarget = true, onTarget,
     {uncertain && <p className={styles.warning} role="note">{summary.incomplete_count} {summary.incomplete_count === 1 ? "meal has" : "meals have"} missing or unverified nutrition data. Totals may be incomplete.{hasTarget ? " Remaining calories cannot be estimated reliably." : ""}</p>}
     <div className={styles.composition}>
       <div className={styles.macroGraph}>
-        <InsightRing segments={macroData.slice(0,3).map(item=>({value:item.value,color:item.color}))} total={macroTotal}
-          label={`Macro distribution by logged grams: ${macroData.slice(0,3).map(item=>item.label+" "+number.format(item.value)+" g").join(", ")}. Fibre ${number.format(summary.fibre)} g is included in carbohydrates and not counted again.`}>
+        <InsightRing segments={macroSegments} total={macroTotal}
+          label={`Macro distribution by logged grams: ${macroData.slice(0,3).map(item=>item.label+" "+number.format(item.value)+" g").join(", ")}. Fibre ${number.format(summary.fibre)} g is included in carbohydrates and not counted again. Selected ${selectedMacro.label}: ${number.format(selectedMacro.value)} g.`}>
           <strong>{number.format(selectedMacro.value)}g</strong><small>{selectedMacro.label}</small>
         </InsightRing>
         <div className={styles.macroLegend}><strong>Macro mix</strong><small>By logged grams</small>
           {macroData.slice(0,3).map(item=><span key={item.key}><i style={{background:item.color}} />{item.label}<b>{macroTotal?Math.round(item.value/macroTotal*100):0}%</b></span>)}
-          <small>Fibre is part of carbs.</small>
+          <span className={styles.fibreNote}><i style={{background:insightColors[3]}} />Fibre within carbs<b>{number.format(fibreArc)} g</b></span>
+          {summary.fibre>fibreArc && <small>Fibre arc capped at recorded carbs.</small>}
         </div>
       </div>
       <div className={styles.macros}>{macroData.map(({key,label,value,color},index) => {
@@ -74,7 +87,7 @@ export function NutritionSummary({ summary, target, showTarget = true, onTarget,
           <Icon size={17} /><span>{label}</span><strong>{number.format(value)} <small>g</small></strong>
         </motion.button>;
       })}</div>
-      <p className={styles.macroDetail} aria-live="polite"><span style={{background:selectedMacro.color}} />{selectedMacro.label}: {number.format(selectedMacro.value)} g in logged portions{selected === "fibre" ? " · shown separately" : macroTotal ? ` · ${Math.round(selectedMacro.value / macroTotal * 100)}% of protein, carb and fat grams` : ""}</p>
+      <p className={styles.macroDetail} aria-live="polite"><span style={{background:selectedMacro.color}} />{selectedMacro.label}: {number.format(selectedMacro.value)} g in logged portions{selected === "fibre" ? " · highlighted within carbohydrate grams" : macroTotal ? ` · ${Math.round(selectedMacro.value / macroTotal * 100)}% of protein, carb and fat grams` : ""}</p>
     </div>
     <div className={styles.footer}>
       <p className="muted">{summary.count === 0 ? "No meals logged for this date." : `${summary.count} ${summary.count === 1 ? "meal" : "meals"} logged · estimated nutrition.`}</p>

@@ -48,3 +48,39 @@ test("confirmed expense changes the visible dashboard ring and accessible percen
   const after=Number(await ring.getAttribute("aria-valuenow"));
   await expect.poll(arcLength).toBeGreaterThan((after-.6)/100*2*Math.PI*51);
 });
+
+test("macro selectors highlight the correct arc, with fibre contained inside carbohydrates", async ({page})=>{
+  await page.setViewportSize({width:1366,height:768});
+  await page.goto("/demo");
+  await page.getByRole("button",{name:"Open demo"}).click();
+  const nutrition=page.locator("section").filter({has:page.getByRole("heading",{name:"Nutrition today"})});
+  const ring=nutrition.getByRole("img",{name:/Macro distribution by logged grams/});
+  await expect(ring).toBeVisible();
+  await nutrition.getByRole("button",{name:/Carbs/}).click();
+  await expect(ring).toHaveAccessibleName(/Selected Carbs:/);
+  await expect(ring.locator('[data-segment="carbs"]')).toHaveAttribute("data-selected","true");
+  await expect(ring.locator('[data-segment="fibre"]')).toHaveAttribute("data-selected","true");
+  await expect(ring.locator('[data-segment="fat"]')).toHaveAttribute("data-selected","false");
+  await nutrition.getByRole("button",{name:/Fibre/}).click();
+  await expect(ring).toHaveAccessibleName(/Selected Fibre:/);
+  await expect(ring.locator('[data-segment="carbs"]')).toHaveAttribute("data-selected","false");
+  await expect(ring.locator('[data-segment="fibre"]')).toHaveAttribute("data-selected","true");
+  await expect.poll(()=>ring.locator('[data-segment="fibre"]').evaluate(el=>Number.parseFloat(getComputedStyle(el).strokeWidth))).toBeGreaterThan(12);
+  await page.setViewportSize({width:390,height:844});
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+});
+
+test("settings recover from a failed resource request without leaving the page",async({page})=>{
+  let failed=false;
+  await page.route("**/api/food/preferences",route=>{
+    if(route.request().method()==="GET"&&!failed){failed=true;return route.fulfill({status:503,contentType:"application/json",body:JSON.stringify({detail:"Temporary interruption"})});}
+    return route.continue();
+  });
+  await page.goto("/demo");
+  await page.getByRole("button",{name:"Open demo"}).click();
+  await page.getByRole("link",{name:"Profile settings"}).click();
+  await page.getByRole("button",{name:"Food & taste"}).click();
+  await expect(page.getByRole("alert").filter({hasText:"Temporary interruption"})).toBeVisible();
+  await page.getByRole("button",{name:"Retry food preferences"}).click();
+  await expect(page.getByRole("group",{name:"Favorite cuisines"})).toBeVisible();
+});

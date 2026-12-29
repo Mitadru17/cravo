@@ -7,8 +7,9 @@ import { Alert, AsyncForm } from "./common";
 import { api } from "./data";
 import { type DadiPreferences, setDadiPreferences, useDadiPreferences } from "./dadi-settings";
 import { LocationButton } from "./shopping-location";
-import { ProductSearch } from "./food-picker";
+import dynamic from "next/dynamic";
 import { VisualChoice } from "./visual-choice";
+const ProductSearch = dynamic(()=>import("./food-picker").then(module=>module.ProductSearch),{loading:()=> <p role="status" className="muted">Loading ingredient search…</p>});
 
 type Taste = {
   favorites: string[]; dislikes: string[]; cuisines: string[]; names: Record<string, string>;
@@ -18,17 +19,20 @@ export function TastePanel() {
   const [value, setValue] = useState<Taste>();
   const [cuisineDraft, setCuisineDraft] = useState("");
   const [error, setError] = useState("");
+  const [attempt,setAttempt] = useState(0);
   const [message, setMessage] = useState("");
   const [picking, setPicking] = useState<"favorites" | "dislikes">();
   useEffect(() => {
     const stop = new AbortController();
-    api<Taste>("food/preferences", "GET", undefined, stop.signal).then(row => {setValue(row);setCuisineDraft(row.cuisines.join(", "));})
-      .catch(failure => {if (!stop.signal.aborted) setError(failure.message);});
-    return () => stop.abort();
-  }, []);
+    const timer=window.setTimeout(()=>{setError("Food preferences are taking longer than expected. Try again.");stop.abort();},15_000);
+    api<Taste>("food/preferences", "GET", undefined, stop.signal).then(row => {
+      if(!stop.signal.aborted){setValue(row);setCuisineDraft(row.cuisines.join(", "));setError("");}
+    }).catch(failure => {if (!stop.signal.aborted) setError(failure.message);}).finally(()=>window.clearTimeout(timer));
+    return () => {window.clearTimeout(timer);stop.abort();};
+  }, [attempt]);
   return <section className="surface">
     <h2>Food preferences</h2>
-    {error && <Alert>{error}</Alert>}
+    {error && <><Alert>{error}</Alert><button type="button" className="button secondary" onClick={()=>{setError("");setAttempt(value=>value+1);}}>Retry food preferences</button></>}
     {!value && !error && <p role="status" className="muted">Loading food preferences…</p>}
     {value && <AsyncForm action={async form => {
       const saved = await api<Taste>("food/preferences", "PUT", {

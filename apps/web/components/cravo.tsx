@@ -34,9 +34,9 @@ const ProfileForm = dynamic(() => import("./forms").then(module=>module.ProfileF
 const LivingDadi = dynamic(() => import("./assistant").then(module => module.LivingDadi));
 const CommercePage = dynamic(() => import("./commerce").then(module => module.CommercePage), { loading: foodLoading });
 const MarketsPage = dynamic(() => import("./markets").then(module => module.MarketsPage), { loading: foodLoading });
-const PermissionCenter = dynamic(() => import("./preferences-center").then(module => module.PermissionCenter));
-const TastePanel = dynamic(() => import("./preferences-center").then(module => module.TastePanel));
-const ContextSettings = dynamic(() => import("./kitchen").then(module => module.ContextSettings));
+const PermissionCenter = dynamic(() => import("./preferences-center").then(module => module.PermissionCenter), {loading:()=> <section className="surface" role="status">Loading preferences…</section>});
+const TastePanel = dynamic(() => import("./preferences-center").then(module => module.TastePanel), {loading:()=> <section className="surface" role="status">Loading preferences…</section>});
+const ContextSettings = dynamic(() => import("./kitchen").then(module => module.ContextSettings), {loading:()=> <section className="surface" role="status">Loading preferences…</section>});
 const PantryImportPage = dynamic(() => import("./pantry-import").then(module => module.PantryImportPage), { loading: foodLoading });
 const PantryPage = dynamic(() => import("./kitchen").then(module => module.PantryPage), { loading: foodLoading });
 const PlanPage = dynamic(() => import("./kitchen").then(module => module.PlanPage), { loading: foodLoading });
