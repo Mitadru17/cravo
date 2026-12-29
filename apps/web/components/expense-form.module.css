@@ -5,7 +5,7 @@
 }
 .amountRow { display:flex; align-items:center; gap: 9px; margin: 3px 0 10px; }
 .amountRow > span { font-size: 1.65rem; font-weight: 550; }
-.amountRow input {
+.amountCard .amountRow input {
   width: 100%; min-width: 0; padding: 4px; background: transparent;
   font-size: clamp(1.8rem, 6vw, 2.45rem); font-weight: 700; font-variant-numeric: tabular-nums;
   color: var(--teal); border: 1px solid transparent; border-radius: 6px; line-height: 1.1;
@@ -47,7 +47,7 @@
 .calendar :global(.rdp-month_caption) {font-weight:700;}
 .calendar :global(.rdp-day_button):focus-visible {outline:2px solid var(--teal); outline-offset:1px;}
 .calendar small { margin-top:6px; }
-.form .submit {justify-self:stretch; justify-content:center; min-height:47px;}
+.form .submit {width:100%; justify-self:stretch; justify-content:center; min-height:47px;}
 @media (max-width: 350px) {
   .calendar :global(.rdp-root) {--rdp-day-width:30px;--rdp-day-height:30px;--rdp-day_button-width:28px;--rdp-day_button-height:28px;}
   .dateTrigger {gap:3px;}
