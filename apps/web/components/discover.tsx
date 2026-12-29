@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowLeft, ArrowRight, ArrowUpRight, Bookmark, Clock3, Flame, Plus, SlidersHorizontal, Utensils } from "lucide-react";
+import { ArrowLeft, ArrowRight, ArrowUpRight, Bookmark, Check, Clock3, Flame, Leaf, Plus, SlidersHorizontal, Utensils } from "lucide-react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -12,6 +12,7 @@ import { CookingSteps, RecipeVideos, SaveRecipe } from "./recipe-tools";
 import { FoodImage } from "./food-image";
 import { VisualSearch } from "./visual-search";
 import { DishSteps, DishValue, FoodPriceLink, type DishStep } from "./dish-detail";
+import styles from "./food-experience.module.css";
 
 export type CataloguePart = {
   id: string | null; name: string; grams: number | null; measure: string | null;
@@ -47,23 +48,29 @@ export function RecipeCard({ meal, onOpen, children }: {
 }) {
   const status = "status" in meal ? meal.status : "catalogued";
   const energy = "nutrition" in meal && meal.nutrition_complete !== false && Number.isFinite(meal.nutrition?.calories) ? Math.round(meal.nutrition.calories) : null;
-  return <article className="catalog-card">
+  return <article className={"catalog-card " + styles.recipeCard}>
     <div className="catalog-card-dish">
       <button className="catalog-card-main" type="button" onClick={onOpen} aria-label={"View " + meal.name}>
-        <FoodImage food={meal} />
+        <div className={styles.cardPhoto}>
+          <FoodImage food={meal} />
+          <span className={styles.photoBadges}>
+            {meal.minutes != null && <span><Clock3 size={14} /> {meal.minutes} min</span>}
+            {energy != null && <span title="Estimated calories per serving"><Flame size={14} /> {energy} kcal</span>}
+          </span>
+        </div>
         <span className="catalog-title">{meal.name} <ArrowUpRight size={18} /></span>
-      </button>
-      <div className="catalog-card-copy">
-        <span className="catalog-facts">
-          {meal.minutes != null && <span><Clock3 size={15} /> {meal.minutes} min</span>}
-          {energy != null && <span title="Estimated calories per serving"><Flame size={15} /> {energy} kcal</span>}
-          {meal.diet && <span>{diets[meal.diet]}</span>}
-          {"cuisine" in meal && meal.cuisine && <span>{meal.cuisine}</span>}
-          {status === "personal" && <span>My recipe</span>}
+        <span className="catalog-card-copy">
+          <span className={styles.cardTags}>
+            {meal.diet && <span><Leaf size={13} /> {diets[meal.diet]}</span>}
+            {"cuisine" in meal && meal.cuisine && <span>{meal.cuisine}</span>}
+            {status === "personal" && <span>My recipe</span>}
+          </span>
+          <span className={"catalog-price " + styles.cardPrice + (meal.cost == null || meal.pricing === "stale" ? " catalog-price-unverified" : "")}>
+            {meal.cost == null || meal.pricing === "stale" ? "Cost unverified" : <><strong>{cash(meal.cost)}</strong><small> est. / serving</small></>}
+            <span className={styles.viewCue}>Details <ArrowRight size={15} /></span>
+          </span>
         </span>
-        <span className={"catalog-price" + (meal.cost == null || meal.pricing === "stale" ? " catalog-price-unverified" : "")}>{meal.cost == null || meal.pricing === "stale" ? "Cost unverified" :
-          <><strong>{cash(meal.cost)}</strong> estimated / serving</>}</span>
-      </div>
+      </button>
     </div>
     {children}
   </article>;
@@ -209,6 +216,29 @@ function RecipeEditor({ onClose, onCreated }: { onClose: () => void; onCreated: 
   </Modal>;
 }
 
+// Each category uses an actual local dish photograph; this remains usable offline.
+const cuisineShelves = [
+  ["","All cuisines","thali"], ["North Indian","North Indian","rajma-rice-bowl"],
+  ["Bengali","Bengali","shorshe-machh"], ["Karnataka","Karnataka","bisi-bele-bath"],
+  ["Tamil Nadu","Tamil Nadu","ven-pongal"], ["Kerala","Kerala","appam"],
+  ["Gujarati","Gujarati","khaman-dhokla"], ["Maharashtrian","Maharashtrian","misal-pav"],
+  ["Punjabi","Punjabi","dal-makhani"], ["Telangana","Telangana","hyderabadi-biryani"],
+] as const;
+
+function CuisineShelf({ value, cuisines, onSelect }: { value:string; cuisines:string[]; onSelect:(value:string)=>void }) {
+  const available = cuisineShelves.filter(([key]) => !key || !cuisines.length || cuisines.includes(key));
+  return <section className={styles.cuisineSection} aria-label="Explore regional food">
+    <div className={styles.shelfHeading}><h3>Explore by region</h3><span>Pick a cuisine</span></div>
+    <div className={styles.cuisineShelf}>
+      {available.map(([key,label,photo]) => <button key={key} type="button" aria-pressed={value === key}
+        aria-label={"Browse " + label} className={styles.cuisineTile} onClick={() => onSelect(key)}>
+        <span className={styles.cuisineImage}><FoodImage food={{name:label,image:"/food/" + photo + ".webp"}} /></span>
+        <span className={styles.cuisineLabel}>{label}{value === key && <Check size={15} aria-hidden />}</span>
+      </button>)}
+    </div>
+  </section>;
+}
+
 const pageSize = 12;
 const panels = [["local", "Recipes"], ["ingredients", "Ingredients"], ["products", "Products"], ["saved", "Saved"]] as const;
 function pageNumber(input: string | null) {
@@ -352,6 +382,15 @@ function DiscoverView({ direct, media, cook, onMeal, identity }: Props & {
         placeholder={panel === "ingredients" ? "Try paneer, coriander or tamatar" : "Try chicken biryani or 10-minute kettle meals"}
         onPick={item => select({type:panel === "ingredients" ? "ingredient" : "recipe",id:item.id})}
         onSearch={q => window.history.pushState(null,"",url({q},true))} />}
+      {panel === "local" && <>
+        <CuisineShelf value={cuisine} cuisines={cuisines} onSelect={value => filter("cuisine",value)} />
+        <div className={styles.quickFilters} aria-label="Quick recipe filters">
+          <button type="button" aria-pressed={minutes === "15"} onClick={() => filter("minutes",minutes === "15" ? "" : "15")}><Clock3 size={16} /> 15 min or less</button>
+          <button type="button" aria-pressed={diet === "vegetarian"} onClick={() => filter("diet",diet === "vegetarian" ? "" : "vegetarian")}><Leaf size={16} /> Vegetarian</button>
+          <button type="button" aria-pressed={diet === "vegan"} onClick={() => filter("diet",diet === "vegan" ? "" : "vegan")}><Leaf size={16} /> Vegan</button>
+          {activeFilters > 0 && <button type="button" onClick={clearFilters}><SlidersHorizontal size={16} /> Reset</button>}
+        </div>
+      </>}
       {panel === "local" && <details className="catalog-filters"><summary><SlidersHorizontal size={16} /> Filters {activeFilters > 0 && <span className="filter-count">{activeFilters} active</span>}</summary>
         <div className="fields"><label>Diet<select value={diet} onChange={event => filter("diet",event.target.value)}>
           <option value="">Any diet</option>{Object.entries(diets).filter(([id]) => id !== "omnivore").map(([id, name]) => <option key={id} value={id}>{name}</option>)}</select></label>

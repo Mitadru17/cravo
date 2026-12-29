@@ -1,7 +1,7 @@
 "use client";
 
 import { dadiCue } from "./dadi-settings";
-import { ArrowRight, Clock3, CookingPot, Flame, Leaf, Sparkles, ThumbsDown, ThumbsUp, Utensils, Wallet, Zap } from "lucide-react";
+import { ArrowRight, Clock3, CookingPot, Flame, Leaf, Minus, Plus, Sparkles, ThumbsDown, ThumbsUp, Utensils, Wallet, Zap } from "lucide-react";
 import { motion, useReducedMotion } from "motion/react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -12,6 +12,7 @@ import { RecipeIngredientCard } from "./discover";
 import { EmbeddedComparison } from "./intent";
 import { DishSteps, DishValue, FoodPriceLink, type DishStep } from "./dish-detail";
 import { VisualSearch } from "./visual-search";
+import styles from "./food-experience.module.css";
 import { api, cash, diets, paise, tools, values, type Meal, type Profile, type Result } from "./data";
 
 export function CheckIn({ profile, onResult, onMeal }: {
@@ -111,9 +112,9 @@ export function RecipeDetail({ meal, identity, onClose, onSaved, onOpen }: {
   }
   return <Modal title={meal.name} onClose={onClose} wide variant="dish-dialog">
     <DishSteps step={step} onStep={setStep} />
-    {step === "overview" && <><div className="recipe-intro">
+    {step === "overview" && <><div className={"recipe-intro " + styles.recipeHero}>
       <MealImage meal={meal} />
-      <div><p>{meal.description}</p>
+      <div className={styles.recipeSummary}><p>{meal.description}</p>
         <div className="meal-facts"><span><Clock3 size={16} /> {meal.minutes} min</span>
           <span><Utensils size={16} /> {servings} serving{servings === 1 ? "" : "s"}</span><span><Leaf size={16} /> {diets[meal.diet]}</span></div>
         <p className="muted">{meal.equipment.length ? meal.equipment.map(key => tools[key]).join(", ") : "No cooking equipment"} · {meal.serving_grams} g ingredients per serving</p>
@@ -126,17 +127,26 @@ export function RecipeDetail({ meal, identity, onClose, onSaved, onOpen }: {
       <button type="button" className="button secondary" onClick={() => setStep("ingredients")}>Browse ingredients <ArrowRight size={16} /></button>
       <button type="button" className="button secondary" onClick={() => setStep("value")}>Cook vs order <ArrowRight size={16} /></button>
     </div></>}
-    <div className="recipe-toolbar">
-      <label>Servings<select value={servings} onChange={event=>setServings(Number(event.target.value))}>
-        {Array.from({length:10},(_,index)=><option key={index} value={index+1}>{index+1}</option>)}</select></label>
+    <div className={"recipe-toolbar " + styles.servingToolbar}>
+      <div className={styles.servingControl}>
+        <button type="button" className={styles.servingButton} aria-label="Decrease servings" disabled={servings === 1} onClick={() => setServings(value => Math.max(1,value-1))}><Minus size={17} /></button>
+        <label>Servings<select value={servings} onChange={event=>setServings(Number(event.target.value))}>
+          {Array.from({length:10},(_,index)=><option key={index} value={index+1}>{index+1}</option>)}</select></label>
+        <button type="button" className={styles.servingButton} aria-label="Increase servings" disabled={servings === 10} onClick={() => setServings(value => Math.min(10,value+1))}><Plus size={17} /></button>
+      </div>
       <SaveRecipe recipe={meal.id} initial={meal.saved} />
       <Link href={"/plan?recipe="+meal.id} className="text-button" onClick={onClose}>Add to plan</Link>
     </div>
-    {step === "overview" && <><div className="recipe-stats">
-      <div><small>Est. ingredient cost</small><strong>{meal.cost === null ? "Unavailable" : cash(meal.cost*servings)}</strong></div>
-      {meal.nutrition_complete !== false && <><div><small>Energy</small><strong>{portion(meal.nutrition.calories)} kcal</strong></div>
-      <div><small>Protein</small><strong>{portion(meal.nutrition.protein)} g</strong></div>
-      <div><small>Fibre</small><strong>{portion(meal.nutrition.fibre)} g</strong></div></>}
+    {step === "overview" && <><div className={styles.nutritionPanel}>
+      <div className={styles.shelfHeading}><h3>Meal at a glance</h3><span>Estimate for {servings} {servings === 1 ? "serving" : "servings"}</span></div>
+      <div className={styles.recipeMetrics}>
+        <div><Wallet size={20} aria-hidden /><small>Ingredient cost</small><strong>{meal.cost === null ? "Unavailable" : cash(meal.cost*servings)}</strong></div>
+        {meal.nutrition_complete !== false && <>
+          <div><Flame size={20} aria-hidden /><small>Calories</small><strong>{portion(meal.nutrition.calories)} <em>kcal</em></strong></div>
+          <div><Utensils size={20} aria-hidden /><small>Protein</small><strong>{portion(meal.nutrition.protein)} <em>g</em></strong></div>
+          <div><Leaf size={20} aria-hidden /><small>Fibre</small><strong>{portion(meal.nutrition.fibre)} <em>g</em></strong></div>
+        </>}
+      </div>
     </div>
     {meal.projected_balance != null && servings === 1 && <p className="muted">Estimated balance after this meal: {cash(meal.projected_balance)}.</p>}
     {meal.pricing !== "estimated" && <Alert>{meal.pricing === "stale" ? "This price estimate is out of date." : "Some ingredient prices are missing."}</Alert>}
