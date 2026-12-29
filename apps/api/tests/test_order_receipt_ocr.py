@@ -1,4 +1,6 @@
-from test_cravo import account
+from uuid import uuid4
+
+from test_cravo import account, budget
 
 from cravo.pantry_import import order_pack, order_price
 
@@ -77,3 +79,31 @@ def test_pack_and_money_uncertainty():
     assert order_price("Milk ₹2128")[0] == 212800
     assert order_price("Milk 2128")[1] == [12800, 212800]
     assert order_price("Milk 3249")[1] == [24900, 324900]
+
+
+def test_explicit_price_and_qty_edits_can_save_without_inventing_bill_difference(client):
+    account(client)
+    budget(client)
+    draft = preview(client, OCR_NOISE)
+    fields = {"name", "classification", "included", "ingredient_id", "quantity", "unit", "amount"}
+    reviewed = [{key: value for key, value in row.items() if key in fields} for row in draft["items"]]
+    request = {
+        "method": "order", "request_key": str(uuid4()), "confirmed_purchase": True,
+        "items": reviewed, "record_expense": True, "expense_amount": 37700,
+    }
+    # The preview has no confirmed item prices; saving cannot pretend otherwise.
+    assert client.post("/food/inventory/confirm", json=request).status_code == 422
+    assert client.get("/food/inventory").json() == []
+    assert client.get("/expenses").json() == []
+
+    # A legitimate correction to the checked receipt is always accepted. The
+    # scanned bill total is independent evidence, not silently added to food.
+    reviewed[0].update(quantity=2000, unit="g", amount=12800)
+    reviewed[1].update(quantity=6, unit="each", amount=24900)
+    saved = client.post("/food/inventory/confirm", json=request).raise_for_status().json()
+    assert saved["stock_count"] == 2
+    assert saved["food_total"] == 37700
+    assert sum(row["amount"] for row in client.get("/expenses").json()) == 37700
+    stock = {row["name"]: row for row in client.get("/food/inventory").json()}
+    assert stock["Mosambi Regular"]["quantity"] == 2000
+    assert stock["Pomegranate"]["quantity"] == 6
