@@ -49,6 +49,8 @@ test("register, set constraints, log and update meal preferences", async ({ page
   await details.getByRole("button", { name: "Log this meal" }).click();
   await details.getByLabel("Also record actual spending").check();
   await details.getByLabel("Actual amount spent").fill("250");
+  await expect(details.getByRole("button", { name: "Confirm meal and expense" })).toBeDisabled();
+  await details.getByLabel("I confirm this is what I spent.").check();
   await details.getByRole("button", { name: "Confirm meal and expense" }).click();
   await expect(page.getByRole("status").filter({ hasText: "Meal recorded." })).toBeVisible();
 
