@@ -14,7 +14,7 @@ test("landing reflects authenticated session and signs out without opening anoth
   await expect(page.getByText("Aarav",{exact:true}).first()).toBeVisible();
   await expect(page.getByRole("link",{name:"Sign in",exact:true})).toHaveCount(0);
   await expect(page.getByRole("link",{name:"Try the demo"})).toHaveCount(0);
-  await page.getByRole("button",{name:"Account menu"}).click();
+  await page.locator(".landing-account summary").click();
   await expect(page.getByRole("button",{name:"Sign out",exact:true})).toBeVisible();
   await page.locator(".landing-account-menu").getByRole("link",{name:"Go to Dashboard"}).click();
   await expect(page).toHaveURL(/\/today$/);
@@ -22,7 +22,7 @@ test("landing reflects authenticated session and signs out without opening anoth
   await expect(page).toHaveURL(/\/today$/);
   expect((await (await page.request.get("/api/me")).json()).email).toBe(first.email);
   await page.goto("/");
-  await page.getByRole("button",{name:"Account menu"}).click();
+  await page.locator(".landing-account summary").click();
   await page.getByRole("button",{name:"Sign out",exact:true}).click();
   await expect(page.getByRole("link",{name:"Sign in",exact:true})).toBeVisible();
   expect((await page.request.get("/api/me")).status()).toBe(401);
