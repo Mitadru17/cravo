@@ -1,11 +1,11 @@
 "use client";
 
-import { ArrowRight, MessageCircle, Mic, RotateCcw, Send, Volume2, VolumeX } from "lucide-react";
+import { ArrowRight, MessageCircle, Mic, RotateCcw, Send, Volume2, VolumeX, X } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { DadiVisual, type DadiState } from "./dadi";
 import { dadiCue, setDadiPreferences, speechLocale, useDadiPreferences, type DadiCue } from "./dadi-settings";
-import { Alert, MealList, Modal } from "./common";
+import { Alert, MealList } from "./common";
 import { api, type Meal } from "./data";
 import { navPaths, type Action } from "./phase3-data";
 import { useDictation } from "./voice";
@@ -20,6 +20,8 @@ export function LivingDadi({ view, blocked, onMeal, onExpense }: {view:string;bl
   const [caption, setCaption] = useState("");
   const [chat, setChat] = useState(false);
   const [chatDraft, setChatDraft] = useState("");
+  const opener = useRef<HTMLButtonElement>(null);
+  const closeButton = useRef<HTMLButtonElement>(null);
   const userGesture = useRef(false);
   const latest = useRef({message:"",time:0});
   const greeted = useRef(false);
@@ -116,29 +118,46 @@ export function LivingDadi({ view, blocked, onMeal, onExpense }: {view:string;bl
     return () => window.clearTimeout(timeout);
   }, [view, visible]);
 
+  useEffect(() => {
+    if (chat && !blocked) closeButton.current?.focus();
+  }, [chat, blocked]);
+
   if (prefs.mode === "hidden") return null;
   const muted = !prefs.readAloud;
-  return <><aside className="dadi-dock" aria-label="Dadi companion" hidden={blocked}>
+  function close() {
+    setChat(false);
+    window.requestAnimationFrame(() => opener.current?.focus({preventScroll:true}));
+  }
+  return <aside className={`dadi-dock ${styles.dock} ${chat ? styles.open : ""}`}
+    role={chat ? "dialog" : undefined} aria-label={chat ? "Ask Dadi" : "Dadi companion"} hidden={blocked}
+    onKeyDown={event => {if (chat && event.key === "Escape") {event.stopPropagation();event.preventDefault();close();}}}>
     {caption && prefs.guidance && !chat && <p className="dadi-bubble" role="status">{caption}</p>}
-    <button className="dadi-trigger" type="button" aria-haspopup="dialog" onClick={() => setChat(true)}>
-      <DadiVisual state={speaking && !muted ? "speaking" : animation} paused={blocked || chat} />
-      <span><MessageCircle size={14} aria-hidden /> Ask Dadi</span>
-    </button>
-    <button className="icon-button dadi-mute" type="button" aria-label={muted ? "Unmute Dadi" : "Mute Dadi"} aria-pressed={muted}
-      title={muted ? "Unmute Dadi" : "Mute Dadi"} onClick={() => {
-        if (!muted) {
-          window.speechSynthesis?.cancel();
-          currentSpeech.current = null;
-          setSpeaking(false);
-        }
-        userGesture.current = true;
-        setDadiPreferences({...prefs,readAloud:muted});
-      }}>
-      {muted ? <VolumeX size={15} /> : <Volume2 size={15} />}
-    </button>
-  </aside>
-    {chat && !blocked && <DadiChat view={view} draft={chatDraft} setDraft={setChatDraft} onClose={() => setChat(false)} onMeal={onMeal} onExpense={onExpense} />}
-  </>;
+    <div className={styles.header}>
+      <div className={styles.character}>
+        <DadiVisual state={speaking && !muted ? "speaking" : animation} paused={blocked} />
+      </div>
+      {chat ? <div className={styles.identity}>
+        <h2>Dadi</h2><p>{speaking && !muted ? "Speaking…" : animation === "thinking" ? "Checking…" : "Your meal companion"}</p>
+      </div> : <button ref={opener} className={styles.trigger} type="button" aria-haspopup="dialog" aria-expanded={false}
+        onClick={() => {setChat(true);dadiCue("", "greeting", false, true);}}>
+        <MessageCircle size={15} aria-hidden /> Ask Dadi
+      </button>}
+      <div className={styles.controls}>
+        <button className={styles.icon} type="button" aria-label={muted ? "Unmute Dadi" : "Mute Dadi"} aria-pressed={muted}
+          title={muted ? "Unmute Dadi" : "Mute Dadi"} onClick={() => {
+            if (!muted) {
+              window.speechSynthesis?.cancel();
+              currentSpeech.current = null;
+              setSpeaking(false);
+            }
+            userGesture.current = true;
+            setDadiPreferences({...prefs,readAloud:muted});
+          }}>{muted ? <VolumeX size={18} /> : <Volume2 size={18} />}</button>
+        {chat && <button ref={closeButton} className={styles.icon} type="button" aria-label="Close dialog" title="Close chat" onClick={close}><X size={20} /></button>}
+      </div>
+    </div>
+    {chat && !blocked && <DadiChat view={view} draft={chatDraft} setDraft={setChatDraft} onClose={close} onMeal={onMeal} onExpense={onExpense} />}
+  </aside>;
 }
 
 type Reply = {message:string; actions:Action[]; result?:{meals:Meal[]; explanation_source?:string} | null};
@@ -178,6 +197,7 @@ function DadiChat({view,draft,setDraft,onClose,onMeal,onExpense}: {view:string;d
     const stop = new AbortController();
     running.current = stop;
     setError(""); setDraft(""); setPending(question); setClearConfirm(false);
+    dadiCue("", "thinking", false, true);
     try {
       const reply = await api<Reply>("assistant","POST",{message:question},stop.signal);
       setRows(values => [...(values ?? []),{...reply,question}].slice(-20));
@@ -210,10 +230,10 @@ function DadiChat({view,draft,setDraft,onClose,onMeal,onExpense}: {view:string;d
   }
 
   const starters = prompts[view === "/pantry" || view === "/compare" || view === "/history" ? view : "default"];
-  return <Modal title="Ask Dadi" onClose={onClose} variant="dadi-chat">
+  return <>
     <div className={styles.body}>
       <div className={styles.context}>
-        <span>Kitchen, budget, meals and nutrition</span>
+        <span>Conversation</span>
         {!!rows?.length && <button type="button" className={styles.clear} disabled={!!pending || clearing}
           onClick={() => setClearConfirm(true)}><RotateCcw size={14} /> Clear chat</button>}
       </div>
@@ -228,11 +248,8 @@ function DadiChat({view,draft,setDraft,onClose,onMeal,onExpense}: {view:string;d
         <button className="text-button" type="button" disabled={!!pending || clearing} onClick={() => {setRows(undefined);setHistoryError(false);setHistoryRevision(value => value+1);}}>Reload history</button>
       </div>}
       {rows?.length === 0 && !pending && !clearing && <div className="dadi-chat-welcome">
-        <DadiVisual state="idle" animate={false} />
         <h3>What can I help with?</h3>
-        <p className="muted">Ask about your pantry, food budget, or where to find a meal.</p>
-        <div className="intent-suggestions">{starters.map(prompt =>
-          <button type="button" key={prompt} disabled={!!pending || clearing} onClick={() => void send(prompt)}>{prompt} <ArrowRight size={14} /></button>)}</div>
+        <p>Choose a suggestion or ask your own question.</p>
       </div>}
       {rows?.map((row,index) => <div className="dadi-turn" key={index}>
         <p className="dadi-user-message">{row.question}</p>
@@ -249,10 +266,13 @@ function DadiChat({view,draft,setDraft,onClose,onMeal,onExpense}: {view:string;d
       <div ref={end} />
     </div>
     </div>
+    <div className={styles.quickActions} role="group" aria-label="Quick questions">
+      {starters.map(prompt => <button type="button" key={prompt} disabled={!rows || !!pending || clearing} onClick={() => void send(prompt)}>{prompt} <ArrowRight size={14} aria-hidden /></button>)}
+    </div>
     <form className="dadi-composer" onSubmit={event => {event.preventDefault();void send(draft);}}>
       {error && <Alert>{error}</Alert>}
       <label><span className="sr-only">Message Dadi</span><textarea ref={composer} rows={2} maxLength={500} value={draft}
-        placeholder="Ask about a meal, ingredient or price" disabled={clearing || !!pending}
+        placeholder="Ask Dadi…" disabled={clearing || !!pending}
         onChange={event=>setDraft(event.target.value)} onKeyDown={event => {
           if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {event.preventDefault();void send(draft);}
         }} /></label>
@@ -261,5 +281,5 @@ function DadiChat({view,draft,setDraft,onClose,onMeal,onExpense}: {view:string;d
       <button className="button primary" type="submit" aria-label="Send message" disabled={!draft.trim() || !!pending || !rows || clearing}><Send size={17} /></button>
       {voice.message && <p role="status" className="muted">{voice.message}</p>}
     </form>
-  </Modal>;
+  </>;
 }

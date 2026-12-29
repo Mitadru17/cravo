@@ -1,50 +1,93 @@
-/* Narrow companion panel; use Cravo's existing palette and shared dialog. */
-.body {
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
+/* The character and chat share a single persistent dock and renderer. */
+.dock:global(.dadi-dock) {
+  z-index: 12;
+  color: #17382d;
+}
+.dock:global(.dadi-dock)[hidden] { display: none; }
+.header { display: flex; flex-direction: column; align-items: center; position: relative; }
+.character { flex: none; }
+.character :global(.dadi-visual) { width: 94px; height: 94px; }
+.character :global(.dadi-visual) img { width: 79px; height: 90px; object-fit: contain; }
+.trigger {
+  border-radius: 999px; padding: 9px 14px; min-height: 40px; background: #164f40; color: #fff;
+  display: inline-flex; align-items: center; gap: 6px; font-weight: 700; font-size: .84rem;
+  box-shadow: 0 3px 12px #102d2320;
+}
+.controls { display: flex; gap: 4px; align-items: center; }
+.dock:not(.open) .controls { position: absolute; left: calc(100% + 4px); bottom: 0; }
+.icon {
+  background: #f7faf6; color: #174b3a; border: 1px solid #cfdbd0; border-radius: 10px;
+  width: 42px; height: 42px; display: grid; place-items: center;
+}
+.icon:hover, .icon:focus-visible { background: #e6eee6; }
+.open:global(.dadi-dock) {
+  left: 16px; right: auto; bottom: 16px; width: min(480px, calc(100vw - 32px));
+  height: min(660px, calc(100dvh - 32px)); border-radius: 20px;
+  display: grid; grid-template-rows: auto minmax(0,1fr) auto auto;
+  background: #fff; border: 1px solid #c9d8ce; box-shadow: 0 18px 70px #112b2440;
   overflow: hidden;
 }
-.body :global(.dadi-chat-thread) {
-  flex: 1;
-  min-height: 120px;
-  padding: 12px 3px 5px;
+.open .header {
+  flex-direction: row; gap: 14px; min-width: 0; align-items: center;
+  background: #edf4ec; border-bottom: 1px solid #c9d8ce; padding: 8px 14px;
 }
-.context {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px 12px;
-  align-items: center;
-  justify-content: space-between;
-  color: var(--muted);
-  font-size: .8rem;
-  padding: 2px 4px 8px;
-  border-bottom: 1px solid var(--line);
-}
-.clear {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  min-height: 32px;
-  font-weight: 700;
-  color: var(--teal);
-}
-.confirm {
-  display: grid;
-  gap: 8px;
-  background: var(--paper);
-  padding: 12px;
-  margin-top: 8px;
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  color: var(--ink);
-  font-size: .86rem;
-}
+.open .character { background: #dfece0; border-radius: 14px; overflow: hidden; }
+.open .character :global(.dadi-visual) { width: 82px; height: 82px; }
+.open .character :global(.dadi-visual) img { width: 70px; height: 80px; }
+.identity { flex: 1; min-width: 0; }
+.identity h2 { margin: 0 0 3px; font-size: 1.35rem; color: #17382d; }
+.identity p { color: #456455; font-size: .82rem; margin: 0; }
+.body { display: flex; flex-direction: column; min-height: 0; overflow: hidden; padding: 10px 14px 0; }
+.body :global(.dadi-chat-thread) { flex: 1; min-height: 0; padding: 12px 2px 8px; }
+.context { display: flex; gap: 6px 12px; align-items: center; justify-content: space-between;
+  color: #456455; font-size: .8rem; padding: 0 2px 5px; border-bottom: 1px solid #e0e8e1; }
+.clear { display: inline-flex; align-items: center; gap: 5px; min-height: 40px; font-weight: 650; color: #195643; }
+.confirm { display: grid; gap: 8px; background: #f7faf6; padding: 12px; margin-top: 8px; border: 1px solid #cbd8ce;
+  border-radius: 10px; color: #17382d; font-size: .86rem; }
 .confirm > div { display: flex; flex-wrap: wrap; gap: 8px; }
 .historyNotice { margin-bottom: 10px; }
-.source {
-  display: block;
-  font-size: .72rem;
-  margin-top: 6px;
-  color: var(--muted);
+.source { display: block; font-size: .72rem; margin-top: 6px; color: #456455; }
+.open :global(.dadi-chat-welcome) { padding: 10px 4px; gap: 5px; }
+.open :global(.dadi-chat-welcome) h3 { font-size: 1.13rem; color: #17382d; }
+.open :global(.dadi-chat-welcome) p { font-size: .92rem; color: #456455; }
+.open :global(.dadi-user-message) { background: #164f40; color: white; max-width: 90%; }
+.open :global(.dadi-reply) { background: #edf3ed; color: #17382d; max-width: 100%; font-size: .91rem; line-height: 1.5; }
+.open :global(.dadi-reply) :global(.text-button) { color: #195643; }
+.quickActions { display: flex; flex-wrap: wrap; gap: 6px; padding: 8px 14px; }
+.quickActions button {
+  flex: none; display: inline-flex; gap: 6px; align-items: center; padding: 8px 11px;
+  min-height: 44px; border-radius: 10px; border: 1px solid #c5d7c9; background: #f2f7f2; color: #194733;
+  font-size: .82rem; font-weight: 650; white-space: normal; text-align: left;
+}
+.quickActions button:hover, .quickActions button:focus-visible { background: #e1eee2; border-color: #457961; }
+.quickActions button:disabled { opacity: .6; }
+.open :global(.dadi-composer) { align-items: center; padding: 10px 14px 14px; border-top: 1px solid #e0e8e1; gap: 8px; }
+.open :global(.dadi-composer) textarea { font-size: 1rem; min-height: 50px; max-height: 100px; color: #17382d; background: white; border-color: #bacfc0; border-radius: 12px; }
+.open :global(.dadi-composer) textarea::placeholder { color: #52695a; }
+.open :global(.dadi-composer) button { min-height: 44px; min-width: 44px; }
+.open :global(.dadi-composer) button[type=submit] { background: #164f40; color: white; border-color: #164f40; }
+.open :global(.dadi-composer) button[type=submit]:disabled { opacity: .5; }
+@media (max-width: 1000px) {
+  .dock:not(.open) .controls { left: auto; right: calc(100% + 4px); }
+  .open:global(.dadi-dock) { left: auto; right: 12px; bottom: 12px; }
+}
+@media (max-width: 800px) {
+  .character :global(.dadi-visual) { width: 62px; height: 62px; }
+  .character :global(.dadi-visual) img { width: 52px; height: 59px; }
+  .trigger { min-height: 36px; font-size: .75rem; padding: 7px 10px; }
+  .open:global(.dadi-dock) { left: 6px; right: 6px; bottom: max(6px,env(safe-area-inset-bottom)); width: auto;
+    height: min(640px, calc(100dvh - max(12px,env(safe-area-inset-bottom)))); border-radius: 16px; }
+  .open .header { gap: 10px; padding: 7px 10px; }
+  .open .character :global(.dadi-visual) { width: 64px; height: 64px; }
+  .open .character :global(.dadi-visual) img { width: 54px; height: 62px; }
+  .identity h2 { font-size: 1.2rem; }
+  .identity p { font-size: .74rem; }
+  .open .controls { gap: 3px; }
+  .open .icon { width: 40px; height: 40px; }
+  .body { padding-inline: 12px; }
+  .quickActions { padding-inline: 12px; }
+  .open :global(.dadi-composer) { padding-inline: 10px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .dock * { transition: none !important; }
 }
