@@ -27,7 +27,7 @@ from . import (
     taste,
 )
 from .auth import DB, Account
-from .config import ORIGINS, PRODUCTION, today
+from .config import OFFLINE, ORIGINS, PRODUCTION, today
 from .models import (
     AssistantExchange,
     CheckIn,
@@ -188,7 +188,7 @@ async def validation_error(_request, exc):
 
 @app.get("/health")
 def health():
-    return {"status": "ok"}
+    return {"status": "ok", "offline": True} if OFFLINE else {"status": "ok"}
 
 
 @app.get("/me")

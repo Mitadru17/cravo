@@ -15,6 +15,7 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints, Validation
 from . import discovery, food_graph
 from .auth import DB, Account
 from .catalogue import image_for
+from .config import OFFLINE
 
 router = APIRouter(prefix="/food/inventory")
 MAX_IMAGE = 1_572_864
@@ -47,6 +48,8 @@ def prepare_photo(data, mime):
 
 
 def identify_photo(photo):
+    if OFFLINE:
+        raise HTTPException(503, "Cloud photo recognition is disabled offline. Add or search for items manually.")
     key = os.getenv("GEMINI_API_KEY")
     if not key:
         raise HTTPException(

@@ -10,7 +10,7 @@ from urllib.parse import parse_qs, urlsplit
 import httpx
 from fastapi import HTTPException
 
-from .config import PRODUCTION, today
+from .config import OFFLINE, PRODUCTION, today
 from .models import now
 
 cache = OrderedDict()
@@ -76,6 +76,8 @@ def cached(key, fetch, ttl):
 
 
 def get_json(url, params, headers=None, *, missing_ok=False):
+    if OFFLINE:
+        raise HTTPException(503, "External source unavailable in offline mode. Use the local catalogue.")
     try:
         response = httpx.get(url, params=params, headers=headers, timeout=4)
         if missing_ok and response.status_code == 404:
@@ -312,7 +314,7 @@ def youtube_count(value):
 
 
 def videos(recipe, language, source_video=None):
-    key = os.getenv("YOUTUBE_API_KEY")
+    key = None if OFFLINE else os.getenv("YOUTUBE_API_KEY")
     given = [
         {"id": video, "title": title, "channel": channel, "origin": "Related curated tutorial"}
         for video, title, channel in CURATED.get(recipe.id, ())

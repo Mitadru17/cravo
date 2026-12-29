@@ -22,6 +22,8 @@ export DATABASE_URL=postgresql+psycopg://cravo:cravo-local@127.0.0.1:5432/cravo
 
 You can also point `DATABASE_URL` at a PostgreSQL server you already operate. The application uses the same migrations in both databases.
 
+For an internet-free Windows presentation, prepare and run the isolated local build using [Offline demo instructions](docs/OFFLINE_DEMO.md).
+
 ## Configuration
 
 Copy `.env.example` to `.env` at the project root to configure the API. Local SQLite and deterministic recommendations need no secrets.

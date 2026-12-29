@@ -19,7 +19,7 @@ from . import discovery, grocery_provider
 from .acquisition import aware, settings
 from .auth import DB, Account
 from .catalogue import ingredient_view, profile_context
-from .config import PRODUCTION
+from .config import OFFLINE, PRODUCTION
 from .models import GroceryProduct, GroceryVariant, Ingredient, RetailObservation, now
 
 router = APIRouter(prefix="/food/graph", tags=["Food Graph"])
@@ -383,6 +383,10 @@ def find_barcode(db, code):
     if not gtin(code):
         raise HTTPException(422, "Enter a complete EAN, UPC or GTIN with a valid check digit.")
     row = db.get(GroceryVariant, code)
+    if OFFLINE:
+        if row:
+            return {**product_card(row), "stale": True}
+        raise HTTPException(404, "No saved barcode match offline. Search the local ingredient catalogue or add manually.")
     if row and row.details.get("product_detail") and now() - aware(row.observed_at) < timedelta(days=7):
         return product_card(row)
 
@@ -480,6 +484,13 @@ def search(
 @router.get("/products")
 def products(db: DB, user: Account, q: Annotated[str, Query(min_length=3, max_length=80)]):
     term = words(q)
+    if OFFLINE:
+        statement = select(GroceryVariant).join(GroceryProduct)
+        for word in term.split():
+            statement = statement.where(or_(func.lower(GroceryProduct.name).contains(word, autoescape=True),
+                                            func.lower(GroceryProduct.brand).contains(word, autoescape=True)))
+        saved = db.scalars(statement.order_by(GroceryProduct.name).limit(8)).all()
+        return [{**product_card(row), "stale": True} for row in saved]
 
     def lookup():
         discovery.reserve("off-search", 20)

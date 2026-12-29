@@ -17,7 +17,7 @@ from fastapi.responses import RedirectResponse
 
 from . import discovery, location
 from .auth import COOKIE, Account, digest
-from .config import HOSTED, ORIGINS, PRODUCTION
+from .config import HOSTED, OFFLINE, ORIGINS, PRODUCTION
 from .models import now
 
 BASE = "https://mcp.swiggy.com"
@@ -74,6 +74,8 @@ def client_id(callback):
 
 def connection_status(request):
     """A user consent screen isn't proof the deployed product is approved."""
+    if OFFLINE:
+        return "offline"
     if PRODUCTION:
         origin = os.getenv("CRAVO_SWIGGY_ORIGIN", "")
         if (
@@ -93,6 +95,8 @@ def connection_status(request):
 def connect(request: Request, user: Account, q: str = ""):
     origin = request.headers.get("origin", "")
     state = connection_status(request)
+    if state == "offline":
+        raise HTTPException(503, "Swiggy sign-in is disabled offline. View dated menu references instead.")
     if state == "approval_required":
         raise HTTPException(
             403, "Swiggy must approve this application and OAuth callback before account connection."
@@ -139,6 +143,8 @@ def connect(request: Request, user: Account, q: str = ""):
 
 @router.get("/callback")
 def callback(request: Request, user: Account, state: str = "", code: str = ""):
+    if OFFLINE:
+        raise HTTPException(503, "Swiggy sign-in is disabled offline.")
     owner = session_key(request)
     with lock:
         grant = pending.get(state)
@@ -253,6 +259,8 @@ def search_menu(session, term, lat, lon):
 
 
 def menu_items(request, selected, term, cap):
+    if OFFLINE:
+        return [], "offline"
     state = connection_status(request)
     if state != "connected":
         return [], state

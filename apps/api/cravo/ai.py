@@ -9,6 +9,7 @@ from time import monotonic
 import httpx
 from fastapi import HTTPException
 
+from .config import OFFLINE
 from .discovery import reserve
 
 GEMMA = ("gemma-4-26b-a4b-it", "gemma-4-31b-it")
@@ -71,6 +72,8 @@ def unique_object(pairs):
 
 
 def providers():
+    if OFFLINE:
+        return
     key = os.getenv("GEMINI_API_KEY")
     model = os.getenv("GEMINI_MODEL", GEMMA[0])
     if key and (model in GEMMA or model in FLASH and os.getenv("GEMINI_FREE_TIER_CONFIRMED") == "1"):
@@ -89,6 +92,8 @@ def providers():
 
 
 def request_choices(provider, model, key, prompt, schema):
+    if OFFLINE:
+        raise HTTPException(503, "External AI disabled in offline mode.")
     if provider == "ollama":
         response = httpx.post(
             "http://127.0.0.1:11434/api/generate",

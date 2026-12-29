@@ -16,6 +16,7 @@ from pydantic import Field, model_validator
 
 from . import acquisition, discovery, grocery_provider, ledger, market_prices
 from .auth import DB, Account
+from .config import OFFLINE
 from .models import FoodSettings, Profile, now
 from .phase3_schema import Pin, Text
 from .schemas import City, Input
@@ -91,6 +92,8 @@ def agent():
 
 
 def osm_geo(kind, params):
+    if OFFLINE:
+        raise HTTPException(503, "Live geocoding is disabled offline. Choose your city and pincode.")
     def lookup():
         global last_geocode
         discovery.reserve("openstreetmap-geocode", 24)
@@ -319,6 +322,8 @@ def normalize_place(item):
 
 
 def nearby_places(lat, lon, radius):
+    if OFFLINE:
+        return []
     def lookup():
         discovery.reserve("overpass", 18)
         area = f"(around:{radius},{lat},{lon})"

@@ -92,6 +92,8 @@ ORIGINS = [
 ]
 if OFFLINE:
     ORIGINS = ["http://127.0.0.1:3000", "http://localhost:3000"]
+    if os.getenv("CRAVO_ENV") == "test":
+        ORIGINS += ["http://127.0.0.1:3011", "http://localhost:3011"]
 if PRODUCTION and (
     not DATABASE_URL.startswith("postgresql+psycopg://")
     or not ORIGINS
