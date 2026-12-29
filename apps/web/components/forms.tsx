@@ -181,7 +181,7 @@ export function ProfileForm({ viewer, onSaved, onLogout, onDelete }: {
       </>}</AsyncForm>
     </section>
     <section className="surface account"><h2>Account</h2>
-      <p><Mail size={16} /> {viewer.demo ? "Local demo account" : viewer.email}</p>
+      <p><Mail size={16} /> {viewer.demo ? "Demo account (sample data)" : viewer.email}</p>
       <div className="form-actions"><button className="button secondary" onClick={onLogout}>Sign out</button>
         <button className="text-button danger" onClick={onDelete}>Delete account</button></div>
     </section>

@@ -29,8 +29,9 @@ Copy `.env.example` to `.env` at the project root to configure the API. Local SQ
 | Variable | Purpose |
 | --- | --- |
 | `DATABASE_URL` | SQLAlchemy connection URL. PostgreSQL uses the `postgresql+psycopg://` scheme. |
-| `CRAVO_ENV` | Defaults to development. Production requires PostgreSQL and HTTPS allowed origins, secures cookies and disables local demo sign-ups. |
+| `CRAVO_ENV` | Defaults to development. Production requires PostgreSQL and HTTPS allowed origins, and secures cookies. |
 | `CRAVO_ORIGINS` | Comma-separated browser origins. Defaults to localhost and 127.0.0.1 on port 3000. |
+| `CRAVO_ALLOW_DEMO` | Set to `1` to enable isolated 24-hour sample accounts in a hosted demo. Off by default in production. |
 | `GEMINI_API_KEY` | Optional API-only credential. Demo accounts use templates. |
 | `GEMINI_MODEL` | Optional model override. Defaults to the free-only Gemma 4 endpoint on the Gemini Developer API. |
 | `CRAVO_API_URL` | Next.js server environment at build time. Defaults to `http://127.0.0.1:8000`. Export it in the web environment or put it in `apps/web/.env.local`. |
@@ -81,3 +82,9 @@ See the [Phase 6 implementation and verification](docs/phase6.md).
 ## Phase 7
 
 [Implementation, live checks and screenshots](docs/phase7.md) cover the location picker, standalone grocery and prepared-food comparison, Local Markets, paginated Discover and Dadi’s voice controls. Open **Compare** from the signed-in navigation and use the location picker to set a delivery pincode.
+
+## Final presentation deployment
+
+The production app requires a PostgreSQL database. Apply all Alembic migrations and seed the catalog once before deploying. Never rely on a serverless SQLite file. For a Supabase transaction pooler use a server-only database URL with the SQLAlchemy psycopg 3 scheme and SSL. The deployed app uses a dedicated backend role with access to the unexposed `cravo` schema; browser clients never access the database directly. For maintenance, run migrations as the schema owner via an authorized database connection, then grant only the needed backend privileges on new tables. Do not expose this schema through the Data API.
+
+The hosted demo is an opt-in sample account (expires within 24 hours), separate from ordinary registered accounts. Nutrition targets are user-entered; measured recipe/serving nutrition remains estimated, and budgets change only after confirmed spending. Prices retain dates and source labels. Historical or unavailable quotes are not presented as live delivery totals. Optional AI explanations never override feasibility filters or ledger arithmetic.
