@@ -395,16 +395,18 @@ def catalogue(
     except ValueError:
         raise HTTPException(422, "Check the spending or time limit in your search.") from None
     diet = diet or parsed.diet
-    profile = db.get(Profile, user.id)
-    jain_profile = bool(profile and profile.diet == "jain")
-    jain_filter = diet == "jain" or jain_profile
     minutes = minutes or parsed.minutes
     equipment = equipment or next(
         (tool for tool in ("kettle", "stove", "microwave") if tool in q.casefold()), None
     )
+    if scope == "external" and (not words or diet or equipment or minutes or parsed.cap is not None):
+        return dict(items=[], next_offset=None, total=0, state="restricted" if words else "ready")
+    profile = db.get(Profile, user.id)
+    jain_profile = bool(profile and profile.diet == "jain")
+    jain_filter = diet == "jain" or jain_profile
     if scope == "external":
-        if not words or diet or jain_profile or equipment or minutes or parsed.cap is not None:
-            return dict(items=[], next_offset=None, total=0, state="restricted" if words else "ready")
+        if jain_profile:
+            return dict(items=[], next_offset=None, total=0, state="restricted")
         saved = saved_keys(db, user.id)
         state = "ready"
         rows = []
