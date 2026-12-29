@@ -126,7 +126,7 @@ def test_conditional_and_demo_meals_use_model_only_on_approved_ids_and_order(cli
     assert all("unverified" in choice["reason"] for choice in first["choices"])
     prompt, labels = captured[0]
     assert request["message"] not in prompt and "30000" not in prompt and "Bengaluru" not in prompt
-    assert [choice["meal"]["id"] for choice in first["choices"]] == labels["__order"].split("|")
+    assert "__order" not in labels  # explicit priority/appetite ranking must not be reversed
 
     client.post("/auth/demo?persona=nonveg").raise_for_status()
     second = client.post("/food/decide", json=request).raise_for_status().json()

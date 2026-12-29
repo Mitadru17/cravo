@@ -88,3 +88,76 @@ def test_quick_named_drink_and_snack_intent_are_not_forcibly_replaced(client):
     account(client, equipment=["stove", "kettle"], minutes=25, exclusions=[])
     result = decide(client, "Quick masala chaas", cap=50_000)
     assert result["choices"][0]["meal"]["id"] == "masala-chaas"
+
+
+def test_preferences_change_real_choices_and_keep_safety(client):
+    from test_phase3 import quote
+
+    account(client, diet="omnivore", equipment=["stove", "kettle"], minutes=10, exclusions=["peanut"])
+    budget(client, amount=600_000, daily_limit=30_000)
+    base = dict(cap=30_000, mode="cook", minutes=10)
+
+    def search(**changes):
+        result = decide(client, "Something quick and easy", **{**base, **changes})
+        assert result["choices"], result
+        for choice in result["choices"]:
+            meal = choice["meal"]
+            assert "peanut" not in meal["allergens"]
+            assert set(meal["equipment"]) <= {"stove", "kettle"}
+            assert meal["minutes"] <= 10
+            option = choice["recommended"] or choice["comparison"]["options"][0]
+            assert option["checkout"] <= result["cap"]
+        return [choice["meal"] for choice in result["choices"]]
+
+    low = search(preference="low-cost", hunger="hungry")
+    fast = search(preference="convenience", hunger="hungry")
+    light = search(preference="balanced", hunger="light")
+    large = search(preference="balanced", hunger="very hungry")
+    vegan = search(preference="balanced", diet="vegan", hunger="hungry")
+    egg = search(preference="balanced", diet="eggetarian", hunger="hungry")
+    print(
+        "PREFERENCE RESULTS",
+        [
+            (name, [(m["id"], m["minutes"], m["cost"], m["nutrition"]["calories"]) for m in meals])
+            for name, meals in (
+                ("low", low),
+                ("fast", fast),
+                ("light", light),
+                ("large", large),
+                ("vegan", vegan),
+                ("egg", egg),
+            )
+        ],
+    )
+    assert [m["id"] for m in low] != [m["id"] for m in fast]
+    assert light[0]["nutrition"]["calories"] < large[0]["nutrition"]["calories"]
+    assert all(m["diet"] == "vegan" for m in vegan)
+    assert any(m["diet"] == "eggetarian" for m in egg)
+    assert not decide(client, "Something quick and easy", cap=30_000, minutes=10, mode="order")[
+        "choices"
+    ]
+    quote(
+        client,
+        channel="nearby",
+        recipe_id="banana-kettle-oats",
+        ingredient_id=None,
+        title="Prepared oats",
+        vendor="Fixture cafe",
+        price=9000,
+        diet="vegan",
+        quantity=1,
+        fees=0,
+        minutes=5,
+    )
+    # An unverified prepared quote must not bypass allergy restrictions.
+    assert not decide(client, "Something quick and easy", cap=30_000, minutes=10, mode="order")[
+        "choices"
+    ]
+    profile = client.get("/me").raise_for_status().json()["profile"]
+    client.put("/profile", json={**profile, "exclusions": []}).raise_for_status()
+    ordered = decide(client, "Something quick and easy", cap=30_000, minutes=10, mode="order")
+    assert ordered["choices"]
+    assert all(
+        choice["recommended"]["channel"] in {"nearby", "delivery"} and choice["recommended"]["feasible"]
+        for choice in ordered["choices"]
+    )

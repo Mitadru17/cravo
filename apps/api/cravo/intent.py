@@ -64,13 +64,13 @@ def quick_meal_tier(meal):
     return 1
 
 
-def diverse_quick(items, meal_of, limit):
+def diverse_quick(items, meal_of, limit, tier_of=quick_meal_tier):
     # Preserve ranking inside each tier, but choose different meal families
     # before close variations. Never fill a slot with a drink instead of a meal.
     output = []
     families = set()
     for tier in range(3):
-        group = [item for item in items if quick_meal_tier(meal_of(item)) == tier]
+        group = [item for item in items if tier_of(meal_of(item)) == tier]
         for item in group:
             family = meal_family(meal_of(item))
             if family not in families:
@@ -86,6 +86,48 @@ def diverse_quick(items, meal_of, limit):
     return output
 
 
+def preference_rank(meal, context, preference, *, checkout=None, minutes=None):
+    """Rank eligible meals by the selected priority and appetite, not just protein.
+
+    Cost and time estimates are used for ordering only; compare remains the
+    authority on feasibility. Appetite is a rough serving-size preference,
+    never an individualized nutrition prescription.
+    """
+    n = meal["nutrition"]
+    target = {"light": 320, "hungry": 480, "very hungry": 620}[context["hunger"]]
+    energy_gap = min(abs(n["calories"] - target) / target, 2)
+    if not meal.get("nutrition_complete"):
+        energy_gap = 1
+    nutritional_fit = 1 - min(n["protein"] / 27, 1)
+    if context["goal"] == "high-fibre":
+        nutritional_fit = 1 - min(n["fibre"] / 12, 1)
+    elif context["goal"] == "balanced":
+        nutritional_fit = (nutritional_fit + 1 - min(n["fibre"] / 12, 1)) / 2
+    amount = meal["cost"] if checkout is None else checkout
+    cost = min((amount if amount is not None else context["cap"]) / max(context["cap"], 1), 1)
+    timing = min((meal["minutes"] if minutes is None else minutes) / context["minutes"], 1)
+    # A requested less-restrictive diet never overrides the profile. But where
+    # feasible, an explicitly selected non-veg/egg diet should favor matching dishes.
+    diet_penalty = (
+        0.22
+        if context.get("request_diet") in {"omnivore", "eggetarian"}
+        and (meal["diet"] != context["request_diet"])
+        else 0
+    )
+    cost_w, time_w, appetite_w, nutrients_w = {
+        "low-cost": (0.65, 0.09, 0.20, 0.06),
+        "convenience": (0.08, 0.62, 0.25, 0.05),
+        "balanced": (0.22, 0.18, 0.48, 0.12),
+    }[preference]
+    return (
+        cost_w * cost
+        + time_w * timing
+        + appetite_w * energy_gap
+        + nutrients_w * nutritional_fit
+        + diet_penalty
+    )
+
+
 @router.post("/decide")
 def decide(body: IntentInput, db: DB, user: Account):
     profile = require_profile(db, user.id)
@@ -99,6 +141,14 @@ def decide(body: IntentInput, db: DB, user: Account):
     )
     context = inferred.model_copy(update=overrides)
     text = body.message.casefold()
+    if "minutes" not in overrides and not re.search(r"\b\d{1,3}\s*[- ]?\s*min", text):
+        if context.minutes is not None:
+            context = context.model_copy(update={"minutes": min(context.minutes, profile["minutes"])})
+    if "hunger" not in overrides:
+        if re.search(r"\b(?:very hungry|starving)\b", text):
+            context = context.model_copy(update={"hunger": "very hungry"})
+        elif re.search(r"\b(?:light meal|light snack|light food)\b", text):
+            context = context.model_copy(update={"hunger": "light"})
     pantry_only = bool(
         re.search(
             r"\b(?:without spending(?: anything)?|no extra spend(?:ing)?|zero checkout|cook for free|pantry[ -]only|use my pantry)\b",
@@ -137,6 +187,13 @@ def decide(body: IntentInput, db: DB, user: Account):
             ),
         )
     result = recommend(db, user.id, profile, context, balance, use_model=False)
+    checks = result["context"]
+    priority = body.preference or acquisition.settings(db, user.id)["preference"]
+
+    def meal_tier(meal):
+        tier = quick_meal_tier(meal)
+        return 0 if checks["hunger"] == "light" and tier == 1 else tier
+
     mode = "cook" if pantry_only else body.mode
     if mode == "either":
         mentions_order = re.search(r"\b(?:order|delivery|pickup|pick up)\b", body.message, re.I)
@@ -224,6 +281,23 @@ def decide(body: IntentInput, db: DB, user: Account):
         "cheap",
         "cheaper",
         "affordable",
+        "very",
+        "starving",
+        "protein",
+        "high",
+        "fibre",
+        "fiber",
+        "vegan",
+        "vegetarian",
+        "non",
+        "veg",
+        "nonvegetarian",
+        "eggetarian",
+        "jain",
+        "delivery",
+        "pickup",
+        "pick",
+        "up",
     }
     words = [word for word in words if word not in generic]
     rows = []
@@ -252,7 +326,7 @@ def decide(body: IntentInput, db: DB, user: Account):
         rows = [rows[0]]
     elif not rows:
         picks = [item["id"] for item in result["meals"]]
-        if meal_focused and mode != "order":
+        if not pantry_only and mode != "order":
             # The three check-in category winners are not the full feasible
             # pool: the cheapest and fastest may both be drinks. Rank eligible
             # catalogue cards first, then validate actual checkout via compare.
@@ -265,17 +339,22 @@ def decide(body: IntentInput, db: DB, user: Account):
             candidates = [meal for meal in candidates if screen(meal, result["context"]) is None]
             candidates.sort(
                 key=lambda meal: (
-                    quick_meal_tier(meal),
-                    -min(meal["nutrition"].get("protein", 0), 25),
-                    meal["minutes"],
-                    meal["cost"],
+                    meal_tier(meal) if meal_focused else 0,
+                    preference_rank(meal, checks, priority),
                     meal["id"],
                 )
             )
             picks = list(
                 dict.fromkeys(
                     [
-                        *(meal["id"] for meal in diverse_quick(candidates, lambda meal: meal, 6)),
+                        *(
+                            meal["id"]
+                            for meal in (
+                                diverse_quick(candidates, lambda meal: meal, 6, meal_tier)
+                                if meal_focused
+                                else candidates[:6]
+                            )
+                        ),
                         *picks,
                     ]
                 )
@@ -360,8 +439,13 @@ def decide(body: IntentInput, db: DB, user: Account):
             for option in comparison["options"]
             if mode == "either" or (option["channel"] in cooking) is (mode == "cook")
         ]
-        verified = next((option for option in selected if option.get("recommended")), None)
-        verified = verified or next((option for option in selected if option["feasible"]), None)
+        verified = min(
+            (option for option in selected if option["feasible"]),
+            key=lambda option: preference_rank(
+                meal, checks, priority, checkout=option["checkout"], minutes=option["minutes"]
+            ),
+            default=None,
+        )
         home = comparison["options"][0]
         conditional = (
             mode != "order"
@@ -397,15 +481,16 @@ def decide(body: IntentInput, db: DB, user: Account):
     tastes = preferences(db, user.id)
     choices.sort(
         key=lambda option: (
-            quick_meal_tier(option["meal"]) if meal_focused and not named else 0,
+            meal_tier(option["meal"]) if meal_focused and not named else 0,
             option["sort"],
-            -min(option["meal"]["nutrition"].get("protein", 0), 25) if meal_focused and not named else 0,
-            (
-                (option["recommended"] or option["comparison"]["options"][0]).get("minutes")
-                or option["comparison"]["options"][0]["prep"]
-            )
-            if quick
-            else 0,
+            preference_rank(
+                option["meal"],
+                checks,
+                priority,
+                checkout=(option["recommended"] or option["comparison"]["options"][0]).get("checkout"),
+                minutes=(option["recommended"] or option["comparison"]["options"][0]).get("minutes")
+                or option["comparison"]["options"][0]["prep"],
+            ),
             -affinity(tastes, option["meal"]),
             -sum(
                 part["id"] in soon and part.get("pantry", 0) >= part["grams"]
@@ -414,11 +499,18 @@ def decide(body: IntentInput, db: DB, user: Account):
         )
     )
     choices = (
-        diverse_quick(choices, lambda choice: choice["meal"], 3)
+        diverse_quick(choices, lambda choice: choice["meal"], 3, meal_tier)
         if meal_focused and not named
         else choices[:3]
     )
-    explanation_source = explain_eligible_choices(choices, meal_focused=meal_focused and not named)
+    explanation_source = explain_eligible_choices(
+        choices,
+        meal_focused=meal_focused and not named,
+        allow_order=body.preference is None
+        and priority == "balanced"
+        and "hunger" not in overrides
+        and context.diet is None,
+    )
     notice = None
     if not choices:
         notice = (
@@ -445,7 +537,7 @@ def decide(body: IntentInput, db: DB, user: Account):
     )
 
 
-def explain_eligible_choices(choices, *, meal_focused=False):
+def explain_eligible_choices(choices, *, meal_focused=False, allow_order=True):
     """Optional model ranking over already-vetted candidates, not a safety gate.
 
     Public recipe identifiers and safe reason/ordering tags are the only prompt
@@ -485,7 +577,7 @@ def explain_eligible_choices(choices, *, meal_focused=False):
     ordering_key = "__order"
     # A maximum of three already-diversified choices yields at most six
     # permutations. Preserve their evidence/meal tier at every position.
-    if len(choices) == len(reasons) and 1 < len(choices) <= 3:
+    if allow_order and len(choices) == len(reasons) and 1 < len(choices) <= 3:
 
         def tier(choice):
             return (quick_meal_tier(choice["meal"]) if meal_focused else 0, choice["sort"])
