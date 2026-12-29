@@ -45,7 +45,7 @@ type Basket = {items: {
 type Prepared = {
   id:number|string; title:string; vendor:string; price:number; fees:number|null; observed_total:number|null; checkout:number|null;
   observed_at:string; available:boolean|null; fresh:boolean; minutes:number|null; url:string|null; source:string;
-  image?:string|null; pincode?:string;
+  image?:string|null; pincode?:string; area?:string; city?:string;
   evidence?:{kind?:string; restaurant?:string; approximate?:boolean};
 };
 type PublicPrice = {title:string; vendor:string; price:number; url:string; source:"web"|"indexed"|"historical"; checked_at:string; expires?:string|null};
@@ -336,19 +336,33 @@ function GrocerySearch({ query, amount, account }: {query: string;amount:number;
 
 type DeliveryOffer = {
   id:string; title:string; amount:number; provider:string; restaurant?:string; area?:string;
-  image?:string|null; url?:string|null; label:string; menuPrice?:number; minutes?:number|null; historical?:boolean;
+  image?:string|null; url?:string|null; label:string; menuPrice?:number; minutes?:number|null; historical?:boolean; date?:string; total?:boolean;
 };
 
 function DeliveryCard({item}: {item:DeliveryOffer}) {
-  return <article className="delivery-menu-card">
-    <FoodImage food={{name:item.title,image:item.image}} />
-    <div className="delivery-menu-copy"><h4>{item.title}</h4>
-      <p>{[item.restaurant,item.area].filter(Boolean).join(" · ") || "Food price reference"}</p>
-      <div className="delivery-menu-price"><strong>{cash(item.amount)}</strong>
-        <span>{item.historical ? "Historical reference" : item.menuPrice == null ? "Menu price" : "Observed checkout"}{item.minutes ? " · " + item.minutes + " min" : ""}</span>
+  const restaurant=item.restaurant?.trim() || undefined;
+  const priceLabel=item.total ? (item.historical ? "Recorded total" : "Observed checkout") : "Menu price";
+  return <article className="delivery-menu-card restaurant-price-card">
+    <div className="restaurant-card-photo">
+      <FoodImage food={{name:item.title,image:item.image}} />
+      <span className="restaurant-card-provider">{item.provider}</span>
+    </div>
+    <div className="delivery-menu-copy restaurant-card-copy">
+      <div className="restaurant-card-heading">
+        <h4>{restaurant || item.title}</h4>
+        {restaurant && <p className="restaurant-card-dish">{item.title}</p>}
+        <p className="restaurant-card-location"><MapPin size={15} aria-hidden />{item.area || "Location not recorded"}</p>
       </div>
-      {item.menuPrice != null && <p>Menu subtotal {cash(item.menuPrice)}</p>}
-      <details className="muted"><summary>Price source details</summary><p>{item.provider} · {item.label}</p>{item.url && <a className="text-button" href={item.url} target="_blank" rel="noreferrer">View source menu <ArrowUpRight size={15} /></a>}</details>
+      <div className="delivery-menu-price"><strong>{cash(item.amount)}</strong>
+        <span>{priceLabel}{item.minutes ? " · " + item.minutes + " min" : ""}</span>
+      </div>
+      {item.menuPrice != null && <p className="muted">Menu subtotal {cash(item.menuPrice)}</p>}
+      <div className="restaurant-source-note">
+        {item.date && <span>{dateLabel(item.date,{day:"numeric",month:"short",year:"numeric"})}</span>}
+        <span>{item.historical ? "Dated price · not live" : item.total ? "Checkout observation" : "Delivery unverified"}</span>
+      </div>
+      <details className="muted restaurant-source-details"><summary>Price source details</summary><p>{item.provider} · {item.label}</p>
+        {item.url && <a className="text-button" href={item.url} target="_blank" rel="noreferrer">View source menu <ArrowUpRight size={15} /></a>}</details>
     </div>
   </article>;
 }
@@ -408,10 +422,12 @@ function PreparedSearch({ query, cap }: {query: string; cap: string}) {
   const saved = (result ?? []).filter(row => !excluded(row.evidence?.restaurant) && !excluded(row.title));
   const offers: DeliveryOffer[] = [
     ...saved.map(row => ({
-      id:String(row.id), title:row.title, amount:row.checkout ?? row.price, provider:row.vendor,
-      restaurant:row.evidence?.restaurant, image:row.image, url:row.url, minutes:row.minutes,
-      menuPrice:row.checkout != null ? row.price : undefined, historical:!row.fresh && row.evidence?.kind !== "live_menu",
-      label:(row.evidence?.kind === "live_menu" ? "Connected menu" : row.checkout != null ? "Reviewed checkout" : "Saved observation") + " · " + dateLabel(row.observed_at),
+      id:String(row.id), title:row.title, amount:row.checkout ?? row.observed_total ?? row.price, provider:row.vendor,
+      restaurant:row.evidence?.restaurant, area:[row.area,row.city,row.pincode].filter(Boolean).join(" · ") || undefined,
+      image:row.image, url:row.url, minutes:row.minutes, date:row.observed_at,
+      total:row.checkout != null || row.observed_total != null,
+      menuPrice:row.checkout != null || row.observed_total != null ? row.price : undefined, historical:!row.fresh && row.evidence?.kind !== "live_menu",
+      label:(row.evidence?.kind === "live_menu" ? "Connected menu" : row.checkout != null || row.observed_total != null ? "Reviewed checkout" : "Saved observation") + " · " + dateLabel(row.observed_at,{day:"numeric",month:"short",year:"numeric"}),
     })),
     ...(web ?? []).filter(row => !excluded(row.restaurant) && !saved.some(item =>
       item.vendor.toLowerCase() === row.vendor.toLowerCase() && item.title.toLowerCase() === row.title.toLowerCase() &&
@@ -419,13 +435,14 @@ function PreparedSearch({ query, cap }: {query: string; cap: string}) {
     )).map(row => ({
       id:[row.vendor,row.restaurant,row.title].join(":"), title:row.title, amount:row.price, provider:row.vendor,
       restaurant:row.restaurant, area:row.area, image:row.image, url:row.url,
-      historical:row.source === "historical",
-      label: webScope(row),
+      historical:row.source === "historical", date:row.checked_at,
+      total:false, label: webScope(row),
     })),
   ].sort((a,b) => a.amount-b.amount);
   const historical = offers.filter(item => item.historical);
   const priced = offers.filter(item => !item.historical && (!limit || item.amount <= limit));
   const above = offers.filter(item => !item.historical && limit && item.amount > limit);
+  const shown = [...priced, ...historical];
   function search(term:string) {
     if (term.trim().length < 2) return;
     router.push("/compare?" + new URLSearchParams({mode:"prepared", q:term.trim().slice(0,80), cap:budget}), {scroll:false});
@@ -453,14 +470,11 @@ function PreparedSearch({ query, cap }: {query: string; cap: string}) {
       {webResponse?.error && <p role="status" className="provider-note">{webResponse.error}</p>}
       {!!offers.length && <section className="surface delivery-app" aria-label="Restaurant prices">
         <div className="delivery-app-heading"><Utensils size={22} /><div><h3>Restaurant prices</h3>
-          <p>{priced.length} matching menu or reviewed prices{limit ? " within budget" : ""}</p></div></div>
-        {!!priced.length && <div className="delivery-offers">{priced.map(item => <DeliveryCard key={item.id} item={item} />)}</div>}
+          <p>{shown.length} price {shown.length === 1 ? "listing" : "listings"} shown{limit ? ` · ${priced.length} published or reviewed prices up to ${cash(limit)}` : ""}</p></div></div>
+        {!!historical.length && <p className="muted restaurant-results-note">Dated prices are shown alongside other listings for reference. They are not current checkout totals or counted toward the budget comparison.</p>}
+        {!!shown.length && <div className="delivery-offers restaurant-price-grid">{shown.map(item => <DeliveryCard key={item.id} item={item} />)}</div>}
         {!!above.length && <details className="delivery-over-budget"><summary>{above.length} prices above {cash(limit!)}</summary>
-          <div className="delivery-offers">{above.map(item => <DeliveryCard key={item.id} item={item} />)}</div></details>}
-        {!!historical.length && <details className="delivery-over-budget" open={!(priced.length || above.length)}>
-          <summary>{historical.length} historical references · Verify current prices</summary>
-          <p className="muted">Stored prices are not current checkout totals and are excluded from the current budget comparison.</p>
-          <div className="delivery-offers">{historical.map(item => <DeliveryCard key={item.id} item={item} />)}</div></details>}
+          <div className="delivery-offers restaurant-price-grid">{above.map(item => <DeliveryCard key={item.id} item={item} />)}</div></details>}
       </section>}
       {!!query && web && result && !offers.length && <Blank title="No matching published food prices">Try a different dish or record a price you have reviewed.</Blank>}
       {!OFFLINE && <details className="surface"><summary>Optional account connections</summary>

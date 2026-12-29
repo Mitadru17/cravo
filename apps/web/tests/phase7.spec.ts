@@ -94,6 +94,8 @@ test("dish comparison unifies restaurant prices and retains the illustrated sear
       url:"https://www.zomato.com/",source:"indexed",checked_at:"2026-11-26"},
     {title:"Chicken biryani",vendor:"Swiggy",price:23000,restaurant:"Papanna's Biryani",area:"Sanjay Nagar",
       url:"https://www.swiggy.com/",source:"indexed",checked_at:"2026-11-26"},
+    {title:"Chicken biryani",vendor:"Magicpin",price:16000,restaurant:"Test Corner Kitchen",area:"Sanjay Nagar",
+      url:"https://magicpin.in/",source:"historical",checked_at:"2026-10-10"},
   ]}}));
   await page.route("**/api/food/commerce/prepared?*", route => route.fulfill({json:{items:[],swiggy_status:"approval_required"}}));
   await page.goto("/compare?mode=prepared&q=chicken+biriyani&cap=200");
@@ -102,6 +104,13 @@ test("dish comparison unifies restaurant prices and retains the illustrated sear
   const shetty = restaurants.getByRole("article").filter({hasText:"Shetty's Kitchen"});
   const kerala = restaurants.getByRole("article").filter({hasText:"Kerala Brothers Restaurant"});
   const papanna = restaurants.getByRole("article").filter({hasText:"Papanna's Biryani"});
+  const historic=restaurants.getByRole("article").filter({hasText:"Test Corner Kitchen"});
+  await expect(historic).toBeVisible();
+  await expect(historic.getByRole("heading",{name:"Test Corner Kitchen"})).toBeVisible();
+  await expect(historic).toContainText("₹160");
+  await expect(historic).toContainText("Dated price · not live");
+  await expect(historic).toContainText("Sanjay Nagar");
+  await expect(historic).toContainText("Magicpin");
   await expect(shetty).toContainText("₹170");
   await expect(kerala).toContainText("₹190");
   await expect(shetty.getByRole("link",{name:"View source menu"})).toHaveCount(0);
@@ -113,7 +122,7 @@ test("dish comparison unifies restaurant prices and retains the illustrated sear
   await expect(kerala.getByRole("link",{name:"View source menu"})).toHaveAttribute("href","https://www.zomato.com/");
   await restaurants.getByText("1 prices above ₹200",{exact:true}).click();
   await expect(papanna.getByText("₹230",{exact:true})).toBeVisible();
-  await expect(restaurants.getByRole("article")).toHaveCount(3);
+  await expect(restaurants.getByRole("article")).toHaveCount(4);
   await expect(page.getByRole("region",{name:"Swiggy prices",exact:true})).toHaveCount(0);
   await expect(page.getByRole("region",{name:"Zomato prices",exact:true})).toHaveCount(0);
   await expect(page.getByRole("button",{name:"Zomato",exact:true})).toHaveCount(0);

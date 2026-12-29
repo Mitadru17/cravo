@@ -169,7 +169,7 @@ export function CheckoutImport({ meals, recipe, onSaved, standalone = false }: {
 export function CompareResult({ result, compact = false }: { result:Comparison; compact?:boolean }) {
   const {readAloud} = useDadiPreferences();
   const isFood = (option:Option) => option.channel === "delivery" || (option.channel === "nearby" && option.menu_price != null);
-  const optionTitle = (option:Option) => isFood(option) ? option.evidence?.restaurant || "Restaurant price" : option.name;
+  const optionTitle = (option:Option) => isFood(option) ? option.evidence?.restaurant || option.evidence?.provider || option.name : option.name;
   const options = result.options.filter(option => !isFood(option) || !/falthu[ -]+dhaba/i.test([option.name,option.evidence?.restaurant].join(" ")));
   const best = options.find(option => option.recommended);
   const alternative = best ? options.filter(option => option !== best && option.feasible && option.checkout !== null &&
@@ -187,9 +187,14 @@ export function CompareResult({ result, compact = false }: { result:Comparison; 
     </div>
     {!!result.price_status?.length && <details className="surface"><summary>Price source details</summary><ul className="option-reasons">{result.price_status.map(message=><li key={message}>{message}</li>)}</ul></details>}
     <div className={compact ? "comparison-ledger" : "comparison-ledger comparison-option-grid"}>{[...options].sort((a,b) => Number(Boolean(b.recommended)) - Number(Boolean(a.recommended))).map(option =>
-      <article key={option.name} className={"acquisition-row " + (option.recommended ? "chosen" : "")}>
-        <div className="acquisition-title"><div><h3>{optionTitle(option)}</h3><p>{option.source}</p>
-          {option.observed_at && <p>Observed {dateLabel(option.observed_at)}</p>}</div>
+      <article key={[option.name,option.evidence?.restaurant,option.observed_at].join("|")} className={"acquisition-row " + (option.recommended ? "chosen " : "") + (isFood(option) ? "acquisition-restaurant" : "")}>
+        <div className="acquisition-title"><div>
+          {isFood(option) && <span className="restaurant-compare-provider">{option.evidence?.provider || (option.channel === "nearby" ? "Nearby meal" : "Prepared meal")}</span>}
+          <h3>{optionTitle(option)}</h3>
+          {isFood(option) && <><p className="restaurant-compare-dish">{option.name.includes(" · ") ? option.name.split(" · ").slice(1).join(" · ") : result.recipe}</p>
+            <p className="restaurant-card-location"><MapPin size={14} aria-hidden />Quote scope: {[result.location.area,result.location.city,result.location.pincode].filter(Boolean).join(" · ") || "Not recorded"}</p></>}
+          <p>{option.source}</p>
+          {option.observed_at && <p>Observed {dateLabel(option.observed_at,{day:"numeric",month:"short",year:"numeric"})}</p>}</div>
           <span className="chip">{option.confidence === "observation" ? "Observed" : option.confidence === "pantry" ? "From pantry" : "Estimate"}</span></div>
         <dl className="acquisition-facts">
           <div><dt>{isFood(option) && option.checkout === null && option.menu_price != null ? "Menu reference" : option.channel === "home" ? option.missing?.length && option.subtotal != null ? "Priced ingredients only" : "Estimated spending" : option.checkout === null && option.subtotal != null ? option.missing?.length ? "Matched packs subtotal" : "Whole packs subtotal" : "Checkout cash"}</dt><dd>{option.checkout === null ? isFood(option) && option.menu_price != null ? cash(option.menu_price) : option.subtotal != null ? cash(option.subtotal) : "Unknown" : cash(option.checkout)}</dd></div>
@@ -228,11 +233,11 @@ export function CompareResult({ result, compact = false }: { result:Comparison; 
         <a className="text-button" href={row.url} target="_blank" rel="noreferrer">Source <ArrowUpRight size={14} /></a>
       </li>)}</ul></section>}
     {!compact && <Link className="button secondary" href={{pathname:"/compare",query:{mode:"prepared",q:result.recipe}}}>Compare restaurant prices <ArrowUpRight size={16}/></Link>}
-    <details className="surface unavailable">
+    {!!result.unavailable.length && <details className="surface unavailable">
       <summary>Optional source availability details</summary>
       <ul>{result.unavailable.map(provider => <li key={provider.name}><a href={provider.url} target="_blank" rel="noreferrer"
         className="text-button">{provider.name} <ArrowUpRight size={14} /></a><span className="muted">{provider.reason}</span></li>)}</ul>
-    </details>
+    </details>}
   </section>;
 }
 
